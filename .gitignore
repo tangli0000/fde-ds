@@ -1,0 +1,20 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+*.local
+
+# environment / secrets
+.env
+.env.*
+!.env.example
+
+# macOS
+.DS_Store
+
+# tool scratch
+.tmp-shots/
+.memsearch/
+coverage/
+*.log

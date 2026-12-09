@@ -1,0 +1,589 @@
+export type KanbanStage =
+  | 'pending_action'
+  | 'blocked'
+  | 'awaiting_approval'
+  | 'completed';
+
+export type StepStatus =
+  | 'completed'
+  | 'active'
+  | 'blocked'
+  | 'pending'
+  | 'awaiting_approval'
+  | 'paused'
+  | 'stalled'
+  | 'rolled_back';
+
+export type NodeType = 'AI' | 'HUMAN' | 'AI_HUMAN';
+
+export type ChannelType = 'dingtalk' | 'wechat' | 'both';
+
+export type StepRouteKind =
+  | 'serial'
+  | 'parallel_fork'
+  | 'parallel_branch'
+  | 'merge_join';
+
+export type EngineState =
+  | 'running'
+  | 'paused'
+  | 'stalled'
+  | 'blocked'
+  | 'completed';
+
+export type WorkbenchRole = 'manager' | 'executor' | 'approver';
+
+export type EngineTransitionAction =
+  | 'advance'
+  | 'pause'
+  | 'resume'
+  | 'rollback'
+  | 'approve'
+  | 'reject'
+  | 'pre_sign'
+  | 'post_sign';
+
+export type AgentActionType =
+  | 'NONE'
+  | 'ADVANCE_STEP'
+  | 'FLAG_ANOMALY'
+  | 'RESOLVE_ANOMALY'
+  | 'SEND_SUPERVISION_CARD'
+  | 'REMIND_NEXT_APPROVER'
+  | 'PAUSE_STEP'
+  | 'RESUME_STEP'
+  | 'ROLLBACK_STEP';
+
+export interface PersonProfile {
+  id: string;
+  name: string;
+  role: string;
+  department: string;
+  avatarUrl: string;
+}
+
+export interface WorkflowEdge {
+  id: string;
+  fromStepId: string;
+  toStepId: string;
+  kind: 'normal' | 'parallel' | 'merge' | 'rollback';
+  label?: string;
+}
+
+export interface ExternalActionMeta {
+  label: string;
+  url: string;
+  systemName?: string;
+}
+
+export interface WorkflowStep {
+  id: string;
+  index: number;
+  title: string;
+  stageTag?: string;
+  nodeType: NodeType;
+  assigneeName: string;
+  assigneeRole: string;
+  assigneeAvatar?: string;
+  /** Mock 用户 ID（见 DEMO_USERS）；存在时 isMyStep 由当前角色动态重算。 */
+  ownerUserId?: string;
+  /** 审批人在站点尚未到达时留下的预审意见，只作记录，不改变站点状态。 */
+  preReview?: { note: string; byName: string; at: string };
+  isMyStep: boolean;
+  status: StepStatus;
+  completedAt?: string;
+  slaHint?: string;
+  outputSummary?: string;
+  humanTask?: string;
+  aiRoleTask?: string;
+  aiOutput?: string;
+  durationLabel?: string;
+  routeKind?: StepRouteKind;
+  branchGroupId?: string;
+  lane?: number;
+  branchLabel?: string;
+  rollbackToStepId?: string;
+  rollbackLabel?: string;
+  dwellHours?: number;
+  expectedHours?: number;
+  pauseReason?: string;
+  isAddedSign?: 'pre' | 'post';
+  attachments?: WorkflowAttachment[];
+  externalAction?: ExternalActionMeta;
+}
+
+export interface WorkflowAttachment {
+  name: string;
+  sizeLabel: string;
+  stepTitle?: string;
+  uploadedAt: string;
+  mimeType?: string;
+  origin?: 'attachment' | 'upload' | 'mention';
+}
+
+export interface ProcessMetric {
+  label: string;
+  value: string;
+  highlight?: 'normal' | 'warning' | 'critical';
+}
+
+export interface H5FieldSchema {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'select' | 'textarea';
+  placeholder?: string;
+  options?: string[];
+  required: boolean;
+  defaultValue: string;
+}
+
+export interface AnomalyInfo {
+  active: boolean;
+  severity: 'warning' | 'critical';
+  title: string;
+  detail: string;
+  detectedAt: string;
+  suggestedAction: string;
+}
+
+export interface SuperAgentMeta {
+  agentId: string;
+  name: string;
+  title: string;
+  processType: string;
+  persona: string;
+  quickPrompts: string[];
+}
+
+export interface WorkflowItem {
+  id: string;
+  code: string;
+  title: string;
+  category: string;
+  stage: KanbanStage;
+  engineState?: EngineState;
+  priority: '高优' | '紧急' | '常规';
+  slaRemainingText: string;
+  slaState: 'normal' | 'warning' | 'overdue';
+  currentStageDwellHours: number;
+  avgExpectedStageHours: number;
+  updatedAt: string;
+  instanceSummary: string;
+  superAgent: SuperAgentMeta;
+  steps: WorkflowStep[];
+  edges?: WorkflowEdge[];
+  metrics: ProcessMetric[];
+  anomaly: AnomalyInfo | null;
+  h5Fields: H5FieldSchema[];
+  h5SubmittedData?: Record<string, string>;
+  uploadedFiles?: WorkflowAttachment[];
+  autoReminderLog: string[];
+}
+
+export type ChatCardKind = 'executor_task' | 'approver_decision' | 'manager_dispatch';
+
+export interface ChatActionReceipt {
+  action: AgentActionType;
+  summary: string;
+  timestamp: string;
+  channel?: ChannelType;
+  notifiedTarget?: string;
+}
+
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  kind: 'image' | 'file';
+  mimeType: string;
+  sizeLabel: string;
+  dataUrl?: string;
+  textSnippet?: string;
+  origin?: 'attachment' | 'upload' | 'mention';
+}
+
+export interface StepSimulationMeta {
+  stepIndex: number;
+  totalSteps: number;
+  stepId?: string;
+  stepTitle: string;
+  nodeType?: NodeType;
+  actorName?: string;
+  phase: 'init' | 'running' | 'completed';
+}
+
+export interface AgentMessage {
+  id: string;
+  role: 'user' | 'agent';
+  ownerRole?: WorkbenchRole;
+  targetStepId?: string;
+  content: string;
+  timestamp: string;
+  attachments?: ChatAttachment[];
+  actionReceipt?: ChatActionReceipt;
+  interactiveCard?: ChatCardKind;
+  stepSimulation?: StepSimulationMeta;
+}
+
+export interface SupervisionCardMessage {
+  id: string;
+  channel: 'dingtalk' | 'wechat';
+  groupName: string;
+  workflowId: string;
+  workflowCode: string;
+  workflowTitle: string;
+  senderAgentName: string;
+  cardType: 'supervision' | 'approval_reminder' | 'anomaly_alert' | 'completion_sync';
+  headline: string;
+  summary: string;
+  currentStepTitle: string;
+  assigneeMention: string;
+  slaText: string;
+  severity: 'normal' | 'warning' | 'critical';
+  h5ActionLabel: string;
+  timestamp: string;
+  webhookDelivered?: boolean;
+  webhookStatusText?: string;
+}
+
+export interface WorkflowSummaryItem {
+  id: string;
+  code: string;
+  title: string;
+  category: string;
+  stage: KanbanStage;
+  priority: '高优' | '紧急' | '常规';
+  slaRemainingText: string;
+  slaState: 'normal' | 'warning' | 'overdue';
+  currentStageDwellHours: number;
+  avgExpectedStageHours: number;
+  updatedAt: string;
+  agentId: string;
+  agentName: string;
+  totalSteps: number;
+  completedSteps: number;
+  progressPercent: number;
+  currentStepIndex: number;
+  currentStepTitle: string;
+  currentStepOwner: string;
+  currentStepAvatar?: string;
+  anomalyTitle: string | null;
+}
+
+export interface AgentBriefStat {
+  agentId: string;
+  name: string;
+  title: string;
+  processType: string;
+  totalCount: number;
+  blockedCount: number;
+  avgDwellHours: number;
+  avgExpectedHours: number;
+  templateWorkflowId: string;
+}
+
+export interface BottleneckPoint {
+  id: string;
+  code: string;
+  title: string;
+  agentName: string;
+  currentStageTitle: string;
+  dwellHours: number;
+  expectedHours: number;
+  isSevere: boolean;
+}
+
+export interface WorkbenchOverviewPayload {
+  currentUser: PersonProfile;
+  /** The case this role should land on after a refresh or a stale deep link. */
+  recommendedWorkflowId: string;
+  companyDailyTotal: number;
+  myTotalCount: number;
+  pendingCount: number;
+  blockedCount: number;
+  agents: AgentBriefStat[];
+  pinnedByAgent: Record<string, WorkflowSummaryItem[]>;
+  topBottlenecks: BottleneckPoint[];
+  groupMessages: SupervisionCardMessage[];
+}
+
+export interface WorkflowQueryResponse {
+  items: WorkflowSummaryItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface ConversationParticipant {
+  role: WorkbenchRole;
+  name: string;
+  roleLabel: string;
+  avatarUrl: string;
+}
+
+export interface WorkflowDetailResponse {
+  workflow: WorkflowItem;
+  messages: AgentMessage[];
+  /** Everyone taking part in this case conversation, so the pane can name each speaker. */
+  participants: ConversationParticipant[];
+}
+
+export interface WorkflowDraftSession {
+  draftId: string;
+  agentId: string;
+  agentName: string;
+  templateWorkflowId: string;
+  title: string;
+  priority: '高优' | '紧急' | '常规';
+  formData: Record<string, string>;
+  attachments: WorkflowAttachment[];
+  messages: AgentMessage[];
+  templateWorkflow: WorkflowItem;
+}
+
+export type AttachmentGroupCategory = '合同' | '发票' | '证明' | '其他';
+
+export interface AttachmentGroupItem {
+  attachmentKey: string;
+  name: string;
+  category: AttachmentGroupCategory;
+  reason: string;
+}
+
+/** 法务驾驶舱：案件在诉讼/执行链条上的位置。 */
+export type LitigationStage =
+  | 'intake'
+  | 'filing'
+  | 'trial'
+  | 'appeal'
+  | 'enforcement'
+  | 'terminated'
+  | 'closed';
+
+export type LitigationRiskLevel = '低' | '中' | '高' | '危急';
+
+/** 驾驶舱需要的案件画像；workflow 里没有的字段（法院、律所、回款）集中在这里。 */
+export interface CaseProfile {
+  debtor: string;
+  contractCode?: string;
+  claimAmount: number;
+  judgmentAmount?: number;
+  recoveredAmount: number;
+  costAmount: number;
+  court: string;
+  lawFirm: string;
+  litigationType: '总部诉讼' | '门店诉讼';
+  region: string;
+  stage: LitigationStage;
+  riskLevel: LitigationRiskLevel;
+  nextMilestone?: { label: string; date: string };
+  /** 已归档的历史案件没有在办流程，只能看画像。 */
+  archived?: boolean;
+  /** 进入执行后的处置措施。 */
+  enforcement?: string;
+}
+
+export type LegalQueue = 'mandatory' | 'recommend' | 'pending' | 'decided';
+
+export type LegalDecisionAction = 'sue' | 'defer' | 'settle' | 'write_off';
+
+/** 与诉讼有关的那部分合同：只保留已逾期、已争议、已进入诉前评估的。 */
+export interface LegalContract {
+  id: string;
+  code: string;
+  customer: string;
+  customerRating: 'A' | 'B' | 'C' | 'D';
+  contractName: string;
+  principal: number;
+  overdueDays: number;
+  limitationDaysLeft: number;
+  guarantee: string | null;
+  evidenceScore: number;
+  evidenceGaps: string[];
+  evidenceItems: { name: string; present: boolean }[];
+  collectionTrail: { at: string; channel: string; result: string; broken?: boolean }[];
+  /** 命中的强制规则（R1–R5），建议队列为空。 */
+  triggers: string[];
+  advice: 'mandatory' | 'recommend' | 'deferred' | 'sued';
+  score: number;
+  reason: string;
+  recoveryRate: number;
+  costEstimate: number;
+  jurisdiction: string;
+  owner: string;
+  caseWorkflowId?: string;
+  decision?: {
+    action: LegalDecisionAction;
+    by: string;
+    at: string;
+    note?: string;
+  };
+}
+
+export interface LegalDecisionItem {
+  id: string;
+  kind: 'suit' | 'settlement' | 'fee' | 'write_off';
+  refCode: string;
+  subject: string;
+  amount: number;
+  reason: string;
+  waitingDays: number;
+  contractId?: string;
+  workflowId?: string;
+}
+
+export type LegalRiskType = 'limitation' | 'evidence' | 'dwell' | 'enforcement' | 'cost' | 'counsel';
+
+export interface LegalRiskItem {
+  id: string;
+  type: LegalRiskType;
+  level: '低' | '中' | '高';
+  subject: string;
+  detail: string;
+  owner: string;
+  days: number;
+  action: string;
+  workflowId?: string;
+}
+
+export interface LegalStageBucket {
+  stage: LitigationStage;
+  label: string;
+  count: number;
+  amount: number;
+  overdue: number;
+  avgDwellDays: number;
+}
+
+export interface LegalCaseRow extends CaseProfile {
+  id: string;
+  code: string;
+  title: string;
+  priority: '高优' | '紧急' | '常规';
+  currentStep: string;
+  owner: string;
+  dwellDays: number;
+  expectedDays: number;
+  workflowId?: string;
+  relatedCount: number;
+  relatedAmount: number;
+}
+
+export interface LegalCollectionRow {
+  workflowId?: string;
+  code: string;
+  debtor: string;
+  judgmentAmount: number;
+  recoveredAmount: number;
+  lastPaymentAt: string | null;
+  nextPlanAt: string | null;
+  nextPlanAmount: number;
+  measure: string;
+  stage: LitigationStage;
+}
+
+export interface LegalOverviewPayload {
+  exposure: { total: number; inFlight: number; preLitigation: number; terminated: number };
+  recovery: { recovered: number; judged: number; rate: number; plan: number; gap: number };
+  pendingDecisions: number;
+  avgCloseDays: number;
+  limitation: { count: number; amount: number; minDays: number };
+  stages: LegalStageBucket[];
+  decisions: LegalDecisionItem[];
+  risks: LegalRiskItem[];
+  trend: { month: string; recovered: number; plan: number }[];
+  digest: string;
+}
+
+/** 律所档案：驾驶舱只用代理口径，不做律所管理。 */
+export interface LegalFirmRow {
+  name: string;
+  partner: string;
+  feeModel: string;
+  rating: 'A' | 'B' | 'C';
+  openCount: number;
+  amount: number;
+  recovered: number;
+  feeSpent: number;
+  feeBudget: number;
+  feeRate: number;
+  onTimeRate: number;
+  avgDays: number;
+  sharePct: number;
+}
+
+export interface LegalFeeRow {
+  code: string;
+  debtor: string;
+  firm: string;
+  feeModel: string;
+  claim: number;
+  spent: number;
+  budget: number;
+  status: '正常' | '临界' | '超支';
+  workflowId?: string;
+}
+
+export interface LegalFirmPayload {
+  firms: LegalFirmRow[];
+  fees: LegalFeeRow[];
+  totals: {
+    openCount: number;
+    amount: number;
+    feeSpent: number;
+    feeBudget: number;
+    feeRate: number;
+    topShare: number;
+    onTimeRate: number;
+  };
+}
+
+/** 结案复盘：历史案件结果回流到合同条款。 */
+export interface LegalRetroCase {
+  code: string;
+  debtor: string;
+  claim: number;
+  recovered: number;
+  durationDays: number;
+  outcome: '全额胜诉' | '部分胜诉' | '调解结案' | '败诉';
+  failReason?: string;
+  clauseIssues: string[];
+  closedAt: string;
+}
+
+export interface LegalClauseFix {
+  clause: string;
+  hitCount: number;
+  impactAmount: number;
+  suggestion: string;
+  status: '待修订' | '修订中' | '已修订';
+}
+
+export interface LegalRetroPayload {
+  closedCount: number;
+  winCount: number;
+  winRate: number;
+  avgRecoveryRate: number;
+  avgDurationDays: number;
+  claimTotal: number;
+  recoveredTotal: number;
+  outcomes: { label: string; count: number }[];
+  failReasons: { label: string; count: number }[];
+  cases: LegalRetroCase[];
+  clauseFixes: LegalClauseFix[];
+}
+
+/** 决策台账：审计与导出用，只记录已发生的动作。 */
+export interface LegalLedgerRow {
+  at: string;
+  kind: string;
+  target: string;
+  action: string;
+  by: string;
+  amount: number;
+  note: string;
+  caseCode: string;
+}
+
+
+

@@ -1,0 +1,1127 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, ClipboardEvent, FormEvent } from 'react';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Bot,
+  Check,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  ImagePlus,
+  Loader2,
+  Paperclip,
+  Send,
+  Upload,
+  X,
+  ZoomIn,
+} from 'lucide-react';
+import type {
+  ChatAttachment,
+  WorkflowDraftSession,
+  WorkflowStep,
+} from '../types/workflow';
+import {
+  buildChatAttachment,
+  formatFileSize,
+  MAX_CHAT_ATTACHMENTS,
+  MAX_CHAT_FILE_BYTES,
+  type PreviewableAttachment,
+} from '../utils/chatAttachments';
+import { AttachmentPreviewModal } from './AttachmentPreviewModal';
+
+interface DraftGuideWorkspaceProps {
+  draft: WorkflowDraftSession;
+  sending: boolean;
+  launching: boolean;
+  draftError: string | null;
+  onUpdateDraft: (updater: (prev: WorkflowDraftSession) => WorkflowDraftSession) => void;
+  onSendDraftMessage: (text: string, attachments?: ChatAttachment[]) => Promise<void>;
+  onLaunchWorkflow: () => Promise<void>;
+  onCancelDraft: () => void;
+  onFocusStep?: (stepId: string) => void;
+  onOpenExternalStep?: (step: WorkflowStep) => void;
+}
+
+const DRAFT_THINKING_PHASES = [
+  '理解流程诉求...',
+  '抽取立项要素...',
+  '更新引导字段...',
+];
+
+const STARTER_PROMPTS_BY_AGENT: Record<string, string[]> = {
+  'agent-famai': [
+    '帮苏州智造发起 260 万货款逾期诉讼追偿',
+    '先梳理发起诉讼立项需要准备哪些材料',
+    '按当前引导卡信息确认发起正式流程',
+  ],
+  'agent-panshi': [
+    '发起华东区 180 万服务器采购履约与验收流程',
+    '采购履约第 1 站需要校验哪些合同要素？',
+    '按当前引导卡信息确认发起正式流程',
+  ],
+  'agent-hengzhun': [
+    '发起新能源客户 320 万年度续约商机特批',
+    '阶梯返利与账期特批需要补齐什么说明？',
+    '按当前引导卡信息确认发起正式流程',
+  ],
+  'agent-sinan': [
+    '发起 Q4 算力扩容 150 万预算核销流程',
+    '预算追加核销需要提前关联哪些单据？',
+    '按当前引导卡信息确认发起正式流程',
+  ],
+};
+
+function ProgressiveDraftText({
+  text,
+  animate,
+}: {
+  text: string;
+  animate: boolean;
+}) {
+  const [visibleCount, setVisibleCount] = useState(animate ? 0 : text.length);
+
+  useEffect(() => {
+    if (!animate) {
+      setVisibleCount(text.length);
+      return;
+    }
+    setVisibleCount(0);
+    const stepSize = Math.max(3, Math.ceil(text.length / 24));
+    const timer = window.setInterval(() => {
+      setVisibleCount((prev) => {
+        const next = prev + stepSize;
+        if (next >= text.length) {
+          window.clearInterval(timer);
+          return text.length;
+        }
+        return next;
+      });
+    }, 18);
+    return () => window.clearInterval(timer);
+  }, [text, animate]);
+
+  const isTyping = animate && visibleCount < text.length;
+
+  return (
+    <div className="whitespace-pre-wrap">
+      {text.slice(0, visibleCount)}
+      {isTyping && (
+        <span
+          aria-hidden="true"
+          className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[#0D99FF] rounded-xs animate-pulse"
+        />
+      )}
+    </div>
+  );
+}
+
+export function DraftGuideWorkspace({
+  draft,
+  sending,
+  launching,
+  draftError,
+  onUpdateDraft,
+  onSendDraftMessage,
+  onLaunchWorkflow,
+  onCancelDraft,
+  onFocusStep,
+  onOpenExternalStep,
+}: DraftGuideWorkspaceProps) {
+  const [input, setInput] = useState('');
+  const [thinkingIdx, setThinkingIdx] = useState(0);
+  const [animatedMsgIds, setAnimatedMsgIds] = useState<Set<string>>(new Set());
+  const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
+  const [processingUpload, setProcessingUpload] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [previewAttachment, setPreviewAttachment] =
+    useState<PreviewableAttachment | null>(null);
+  const [localCardPreviews, setLocalCardPreviews] = useState<
+    Record<string, PreviewableAttachment>
+  >({});
+
+  const seenMsgIdsRef = useRef<Set<string>>(new Set(draft.messages.map((m) => m.id)));
+  const lastDraftIdRef = useRef<string>(draft.draftId);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const cardFileInputRef = useRef<HTMLInputElement>(null);
+  const chatImageInputRef = useRef<HTMLInputElement>(null);
+  const chatFileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (lastDraftIdRef.current !== draft.draftId) {
+      lastDraftIdRef.current = draft.draftId;
+      seenMsgIdsRef.current = new Set(draft.messages.map((m) => m.id));
+      setAnimatedMsgIds(new Set());
+      setInput('');
+      setPendingAttachments([]);
+      setLocalCardPreviews({});
+      setUploadNotice(null);
+      return;
+    }
+
+    const newlyArrived: string[] = [];
+    for (const m of draft.messages) {
+      if (!seenMsgIdsRef.current.has(m.id)) {
+        seenMsgIdsRef.current.add(m.id);
+        if (m.role === 'agent') {
+          newlyArrived.push(m.id);
+        }
+      }
+    }
+    if (newlyArrived.length > 0) {
+      setAnimatedMsgIds((prev) => {
+        const next = new Set(prev);
+        for (const id of newlyArrived) next.add(id);
+        return next;
+      });
+    }
+  }, [draft.draftId, draft.messages]);
+
+  useEffect(() => {
+    if (!sending) {
+      setThinkingIdx(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setThinkingIdx((prev) => (prev + 1) % DRAFT_THINKING_PHASES.length);
+    }, 850);
+    return () => window.clearInterval(timer);
+  }, [sending]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [draft.messages.length, sending, draft.draftId]);
+
+  const firstStep = draft.templateWorkflow.steps[0];
+  const starterPrompts = useMemo(
+    () =>
+      STARTER_PROMPTS_BY_AGENT[draft.agentId] || [
+        `发起新的${draft.templateWorkflow.category}流程`,
+        '先梳理第 1 站需要填报哪些信息',
+        '按当前引导卡信息确认发起正式流程',
+      ],
+    [draft.agentId, draft.templateWorkflow.category]
+  );
+
+  const allDraftAttachments = useMemo<PreviewableAttachment[]>(() => {
+    const list: PreviewableAttachment[] = [];
+    for (const msg of draft.messages) {
+      if (msg.attachments && msg.attachments.length > 0) {
+        list.push(...msg.attachments);
+      }
+    }
+    if (pendingAttachments.length > 0) {
+      list.push(...pendingAttachments);
+    }
+    for (const file of draft.attachments) {
+      list.push(localCardPreviews[file.name] || file);
+    }
+    return list;
+  }, [draft.messages, pendingAttachments, draft.attachments, localCardPreviews]);
+
+  const processChatFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+    setUploadNotice(null);
+
+    const remainingSlots = MAX_CHAT_ATTACHMENTS - pendingAttachments.length;
+    if (remainingSlots <= 0) {
+      setUploadNotice(`单条消息最多上传 ${MAX_CHAT_ATTACHMENTS} 个文件或图片。`);
+      return;
+    }
+
+    const accepted: File[] = [];
+    const warnings: string[] = [];
+
+    for (const f of files) {
+      if (accepted.length >= remainingSlots) {
+        warnings.push(`超出单次最多 ${MAX_CHAT_ATTACHMENTS} 个附件上限，多余文件已跳过`);
+        break;
+      }
+      if (f.size > MAX_CHAT_FILE_BYTES) {
+        warnings.push(`「${f.name}」超过 ${formatFileSize(MAX_CHAT_FILE_BYTES)} 单文件限制，未添加`);
+        continue;
+      }
+      accepted.push(f);
+    }
+
+    if (accepted.length > 0) {
+      setProcessingUpload(true);
+      try {
+        const settled = await Promise.allSettled(accepted.map((f) => buildChatAttachment(f)));
+        const built = settled.flatMap((result, index) => {
+          if (result.status === 'fulfilled') return [result.value];
+          warnings.push(`「${accepted[index].name}」读取失败，请重试`);
+          return [];
+        });
+        if (built.length > 0) {
+          setPendingAttachments((prev) => [...prev, ...built].slice(0, MAX_CHAT_ATTACHMENTS));
+        }
+      } finally {
+        setProcessingUpload(false);
+      }
+    }
+
+    if (warnings.length > 0) {
+      setUploadNotice(warnings[0]);
+    }
+  };
+
+  const handleChatFilesPicked = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      await processChatFiles(files);
+    }
+    e.target.value = '';
+  };
+
+  const handleComposerPaste = async (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const pastedFiles: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.kind === 'file') {
+        const file = item.getAsFile();
+        if (file) pastedFiles.push(file);
+      }
+    }
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      await processChatFiles(pastedFiles);
+    }
+  };
+
+  const submitDraftChat = async () => {
+    const trimmed = input.trim();
+    if (
+      (!trimmed && pendingAttachments.length === 0) ||
+      sending ||
+      launching ||
+      processingUpload
+    ) {
+      return;
+    }
+    const outgoingText = trimmed;
+    const outgoingAttachments = pendingAttachments;
+    setInput('');
+    setPendingAttachments([]);
+    // 附件被拒或读取失败时，原因保留到用户关闭提示或重新选文件。
+    await onSendDraftMessage(
+      outgoingText,
+      outgoingAttachments.length > 0 ? outgoingAttachments : undefined
+    );
+  };
+
+  const handleSubmitChat = async (e: FormEvent) => {
+    e.preventDefault();
+    await submitDraftChat();
+  };
+
+  // 快捷开场白也要带上已选附件，不能静默丢弃。
+  const submitDraftPrompt = async (prompt: string) => {
+    if (sending || launching || processingUpload) return;
+    const outgoingAttachments = pendingAttachments;
+    setPendingAttachments([]);
+    await onSendDraftMessage(
+      prompt,
+      outgoingAttachments.length > 0 ? outgoingAttachments : undefined
+    );
+  };
+
+  const handleCardFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const nowTime = new Date().toLocaleTimeString('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    try {
+      const built = await Promise.all(Array.from(files).map((f) => buildChatAttachment(f)));
+      const previewPatch: Record<string, PreviewableAttachment> = {};
+      const picked = built.map((att) => {
+        previewPatch[att.name] = {
+          ...att,
+          stepTitle: firstStep?.title || '流程发起',
+          uploadedAt: nowTime,
+        };
+        return {
+          name: att.name,
+          sizeLabel: att.sizeLabel,
+          stepTitle: firstStep?.title || '流程发起',
+          uploadedAt: nowTime,
+        };
+      });
+      setLocalCardPreviews((prev) => ({ ...prev, ...previewPatch }));
+      onUpdateDraft((prev) => ({
+        ...prev,
+        attachments: [...prev.attachments, ...picked],
+      }));
+    } catch {
+      // Ignore individual file read failures
+    }
+    e.target.value = '';
+  };
+
+  const handleAddSampleAttachment = () => {
+    const sampleName =
+      draft.templateWorkflow.category === '诉讼追偿'
+        ? '起诉状与欠款对账单_初稿.pdf'
+        : `${draft.templateWorkflow.category}_立项申请材料.pdf`;
+    if (draft.attachments.some((a) => a.name === sampleName)) return;
+    const nowTime = new Date().toLocaleTimeString('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const sampleSnippet =
+      draft.templateWorkflow.category === '诉讼追偿'
+        ? `立项材料：${sampleName}\n适用模板：${draft.templateWorkflow.title}\n摘要说明：包含起诉请求草稿、应收欠款对账明细及催款回执要点，可用于辅助预填立项字段。`
+        : `立项材料：${sampleName}\n适用模板：${draft.templateWorkflow.title}\n摘要说明：包含发起申请背景、核心业务指标与交付验收依据，支持快速核对立项要素。`;
+    setLocalCardPreviews((prev) => ({
+      ...prev,
+      [sampleName]: {
+        name: sampleName,
+        sizeLabel: '384 KB',
+        kind: 'file',
+        mimeType: 'application/pdf',
+        stepTitle: firstStep?.title || '流程发起',
+        uploadedAt: nowTime,
+        textSnippet: sampleSnippet,
+      },
+    }));
+    onUpdateDraft((prev) => ({
+      ...prev,
+      attachments: [
+        ...prev.attachments,
+        {
+          name: sampleName,
+          sizeLabel: '384 KB',
+          stepTitle: firstStep?.title || '流程发起',
+          uploadedAt: nowTime,
+        },
+      ],
+    }));
+  };
+
+  const handleCardLaunchSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (launching || sending) return;
+    await onLaunchWorkflow();
+  };
+
+  return (
+    <div
+      className="flex flex-col h-full bg-white relative"
+      onDragOver={(e) => {
+        if (e.dataTransfer?.types?.includes('Files')) {
+          e.preventDefault();
+          setIsDraggingOver(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setIsDraggingOver(false);
+        }
+      }}
+      onDrop={async (e) => {
+        if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+          e.preventDefault();
+          setIsDraggingOver(false);
+          await processChatFiles(e.dataTransfer.files);
+        } else {
+          setIsDraggingOver(false);
+        }
+      }}
+    >
+      {isDraggingOver && (
+        <div className="absolute inset-3 z-30 rounded-xl border-2 border-dashed border-[#0D99FF] bg-[#EBF5FF]/90 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2 pointer-events-none">
+          <Upload className="w-7 h-7 text-[#0D99FF]" />
+          <div className="text-sm font-semibold text-[#007BE5]">
+            松开添加材料至临时发起对话
+          </div>
+        </div>
+      )}
+
+      <input
+        ref={cardFileInputRef}
+        type="file"
+        multiple
+        accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx"
+        onChange={handleCardFileChange}
+        className="hidden"
+      />
+      <input
+        ref={chatImageInputRef}
+        type="file"
+        multiple
+        accept="image/*"
+        onChange={handleChatFilesPicked}
+        className="hidden"
+      />
+      <input
+        ref={chatFileInputRef}
+        type="file"
+        multiple
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.json,.zip,image/*"
+        onChange={handleChatFilesPicked}
+        className="hidden"
+      />
+
+      {/* Draft Header */}
+      <div className="px-6 py-3 border-b border-[#E6E6E6] shrink-0 space-y-1.5 bg-white">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6E6E6E]">
+              <span className="font-mono font-medium text-[#007BE5]">临时对话</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 font-medium text-[#0D99FF]">
+                <Bot className="w-3 h-3" />
+                <span>{draft.agentName}</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{draft.templateWorkflow.category}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-[#8C8C8C]">
+                共 {draft.templateWorkflow.steps.length} 站
+              </span>
+            </div>
+            <h1 className="mt-0.5 text-[15px] font-semibold text-[#1E1E1E] leading-snug truncate">
+              {draft.title || `发起新的${draft.templateWorkflow.category}流程`}
+            </h1>
+            <p className="mt-0.5 text-xs text-[#6E6E6E] truncate">
+              尚未写入正式队列，可通过对话自动提取要素或完善引导卡后发起
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={launching}
+              onClick={onCancelDraft}
+              className="px-2.5 py-1.5 text-xs font-medium text-[#5C5C5C] bg-white hover:bg-[#F5F5F5] border border-[#E6E6E6] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              取消草稿
+            </button>
+            <button
+              type="button"
+              disabled={launching || sending}
+              onClick={() => void onLaunchWorkflow()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              {launching ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Check className="w-3.5 h-3.5" />
+              )}
+              <span>确认发起</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Conversational Feed + Guided Launch Card */}
+      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 bg-white">
+        {draft.messages.map((msg) => {
+          const isUser = msg.role === 'user';
+          const shouldTypewrite = !isUser && animatedMsgIds.has(msg.id);
+          return (
+            <div
+              key={msg.id}
+              className={`flex flex-col animate-message-enter ${
+                isUser ? 'items-end' : 'items-start'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 mb-1 text-[11px] text-[#8C8C8C]">
+                {!isUser && <Bot className="w-3 h-3 text-[#0D99FF]" />}
+                <span>{isUser ? '我' : draft.agentName}</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#007BE5]">发起引导</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">{msg.timestamp}</span>
+              </div>
+
+              <div
+                className={`max-w-[92%] rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ${
+                  isUser
+                    ? 'bg-[#0D99FF] text-white'
+                    : 'bg-[#F5F5F5] border border-[#E6E6E6] text-[#1E1E1E]'
+                }`}
+              >
+                {isUser ? (
+                  <div className="whitespace-pre-wrap">{msg.content}</div>
+                ) : (
+                  <ProgressiveDraftText text={msg.content} animate={shouldTypewrite} />
+                )}
+
+                {msg.attachments && msg.attachments.length > 0 && (
+                  <div className="mt-2.5 space-y-2">
+                    {msg.attachments.some((a) => a.kind === 'image' && a.dataUrl) && (
+                      <div className="flex flex-wrap gap-2">
+                        {msg.attachments
+                          .filter((a) => a.kind === 'image' && a.dataUrl)
+                          .map((att) => (
+                            <button
+                              key={att.id}
+                              type="button"
+                              onClick={() => setPreviewAttachment(att)}
+                              className={`group relative overflow-hidden rounded-md border text-left cursor-pointer ${
+                                isUser
+                                  ? 'border-white/30 bg-black/10'
+                                  : 'border-[#DCDCDC] bg-white'
+                              }`}
+                              title={`点击查看大图：${att.name}`}
+                            >
+                              <img
+                                src={att.dataUrl}
+                                alt={att.name}
+                                className="w-36 h-28 object-cover block transition-transform duration-200 group-hover:scale-105"
+                              />
+                              <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                                <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                              </span>
+                              <span
+                                className={`block px-2 py-0.5 text-[10px] truncate max-w-[144px] ${
+                                  isUser ? 'text-white/90 bg-black/25' : 'text-[#5C5C5C] bg-[#FAFAFA]'
+                                }`}
+                              >
+                                {att.name}
+                              </span>
+                            </button>
+                          ))}
+                      </div>
+                    )}
+
+                    {msg.attachments.some((a) => a.kind === 'file' || !a.dataUrl) && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {msg.attachments
+                          .filter((a) => a.kind === 'file' || !a.dataUrl)
+                          .map((att) => (
+                            <div
+                              key={att.id}
+                              className={`inline-flex items-center gap-1 rounded-md border text-[11px] max-w-full transition-colors ${
+                                isUser
+                                  ? 'bg-white/15 border-white/25 text-white hover:bg-white/20'
+                                  : 'bg-white border-[#DCDCDC] text-[#1E1E1E] hover:border-[#0D99FF]'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setPreviewAttachment(att)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-w-0 cursor-pointer text-left"
+                                title="点击查看附件摘要"
+                              >
+                                <FileText
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    isUser ? 'text-white/85' : 'text-[#007BE5]'
+                                  }`}
+                                />
+                                <span className="truncate max-w-[180px] font-medium">
+                                  {att.name}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-mono shrink-0 ${
+                                    isUser ? 'text-white/75' : 'text-[#8C8C8C]'
+                                  }`}
+                                >
+                                  {att.sizeLabel}
+                                </span>
+                                <Eye
+                                  className={`w-3 h-3 shrink-0 opacity-75 ${
+                                    isUser ? 'text-white' : 'text-[#0D99FF]'
+                                  }`}
+                                />
+                              </button>
+                              {att.dataUrl && (
+                                <a
+                                  href={att.dataUrl}
+                                  download={att.name}
+                                  className={`mr-1 p-1 rounded transition-colors shrink-0 ${
+                                    isUser
+                                      ? 'text-white/85 hover:text-white hover:bg-white/15'
+                                      : 'text-[#0D99FF] hover:bg-[#EBF5FF]'
+                                  }`}
+                                  title={`下载 ${att.name}`}
+                                  aria-label={`下载 ${att.name}`}
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Inline Guided Workflow Initiation Card */}
+        <div className="w-full max-w-[600px] rounded-lg border border-[#B8E0FF] bg-white overflow-hidden animate-panel-enter">
+          <div className="px-3.5 py-2.5 bg-[#F2F9FF] border-b border-[#D8EEFF] flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#1E1E1E] truncate">
+              发起引导卡 · {firstStep ? `第 1 站 ${firstStep.title}` : draft.templateWorkflow.category}
+            </span>
+            <div className="flex items-center gap-2.5 shrink-0">
+              {firstStep?.externalAction && onOpenExternalStep && (
+                <button
+                  type="button"
+                  onClick={() => onOpenExternalStep(firstStep)}
+                  className="text-[11px] font-medium text-[#007BE5] hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>{firstStep.externalAction.label}</span>
+                </button>
+              )}
+              {firstStep && onFocusStep && (
+                <button
+                  type="button"
+                  onClick={() => onFocusStep(firstStep.id)}
+                  className="text-[11px] font-medium text-[#0D99FF] hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
+                >
+                  <span>预览起点</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <form onSubmit={handleCardLaunchSubmit} className="p-3.5 space-y-3">
+            {/* Title & Priority */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="sm:col-span-2 space-y-1">
+                <label
+                  htmlFor="draft-workflow-title"
+                  className="block text-[11px] font-medium text-[#4A4A4A]"
+                >
+                  流程实例名称
+                </label>
+                <input
+                  id="draft-workflow-title"
+                  type="text"
+                  value={draft.title}
+                  onChange={(e) =>
+                    onUpdateDraft((prev) => ({ ...prev, title: e.target.value }))
+                  }
+                  placeholder={`例如：${draft.templateWorkflow.title}`}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <span className="block text-[11px] font-medium text-[#4A4A4A]">
+                  优先级
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['常规', '高优', '紧急'] as const).map((level) => {
+                    const active = draft.priority === level;
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() =>
+                          onUpdateDraft((prev) => ({ ...prev, priority: level }))
+                        }
+                        className={`py-1.5 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                          active
+                            ? level === '紧急'
+                              ? 'bg-[#FFF5F3] border-[#F24822] text-[#F24822]'
+                              : level === '高优'
+                              ? 'bg-[#FFF9EE] border-[#D98200] text-[#9A5B00]'
+                              : 'bg-[#EBF5FF] border-[#0D99FF] text-[#007BE5]'
+                            : 'bg-white border-[#DCDCDC] text-[#5C5C5C] hover:bg-[#F5F5F5]'
+                        }`}
+                      >
+                        {level}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Starter Materials */}
+            <div className="space-y-2 pt-2 border-t border-[#F0F0F0]">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => cardFileInputRef.current?.click()}
+                  className="flex-1 py-1.5 px-3 rounded-md border border-dashed border-[#CCCCCC] hover:border-[#0D99FF] hover:bg-[#F5FAFF] bg-[#FAFAFA] transition-colors flex items-center justify-center gap-2 text-xs text-[#4A4A4A] cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#0D99FF]" />
+                  <span>添加立项材料</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddSampleAttachment}
+                  className="px-2.5 py-1.5 text-[11px] font-medium text-[#0D99FF] hover:bg-[#F2F9FF] border border-[#D8EEFF] rounded-md cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  + 示例材料
+                </button>
+              </div>
+
+              {draft.attachments.length > 0 && (
+                <div className="space-y-1">
+                  {draft.attachments.map((file, idx) => {
+                    const matchedMsgAtt = draft.messages
+                      .flatMap((m) => m.attachments || [])
+                      .find((a) => a.name === file.name);
+                    const previewTarget =
+                      localCardPreviews[file.name] ||
+                      (matchedMsgAtt
+                        ? { ...matchedMsgAtt, uploadedAt: file.uploadedAt, stepTitle: file.stepTitle }
+                        : file);
+                    return (
+                      <div
+                        key={`${file.name}-${idx}`}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-[#EBF5FF] text-[11px] text-[#1E1E1E]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setPreviewAttachment(previewTarget)}
+                          className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-[#007BE5] transition-colors cursor-pointer"
+                          title="点击预览附件"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-[#0D99FF] shrink-0" />
+                          <span className="truncate font-medium underline-offset-2 hover:underline">
+                            {file.name}
+                          </span>
+                          <span className="text-[10px] font-mono text-[#6E6E6E] shrink-0">
+                            {file.sizeLabel}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateDraft((prev) => ({
+                              ...prev,
+                              attachments: prev.attachments.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="text-[#6E6E6E] hover:text-[#F24822] cursor-pointer shrink-0"
+                          aria-label={`移除 ${file.name}`}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Dynamic Template Fields */}
+            {draft.templateWorkflow.h5Fields.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#F0F0F0]">
+                {draft.templateWorkflow.h5Fields.map((field) => (
+                  <div
+                    key={field.key}
+                    className={
+                      field.type === 'textarea' ? 'sm:col-span-2 space-y-1' : 'space-y-1'
+                    }
+                  >
+                    <label
+                      htmlFor={`draft-field-${field.key}`}
+                      className="block text-[11px] font-medium text-[#4A4A4A]"
+                    >
+                      {field.label}
+                      {field.required && <span className="text-[#F24822] ml-0.5">*</span>}
+                    </label>
+                    {field.type === 'select' && field.options ? (
+                      <select
+                        id={`draft-field-${field.key}`}
+                        value={draft.formData[field.key] ?? field.defaultValue ?? ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          onUpdateDraft((prev) => ({
+                            ...prev,
+                            formData: { ...prev.formData, [field.key]: val },
+                          }));
+                        }}
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                      >
+                        {field.options.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    ) : field.type === 'textarea' ? (
+                      <textarea
+                        id={`draft-field-${field.key}`}
+                        rows={2}
+                        value={draft.formData[field.key] ?? ''}
+                        placeholder={field.placeholder || field.defaultValue}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          onUpdateDraft((prev) => ({
+                            ...prev,
+                            formData: { ...prev.formData, [field.key]: val },
+                          }));
+                        }}
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                      />
+                    ) : (
+                      <input
+                        id={`draft-field-${field.key}`}
+                        type={field.type === 'number' ? 'number' : 'text'}
+                        value={draft.formData[field.key] ?? ''}
+                        placeholder={field.placeholder || field.defaultValue}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          onUpdateDraft((prev) => ({
+                            ...prev,
+                            formData: { ...prev.formData, [field.key]: val },
+                          }));
+                        }}
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-[#F0F0F0] flex items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={launching}
+                onClick={onCancelDraft}
+                className="px-3 py-1.5 text-xs font-medium text-[#5C5C5C] hover:text-[#1E1E1E] hover:bg-[#F5F5F5] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+              >
+                放弃草稿
+              </button>
+              <button
+                type="submit"
+                disabled={launching || sending}
+                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+              >
+                {launching ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Check className="w-3.5 h-3.5" />
+                )}
+                <span>确认发起正式流程</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {sending && (
+          <div className="flex items-start gap-2.5 animate-message-enter">
+            <div className="px-3 py-2 rounded-lg bg-[#F5EDFF]/60 border border-[#E2CCFF] flex items-center gap-2.5 text-xs text-[#5B21B6]">
+              <div className="flex items-end gap-0.5 h-3.5" aria-hidden="true">
+                <span className="w-1 h-3 rounded-full bg-[#9747FF] animate-ai-eq-1" />
+                <span className="w-1 h-3.5 rounded-full bg-[#0D99FF] animate-ai-eq-2" />
+                <span className="w-1 h-2.5 rounded-full bg-[#9747FF] animate-ai-eq-3" />
+              </div>
+              <span className="font-medium">{DRAFT_THINKING_PHASES[thinkingIdx]}</span>
+            </div>
+          </div>
+        )}
+
+        {draftError && (
+          <div className="px-3 py-2 rounded-md bg-[#FFF5F3] border border-[#FFD3CA] text-xs text-[#F24822] flex items-center justify-between gap-2">
+            <span className="flex items-start gap-2 min-w-0">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>{draftError}</span>
+            </span>
+          </div>
+        )}
+
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Bottom Conversational Composer */}
+      <div className="px-6 py-3 border-t border-[#E6E6E6] bg-[#FAFAFA] space-y-2 shrink-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          {starterPrompts.map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              disabled={sending || launching}
+              onClick={() => void submitDraftPrompt(prompt)}
+              className="px-2.5 py-1 text-[11px] text-[#4A4A4A] bg-white hover:bg-[#EBF5FF] hover:text-[#0D99FF] border border-[#E6E6E6] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              {prompt}
+            </button>
+          ))}
+        </div>
+
+        {(pendingAttachments.length > 0 || uploadNotice) && (
+          <div className="space-y-1.5">
+            {uploadNotice && (
+              <div className="px-2.5 py-1 rounded bg-[#FFF9EE] border border-[#FFE0A6] text-[11px] text-[#8A5300] flex items-center justify-between gap-2">
+                <span>{uploadNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setUploadNotice(null)}
+                  className="text-[#8A5300] hover:text-[#1E1E1E] cursor-pointer"
+                  aria-label="关闭上传提示"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+
+            {pendingAttachments.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 p-2 rounded-md bg-white border border-[#E6E6E6]">
+                {pendingAttachments.map((att) =>
+                  att.kind === 'image' && att.dataUrl ? (
+                    <div
+                      key={att.id}
+                      className="relative group flex items-center gap-2 pr-6 pl-1 py-1 rounded-md border border-[#CBE8FF] bg-[#F5FAFF]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAttachment(att)}
+                        className="flex items-center gap-2 text-left cursor-pointer"
+                        title={`预览图片 ${att.name}`}
+                      >
+                        <img
+                          src={att.dataUrl}
+                          alt={att.name}
+                          className="w-9 h-9 rounded object-cover border border-[#DCDCDC] shrink-0"
+                        />
+                        <div className="min-w-0 max-w-[115px]">
+                          <div className="text-[11px] font-medium text-[#1E1E1E] truncate">
+                            {att.name}
+                          </div>
+                          <div className="text-[10px] font-mono text-[#6E6E6E]">
+                            {att.sizeLabel}
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
+                        }
+                        className="absolute top-1 right-1 p-0.5 text-[#8C8C8C] hover:text-[#F24822] rounded cursor-pointer"
+                        aria-label={`移除 ${att.name}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      key={att.id}
+                      className="relative flex items-center pl-2 pr-6 py-1 rounded-md border border-[#DCDCDC] hover:border-[#0D99FF] bg-[#FAFAFA] text-[11px] transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAttachment(att)}
+                        className="flex items-center gap-1.5 py-0.5 text-left cursor-pointer"
+                        title={`预览摘要 ${att.name}`}
+                      >
+                        <FileText className="w-3.5 h-3.5 text-[#007BE5] shrink-0" />
+                        <span className="font-medium text-[#1E1E1E] truncate max-w-[130px] hover:underline">
+                          {att.name}
+                        </span>
+                        <span className="text-[10px] font-mono text-[#8C8C8C] shrink-0">
+                          {att.sizeLabel}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
+                        }
+                        className="absolute top-1/2 -translate-y-1/2 right-1.5 p-0.5 text-[#8C8C8C] hover:text-[#F24822] rounded cursor-pointer"
+                        aria-label={`移除 ${att.name}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <form
+          onSubmit={handleSubmitChat}
+          className="bg-white border border-[#DCDCDC] focus-within:border-[#0D99FF] rounded-lg px-3 py-2 space-y-2 transition-colors"
+        >
+          <textarea
+            rows={2}
+            aria-label="临时引导对话输入框"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onPaste={handleComposerPaste}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void submitDraftChat();
+              }
+            }}
+            disabled={sending || launching}
+            placeholder={`向 ${draft.agentName} 描述要发起的${draft.templateWorkflow.category}事项，或上传合同/账单自动提取字段...`}
+            className="w-full resize-none text-xs text-[#1E1E1E] bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed"
+          />
+
+          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0F0F0]">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                disabled={sending || launching || processingUpload}
+                onClick={() => chatImageInputRef.current?.click()}
+                aria-label="上传图片"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#4A4A4A] hover:text-[#0D99FF] hover:bg-[#EBF5FF] border border-[#E6E6E6] rounded transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                <ImagePlus className="w-3.5 h-3.5 text-[#0D99FF]" />
+                <span>图片</span>
+              </button>
+              <button
+                type="button"
+                disabled={sending || launching || processingUpload}
+                onClick={() => chatFileInputRef.current?.click()}
+                aria-label="上传文件"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#4A4A4A] hover:text-[#0D99FF] hover:bg-[#EBF5FF] border border-[#E6E6E6] rounded transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                <Paperclip className="w-3.5 h-3.5 text-[#7B2CBF]" />
+                <span>文件</span>
+              </button>
+              {processingUpload && (
+                <span className="text-[11px] text-[#0D99FF] inline-flex items-center gap-1">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>解析中...</span>
+                </span>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={
+                sending ||
+                launching ||
+                processingUpload ||
+                (!input.trim() && pendingAttachments.length === 0)
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>发送</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <AttachmentPreviewModal
+        attachment={previewAttachment}
+        allAttachments={allDraftAttachments}
+        workflowContext={{
+          workflowTitle: draft.title || draft.templateWorkflow.title,
+          workflowCategory: draft.templateWorkflow.category,
+        }}
+        onClose={() => setPreviewAttachment(null)}
+        onSelectAttachment={(att) => setPreviewAttachment(att)}
+      />
+    </div>
+  );
+}
