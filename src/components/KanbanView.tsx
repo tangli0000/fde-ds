@@ -38,6 +38,7 @@ import type {
 } from '../types/workflow';
 import { AvatarWithFallback } from './AvatarWithFallback';
 import { useVirtualWindow } from '../hooks/useVirtualWindow';
+import { useActivePalette, useIsDark } from '../hooks/useTheme';
 
 export type BatchActionType =
   | 'batch_supervise'
@@ -83,6 +84,9 @@ interface CircularProgressRingProps {
 }
 
 function CircularProgressRing({ percent, stage, size = 40 }: CircularProgressRingProps) {
+  const isDark = useIsDark();
+  const paletteOpt = useActivePalette();
+  const pt = isDark ? paletteOpt.tokens.dark : paletteOpt.tokens.light;
   const strokeWidth = size <= 34 ? 3.5 : 4;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -91,21 +95,21 @@ function CircularProgressRing({ percent, stage, size = 40 }: CircularProgressRin
 
   const strokeColor =
     stage === 'blocked'
-      ? '#F24822'
+      ? pt.danger
       : stage === 'completed' || clamped === 100
-      ? '#14AE5C'
+      ? pt.ok
       : stage === 'awaiting_approval'
-      ? '#FFA629'
-      : '#0D99FF';
+      ? pt.warn
+      : pt.accent;
 
   const textColor =
     stage === 'blocked'
-      ? 'text-[#F24822]'
+      ? 'text-t-danger'
       : stage === 'completed' || clamped === 100
-      ? 'text-[#0E7A40]'
+      ? 'text-t-ok'
       : stage === 'awaiting_approval'
-      ? 'text-[#B56900]'
-      : 'text-[#007BE5]';
+      ? 'text-t-warn'
+      : 'text-t-accent';
 
   return (
     <div
@@ -119,7 +123,7 @@ function CircularProgressRing({ percent, stage, size = 40 }: CircularProgressRin
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#EBEBEB"
+          stroke={pt.border}
           strokeWidth={strokeWidth}
         />
         <circle
@@ -136,7 +140,7 @@ function CircularProgressRing({ percent, stage, size = 40 }: CircularProgressRin
         />
       </svg>
       <span
-        className={`absolute text-[10px] font-mono font-bold tabular-nums ${textColor}`}
+        className={`absolute text-[11px] font-mono font-semibold leading-none tabular-nums ${textColor}`}
       >
         {clamped}%
       </span>
@@ -168,36 +172,38 @@ function BottleneckTooltip({ active, payload }: CustomTooltipProps) {
   const deltaSign = item.deltaHours > 0 ? '+' : '';
 
   return (
-    <div className="bg-white border border-[#E6E6E6] rounded-md shadow-sm p-3 text-xs space-y-1.5 max-w-[260px]">
-      <div className="font-mono text-[11px] text-[#8C8C8C]">{item.keyLabel}</div>
-      <div className="font-semibold text-[#1E1E1E] leading-snug">{item.title}</div>
-      <div className="text-[11px] text-[#5C5C5C]">{item.subtitle}</div>
-      <div className="pt-1.5 border-t border-[#F0F0F0] space-y-1 font-mono tabular-nums">
+    <div className="bg-t-surface border border-t-border rounded-md shadow-md p-3 text-xs space-y-1.5 max-w-[260px]">
+      <div className="font-mono text-[11px] text-t-muted">{item.keyLabel}</div>
+      <div className="font-semibold text-t-text leading-snug">{item.title}</div>
+      <div className="text-[11px] text-t-text-3">{item.subtitle}</div>
+      <div className="pt-1.5 border-t border-t-border space-y-1 font-mono tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#6E6E6E]">
+          <span className="text-t-muted">
             {item.mode === 'agent_avg' ? '队列平均停留' : '当前阶段停留'}
           </span>
           <span
             className={`font-semibold ${
               item.isSevere
-                ? 'text-[#F24822]'
+                ? 'text-t-danger'
                 : item.isBottleneck
-                ? 'text-[#B56900]'
-                : 'text-[#007BE5]'
+                ? 'text-t-warn'
+                : 'text-t-accent'
             }`}
           >
             {item.dwellHours} h
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#6E6E6E]">平均预计时长</span>
-          <span className="font-semibold text-[#1E1E1E]">{item.expectedHours} h</span>
+          <span className="text-t-muted">平均预计时长</span>
+          <span className="font-semibold text-t-text">{item.expectedHours} h</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#6E6E6E]">耗时偏差</span>
+          <span className="text-t-muted">耗时偏差</span>
           <span
             className={`font-semibold ${
-              item.deltaHours > 0 ? 'text-[#F24822]' : 'text-[#0E7A40]'
+              item.deltaHours > 0
+                ? 'text-t-danger'
+                : 'text-t-ok'
             }`}
           >
             {deltaSign}
@@ -246,14 +252,14 @@ function VirtualizedKanbanColumn({
   return (
     <div className="p-4 flex flex-col gap-3 min-h-[340px]">
       <div className="px-1 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-[#1E1E1E]">{title}</span>
-        <span className="text-[11px] font-mono tabular-nums text-[#8C8C8C]">
+        <span className="text-xs font-semibold text-t-text">{title}</span>
+        <span className="text-[11px] font-mono tabular-nums text-t-muted">
           {items.length}
         </span>
       </div>
 
       {items.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center p-6 border border-dashed border-[#DCDCDC] rounded-lg text-center text-[11px] text-[#8C8C8C]">
+        <div className="flex-1 flex items-center justify-center p-6 border border-dashed border-t-border-strong rounded-lg text-center text-[11px] text-t-muted">
           本页暂无该阶段实例
         </div>
       ) : (
@@ -288,16 +294,16 @@ function VirtualizedKanbanColumn({
                       onSelectWorkflow(wf.id);
                     }
                   }}
-                  className={`p-3.5 rounded-lg bg-white border transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xs cursor-pointer text-left space-y-2.5 ${
+                  className={`p-3.5 rounded-lg bg-t-surface border transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xs cursor-pointer text-left space-y-2.5 ${
                     isBlocked
                       ? 'blocked-card-flash'
                       : isSelected
-                      ? 'border-[#0D99FF] ring-1 ring-[#0D99FF]/30'
-                      : 'border-[#E6E6E6] hover:border-[#CCCCCC]'
+                      ? 'border-t-accent ring-1 ring-t-accent/30'
+                      : 'border-t-border hover:border-t-border-strong'
                   }`}
                 >
                   {/* Metadata + Batch Checkbox */}
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#8C8C8C]">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-t-muted">
                     <div
                       className="flex items-center gap-1.5 min-w-0"
                       onClick={(e) => {
@@ -307,11 +313,11 @@ function VirtualizedKanbanColumn({
                     >
                       <button
                         type="button"
-                        className="text-[#A3A3A3] hover:text-[#0D99FF] shrink-0 cursor-pointer"
+                        className="text-t-muted hover:text-t-accent shrink-0 cursor-pointer"
                         aria-label={`勾选 ${wf.code}`}
                       >
                         {isChecked ? (
-                          <CheckSquare className="w-3.5 h-3.5 text-[#0D99FF]" />
+                          <CheckSquare className="w-3.5 h-3.5 text-t-accent" />
                         ) : (
                           <Square className="w-3.5 h-3.5" />
                         )}
@@ -323,10 +329,10 @@ function VirtualizedKanbanColumn({
                     <span
                       className={`inline-flex items-center gap-1 font-medium shrink-0 ${
                         wf.slaState === 'overdue'
-                          ? 'text-[#F24822]'
+                          ? 'text-t-danger'
                           : wf.slaState === 'warning'
-                          ? 'text-[#B56900]'
-                          : 'text-[#0E7A40]'
+                          ? 'text-t-warn'
+                          : 'text-t-ok'
                       }`}
                     >
                       {wf.slaState === 'overdue' ? (
@@ -342,7 +348,7 @@ function VirtualizedKanbanColumn({
 
                   {/* Title + Color-Coded Circular Progress Ring */}
                   <div className="flex items-start justify-between gap-3">
-                    <h3 className="text-[13px] font-semibold text-[#1E1E1E] leading-snug line-clamp-2">
+                    <h3 className="text-[13px] font-semibold text-t-text leading-snug line-clamp-2">
                       {wf.title}
                     </h3>
                     <CircularProgressRing
@@ -352,23 +358,23 @@ function VirtualizedKanbanColumn({
                   </div>
 
                   {/* Flat Step Line (CircularProgressRing already conveys %) */}
-                  <div className="pt-2 border-t border-[#F0F0F0] flex items-center justify-between text-[11px] text-[#5C5C5C]">
+                  <div className="pt-2 border-t border-t-border flex items-center justify-between text-[11px] text-t-text-2">
                     <span className="truncate">
                       {wf.currentStepIndex}. {wf.currentStepTitle}
                     </span>
-                    <span className="font-mono tabular-nums shrink-0 text-[#8C8C8C]">
+                    <span className="font-mono tabular-nums shrink-0 text-t-muted">
                       {wf.currentStageDwellHours}h
                     </span>
                   </div>
 
                   {/* Anomaly or Awaiting Approver Line */}
                   {wf.anomalyTitle ? (
-                    <div className="text-[11px] text-[#F24822] flex items-start gap-1.5">
+                    <div className="text-[11px] text-t-danger flex items-start gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       <span className="line-clamp-2">{wf.anomalyTitle}</span>
                     </div>
                   ) : wf.stage === 'awaiting_approval' ? (
-                    <div className="text-[11px] text-[#B56900] flex items-center justify-between gap-2">
+                    <div className="text-[11px] text-t-warn flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 truncate">
                         <BellRing className="w-3 h-3 shrink-0" />
                         <span className="truncate">{wf.currentStepOwner}</span>
@@ -384,9 +390,9 @@ function VirtualizedKanbanColumn({
                   ) : null}
 
                   {/* Footer */}
-                  <div className="pt-2 border-t border-[#F0F0F0] flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-1 text-[11px] text-[#6E6E6E] truncate">
-                      <Bot className="w-3 h-3 text-[#0D99FF] shrink-0" />
+                  <div className="pt-2 border-t border-t-border flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1 text-[11px] text-t-muted truncate">
+                      <Bot className="w-3 h-3 text-t-accent shrink-0" />
                       <span className="truncate">{wf.agentName}</span>
                     </div>
 
@@ -397,7 +403,7 @@ function VirtualizedKanbanColumn({
                       <button
                         type="button"
                         onClick={() => onSelectWorkflow(wf.id)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#0D99FF] hover:bg-[#EBF5FF] rounded transition-colors whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-t-accent hover:bg-t-accent-soft rounded transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <MessageSquare className="w-3 h-3" />
                         <span>对话</span>
@@ -405,7 +411,7 @@ function VirtualizedKanbanColumn({
                       <button
                         type="button"
                         onClick={() => onOpenH5(wf.id)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#07C160] hover:bg-[#F2FBF6] rounded transition-colors whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#07C160] hover:bg-[#ECFDF5] dark:hover:bg-[#10B981]/15 rounded transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Smartphone className="w-3 h-3" />
                         <span>微信群</span>
@@ -413,7 +419,7 @@ function VirtualizedKanbanColumn({
                       <button
                         type="button"
                         onClick={() => onQuickSupervise(wf.id)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#4A4A4A] hover:bg-[#F5F5F5] rounded transition-colors whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-t-text-2 hover:bg-t-elevated rounded transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <ArrowRight className="w-3 h-3" />
                         <span>督办</span>
@@ -442,6 +448,7 @@ export function KanbanView({
   onQuickSupervise,
   onBatchAction,
 }: KanbanViewProps) {
+  const isDark = useIsDark();
   const [chartMode, setChartMode] = useState<'top8' | 'agent_avg'>('top8');
   const [displayMode, setDisplayMode] = useState<'kanban' | 'table'>('kanban');
   const [searchInput, setSearchInput] = useState(queryParams.q);
@@ -591,25 +598,25 @@ export function KanbanView({
   };
 
   return (
-    <div className="flex flex-col min-h-full bg-white">
+    <div className="flex flex-col min-h-full bg-t-input">
       {/* Slim Unified Overview Strip (Minimalist stats, hairline divided) */}
-      <div className="px-6 py-3 border-b border-[#E6E6E6] flex flex-wrap items-center justify-between gap-4 bg-white">
-        <div className="flex flex-wrap items-center divide-x divide-[#E6E6E6] text-xs">
+      <div className="px-6 py-3 border-b border-t-border flex flex-wrap items-center justify-between gap-4 bg-t-surface">
+        <div className="flex flex-wrap items-center divide-x divide-t-border text-xs">
           <div className="pr-5">
-            <span className="text-[#8C8C8C]">全公司今日流转</span>
-            <span className="ml-2 font-mono font-semibold tabular-nums text-[#1E1E1E]">
+            <span className="text-t-muted">全公司今日流转</span>
+            <span className="ml-2 font-mono font-semibold tabular-nums text-t-text">
               {overview.companyDailyTotal.toLocaleString()}
             </span>
           </div>
           <div className="px-5">
-            <span className="text-[#8C8C8C]">待我处理</span>
-            <span className="ml-2 font-mono font-semibold tabular-nums text-[#0D99FF]">
+            <span className="text-t-muted">待我处理</span>
+            <span className="ml-2 font-mono font-semibold tabular-nums text-t-accent">
               {overview.pendingCount}
             </span>
           </div>
           <div className="pl-5">
-            <span className="text-[#8C8C8C]">异常阻塞</span>
-            <span className="ml-2 font-mono font-semibold tabular-nums text-[#F24822]">
+            <span className="text-t-muted">异常阻塞</span>
+            <span className="ml-2 font-mono font-semibold tabular-nums text-t-danger">
               {overview.blockedCount}
             </span>
           </div>
@@ -619,7 +626,7 @@ export function KanbanView({
           <button
             type="button"
             onClick={() => onSelectWorkflow(topBottleneck.id)}
-            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#F24822] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-t-danger hover:underline whitespace-nowrap shrink-0 cursor-pointer"
           >
             <AlertTriangle className="w-3.5 h-3.5" />
             <span className="font-mono tabular-nums">
@@ -630,43 +637,43 @@ export function KanbanView({
       </div>
 
       {/* Seamless Bottleneck Analysis Chart Section (Recharts) */}
-      <section className="px-6 py-4 border-b border-[#E6E6E6] bg-white space-y-3">
+      <section className="px-6 py-4 border-b border-t-border bg-t-surface space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-[#0D99FF] shrink-0" />
-            <h2 className="text-[13px] font-semibold text-[#1E1E1E]">
+            <BarChart3 className="w-4 h-4 text-t-accent shrink-0" />
+            <h2 className="text-[13px] font-semibold text-t-text">
               {chartMode === 'top8' ? '瓶颈停留分析' : 'Agent 队列停留均值'}
             </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-4 text-[11px]">
-            <div className="flex items-center gap-3 text-[#6E6E6E]">
+            <div className="flex items-center gap-3 text-t-muted">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-xs bg-[#0D99FF] inline-block" />
+                <span className="w-2 h-2 rounded-xs bg-t-accent inline-block" />
                 <span>正常</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-xs bg-[#FFA629] inline-block" />
+                <span className="w-2 h-2 rounded-xs bg-t-warn inline-block" />
                 <span>超均值</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-xs bg-[#F24822] inline-block" />
+                <span className="w-2 h-2 rounded-xs bg-t-danger inline-block" />
                 <span>严重瓶颈</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-xs bg-[#E0E0E0] inline-block" />
+                <span className="w-2 h-2 rounded-xs bg-t-border-strong inline-block" />
                 <span>预计均值</span>
               </span>
             </div>
 
-            <div className="flex items-center gap-0.5 p-0.5 bg-[#F5F5F5] border border-[#E6E6E6] rounded-md">
+            <div className="flex items-center gap-0.5 p-0.5 bg-t-elevated border border-t-border rounded-md">
               <button
                 type="button"
                 onClick={() => setChartMode('top8')}
                 className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   chartMode === 'top8'
-                    ? 'bg-white text-[#1E1E1E] shadow-xs'
-                    : 'text-[#6E6E6E] hover:text-[#1E1E1E]'
+                    ? 'bg-t-surface text-t-text shadow-xs'
+                    : 'text-t-muted hover:text-t-text'
                 }`}
               >
                 Top 8 实例
@@ -676,8 +683,8 @@ export function KanbanView({
                 onClick={() => setChartMode('agent_avg')}
                 className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   chartMode === 'agent_avg'
-                    ? 'bg-white text-[#1E1E1E] shadow-xs'
-                    : 'text-[#6E6E6E] hover:text-[#1E1E1E]'
+                    ? 'bg-t-surface text-t-text shadow-xs'
+                    : 'text-t-muted hover:text-t-text'
                 }`}
               >
                 Agent 均值
@@ -693,21 +700,25 @@ export function KanbanView({
               margin={{ top: 6, right: 12, left: -16, bottom: 2 }}
               barGap={5}
             >
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEEEEE" />
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke="var(--t-border)"
+              />
               <XAxis
                 dataKey="keyLabel"
                 tick={{
-                  fill: '#5C5C5C',
+                  fill: 'var(--t-muted)',
                   fontSize: 11,
                   fontFamily: 'JetBrains Mono, monospace',
                 }}
-                axisLine={{ stroke: '#E0E0E0' }}
+                axisLine={{ stroke: 'var(--t-border-strong)' }}
                 tickLine={false}
               />
               <YAxis
                 unit="h"
                 tick={{
-                  fill: '#8C8C8C',
+                  fill: 'var(--t-muted)',
                   fontSize: 11,
                   fontFamily: 'JetBrains Mono, monospace',
                 }}
@@ -716,7 +727,9 @@ export function KanbanView({
               />
               <Tooltip
                 content={<BottleneckTooltip />}
-                cursor={{ fill: 'rgba(13, 153, 255, 0.05)' }}
+                cursor={{
+                  fill: 'var(--t-accent-soft)',
+                }}
               />
               <Bar
                 dataKey="dwellHours"
@@ -738,10 +751,10 @@ export function KanbanView({
                     key={entry.id}
                     fill={
                       entry.isSevere
-                        ? '#F24822'
+                        ? 'var(--t-danger)'
                         : entry.isBottleneck
-                        ? '#FFA629'
-                        : '#0D99FF'
+                        ? 'var(--t-warn)'
+                        : 'var(--t-accent)'
                     }
                   />
                 ))}
@@ -749,7 +762,7 @@ export function KanbanView({
               <Bar
                 dataKey="expectedHours"
                 name="预计时长 (h)"
-                fill="#E0E0E0"
+                fill="var(--t-border-strong)"
                 radius={[3, 3, 0, 0]}
                 maxBarSize={28}
                 onClick={(data) => {
@@ -767,18 +780,18 @@ export function KanbanView({
         </div>
       </section>
 
-      {/* Figma-Style Unified Filter & Action Property Bar */}
-      <div className="px-6 py-2.5 border-b border-[#E6E6E6] bg-[#FAFAFA] flex flex-wrap items-center justify-between gap-3">
+      {/* Unified Filter & Action Property Bar */}
+      <div className="px-6 py-2.5 border-b border-t-border bg-t-shell flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Stage Tabs (clean labels, no heavy counter spam) */}
-          <div className="flex items-center gap-0.5 p-0.5 bg-[#EFEFEF] rounded-md overflow-x-auto">
+          {/* Stage Tabs */}
+          <div className="flex items-center gap-0.5 p-0.5 bg-t-elevated rounded-md overflow-x-auto">
             <button
               type="button"
               onClick={() => onUpdateQuery({ stage: 'all', page: 1 })}
               className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 queryParams.stage === 'all'
-                  ? 'bg-white text-[#1E1E1E] shadow-xs'
-                  : 'text-[#6E6E6E] hover:text-[#1E1E1E]'
+                  ? 'bg-t-surface text-t-text shadow-xs'
+                  : 'text-t-muted hover:text-t-text'
               }`}
             >
               全部
@@ -790,8 +803,8 @@ export function KanbanView({
                 onClick={() => onUpdateQuery({ stage: col.id, page: 1 })}
                 className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   queryParams.stage === col.id
-                    ? 'bg-white text-[#1E1E1E] shadow-xs'
-                    : 'text-[#6E6E6E] hover:text-[#1E1E1E]'
+                    ? 'bg-t-surface text-t-text shadow-xs'
+                    : 'text-t-muted hover:text-t-text'
                 }`}
               >
                 {col.title}
@@ -803,7 +816,7 @@ export function KanbanView({
             value={queryParams.agentId}
             onChange={(e) => onUpdateQuery({ agentId: e.target.value, page: 1 })}
             aria-label="按智能体筛选"
-            className="px-2.5 py-1 text-xs bg-white border border-[#DCDCDC] rounded-md text-[#1E1E1E] focus:outline-none focus:border-[#0D99FF]"
+            className="px-2.5 py-1 text-xs bg-t-surface border border-t-border-strong rounded-md text-t-text focus:outline-none focus:border-t-accent"
           >
             <option value="all">全部智能体</option>
             {overview.agents.map((a) => (
@@ -822,7 +835,7 @@ export function KanbanView({
               })
             }
             aria-label="排序方式"
-            className="px-2.5 py-1 text-xs bg-white border border-[#DCDCDC] rounded-md text-[#1E1E1E] focus:outline-none focus:border-[#0D99FF]"
+            className="px-2.5 py-1 text-xs bg-t-surface border border-t-border-strong rounded-md text-t-text focus:outline-none focus:border-t-accent"
           >
             <option value="urgency">紧急优先</option>
             <option value="dwell">停留最久</option>
@@ -832,12 +845,12 @@ export function KanbanView({
           <button
             type="button"
             onClick={selectAllOnPage}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#3C3C3C] bg-white hover:bg-[#F5F5F5] border border-[#DCDCDC] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-t-text-2 bg-t-surface hover:bg-t-elevated border border-t-border-strong rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {selectedIds.length === queryResult.items.length && queryResult.items.length > 0 ? (
-              <CheckSquare className="w-3.5 h-3.5 text-[#0D99FF]" />
+              <CheckSquare className="w-3.5 h-3.5 text-t-accent" />
             ) : (
-              <Square className="w-3.5 h-3.5 text-[#8C8C8C]" />
+              <Square className="w-3.5 h-3.5 text-t-muted" />
             )}
             <span>全选本页</span>
           </button>
@@ -845,7 +858,7 @@ export function KanbanView({
           <button
             type="button"
             onClick={selectBlockedOnPage}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#F24822] bg-white hover:bg-[#FFF5F3] border border-[#FFD3CA] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-t-danger bg-t-surface hover:bg-t-danger-soft border border-t-danger-border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <AlertTriangle className="w-3.5 h-3.5" />
             <span>勾选阻塞</span>
@@ -854,24 +867,24 @@ export function KanbanView({
 
         <div className="flex items-center gap-2">
           <div className="relative w-56">
-            <Search className="w-3.5 h-3.5 text-[#8C8C8C] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-t-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="搜索编号、名称..."
-              className="w-full pl-8 pr-2.5 py-1 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+              className="w-full pl-8 pr-2.5 py-1 text-xs bg-t-surface border border-t-border-strong rounded-md text-t-text placeholder:text-t-muted/80 focus:outline-none focus:border-t-accent"
             />
           </div>
 
-          <div className="flex items-center gap-0.5 p-0.5 bg-[#EFEFEF] rounded-md shrink-0">
+          <div className="flex items-center gap-0.5 p-0.5 bg-t-elevated rounded-md shrink-0">
             <button
               type="button"
               onClick={() => startTransition(() => setDisplayMode('kanban'))}
               className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                 displayMode === 'kanban'
-                  ? 'bg-white text-[#1E1E1E] shadow-xs'
-                  : 'text-[#6E6E6E] hover:text-[#1E1E1E]'
+                  ? 'bg-t-surface text-t-text shadow-xs'
+                  : 'text-t-muted hover:text-t-text'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -882,8 +895,8 @@ export function KanbanView({
               onClick={() => startTransition(() => setDisplayMode('table'))}
               className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                 displayMode === 'table'
-                  ? 'bg-white text-[#1E1E1E] shadow-xs'
-                  : 'text-[#6E6E6E] hover:text-[#1E1E1E]'
+                  ? 'bg-t-surface text-t-text shadow-xs'
+                  : 'text-t-muted hover:text-t-text'
               }`}
             >
               <ListFilter className="w-3.5 h-3.5" />
@@ -895,7 +908,7 @@ export function KanbanView({
 
       {/* Batch Action Bar */}
       {(selectedIds.length > 0 || batchFeedback) && (
-        <div className="bg-[#1E1E1E] text-white px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-[#333333]">
+        <div className="bg-t-cta text-white px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-t-border">
           <div className="flex items-center gap-3 text-xs">
             {selectedIds.length > 0 ? (
               <>
@@ -905,13 +918,13 @@ export function KanbanView({
                 <button
                   type="button"
                   onClick={() => setSelectedIds([])}
-                  className="text-[#A3A3A3] hover:text-white underline cursor-pointer whitespace-nowrap"
+                  className="text-white/70 hover:text-white underline cursor-pointer whitespace-nowrap"
                 >
                   清除
                 </button>
               </>
             ) : (
-              <span className="text-[#7CE4AA] flex items-center gap-1.5">
+              <span className="text-[#34D399] flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{batchFeedback}</span>
               </span>
@@ -924,7 +937,7 @@ export function KanbanView({
                 type="button"
                 disabled={batchRunning !== null}
                 onClick={() => handleTriggerBatch('batch_supervise')}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-[#333333] hover:bg-[#444444] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-white/10 hover:bg-white/20 rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 {batchRunning === 'batch_supervise' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -937,7 +950,7 @@ export function KanbanView({
                 type="button"
                 disabled={batchRunning !== null}
                 onClick={() => handleTriggerBatch('batch_remind_approvers')}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-[#D98200] hover:bg-[#B56900] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-[#D97706] hover:bg-[#B45309] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 {batchRunning === 'batch_remind_approvers' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -950,7 +963,7 @@ export function KanbanView({
                 type="button"
                 disabled={batchRunning !== null}
                 onClick={() => handleTriggerBatch('batch_complete_pending')}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-[#0D99FF] hover:bg-[#007BE5] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-t-cta hover:bg-t-cta-hover rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 {batchRunning === 'batch_complete_pending' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -965,10 +978,10 @@ export function KanbanView({
       )}
 
       {/* Main Content: Seamless Kanban Columns OR High-Density Table */}
-      <div className="flex-1 bg-[#FAFAFA]">
+      <div className="flex-1 bg-t-input">
         {loadingQuery ? (
-          <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#6E6E6E]">
-            <Loader2 className="w-4 h-4 animate-spin text-[#0D99FF]" />
+          <div className="p-12 flex items-center justify-center gap-2 text-xs text-t-muted">
+            <Loader2 className="w-4 h-4 animate-spin text-t-accent" />
             <span>正在加载队列数据...</span>
           </div>
         ) : displayMode === 'table' ? (
@@ -976,21 +989,21 @@ export function KanbanView({
             key="table"
             ref={tableVirtual.containerRef}
             onScroll={tableVirtual.onScroll}
-            className="animate-panel-enter bg-white border-b border-[#E6E6E6] max-h-[560px] overflow-y-auto overflow-x-auto"
+            className="animate-panel-enter bg-t-surface border-b border-t-border max-h-[560px] overflow-y-auto overflow-x-auto"
           >
             <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 z-10 bg-[#FAFAFA] shadow-[0_1px_0_#E6E6E6]">
-                <tr className="border-b border-[#E6E6E6] bg-[#FAFAFA] text-[11px] font-semibold text-[#6E6E6E]">
+              <thead className="sticky top-0 z-10 bg-t-shell border-b border-t-border">
+                <tr className="border-b border-t-border bg-t-shell text-[11px] font-semibold text-t-muted">
                   <th className="py-2.5 px-4 w-10">
                     <button
                       type="button"
                       onClick={selectAllOnPage}
-                      className="text-[#6E6E6E] hover:text-[#1E1E1E] cursor-pointer"
+                      className="text-t-muted hover:text-t-text cursor-pointer"
                       aria-label="全选本页"
                     >
                       {selectedIds.length === queryResult.items.length &&
                       queryResult.items.length > 0 ? (
-                        <CheckSquare className="w-4 h-4 text-[#0D99FF]" />
+                        <CheckSquare className="w-4 h-4 text-t-accent" />
                       ) : (
                         <Square className="w-4 h-4" />
                       )}
@@ -1004,10 +1017,10 @@ export function KanbanView({
                   <th className="py-2.5 px-4 text-right whitespace-nowrap">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F0F0F0] text-xs">
+              <tbody className="divide-y divide-t-border text-xs">
                 {deferredItems.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-[#8C8C8C]">
+                    <td colSpan={7} className="py-12 text-center text-t-muted">
                       暂无符合条件的流程实例
                     </td>
                   </tr>
@@ -1037,10 +1050,10 @@ export function KanbanView({
                           onClick={() => onSelectWorkflow(wf.id)}
                           className={`h-[56px] transition-colors cursor-pointer ${
                             isBlocked
-                              ? 'bg-[#FFF5F3]/60 hover:bg-[#FFF5F3]'
+                              ? 'bg-t-danger-soft/60 hover:bg-t-danger-soft'
                               : wf.id === selectedWorkflowId
-                              ? 'bg-[#EBF5FF]/70'
-                              : 'hover:bg-[#FAFAFA]'
+                              ? 'bg-t-accent-soft'
+                              : 'hover:bg-t-subtle'
                           }`}
                         >
                           <td
@@ -1052,25 +1065,25 @@ export function KanbanView({
                           >
                             <button
                               type="button"
-                              className="text-[#8C8C8C] hover:text-[#0D99FF] cursor-pointer"
+                              className="text-t-muted hover:text-t-accent cursor-pointer"
                               aria-label={`勾选 ${wf.code}`}
                             >
                               {checked ? (
-                                <CheckSquare className="w-4 h-4 text-[#0D99FF]" />
+                                <CheckSquare className="w-4 h-4 text-t-accent" />
                               ) : (
                                 <Square className="w-4 h-4" />
                               )}
                             </button>
                           </td>
                           <td className="py-2 px-3 max-w-[320px]">
-                            <div className="font-mono text-[11px] text-[#8C8C8C] truncate">
+                            <div className="font-mono text-[11px] text-t-muted truncate">
                               {wf.code} · {wf.currentStepIndex}. {wf.currentStepTitle}
                             </div>
-                            <div className="font-medium text-[#1E1E1E] truncate">
+                            <div className="font-medium text-t-text truncate">
                               {wf.title}
                             </div>
                           </td>
-                          <td className="py-2 px-3 whitespace-nowrap text-[#4A4A4A]">
+                          <td className="py-2 px-3 whitespace-nowrap text-t-text-2">
                             {wf.agentName}
                           </td>
                           <td className="py-2 px-3">
@@ -1080,7 +1093,7 @@ export function KanbanView({
                                 stage={wf.stage}
                                 size={34}
                               />
-                              <span className="font-mono tabular-nums text-[11px] text-[#6E6E6E]">
+                              <span className="font-mono tabular-nums text-[11px] text-t-muted">
                                 {wf.completedSteps}/{wf.totalSteps}
                               </span>
                             </div>
@@ -1088,12 +1101,14 @@ export function KanbanView({
                           <td className="py-2 px-3 font-mono tabular-nums whitespace-nowrap">
                             <span
                               className={`font-semibold ${
-                                delta > 0 ? 'text-[#F24822]' : 'text-[#1E1E1E]'
+                                delta > 0
+                                  ? 'text-t-danger'
+                                  : 'text-t-text'
                               }`}
                             >
                               {wf.currentStageDwellHours}h
                             </span>
-                            <span className="text-[#A3A3A3]">
+                            <span className="text-t-muted">
                               {' '}
                               / {wf.avgExpectedStageHours}h
                             </span>
@@ -1102,12 +1117,12 @@ export function KanbanView({
                             <div
                               className={`font-medium ${
                                 wf.stage === 'blocked'
-                                  ? 'text-[#F24822]'
+                                  ? 'text-t-danger'
                                   : wf.stage === 'pending_action'
-                                  ? 'text-[#007BE5]'
+                                  ? 'text-t-accent'
                                   : wf.stage === 'awaiting_approval'
-                                  ? 'text-[#B56900]'
-                                  : 'text-[#0E7A40]'
+                                  ? 'text-t-warn'
+                                  : 'text-t-ok'
                               }`}
                             >
                               {wf.stage === 'blocked'
@@ -1118,7 +1133,7 @@ export function KanbanView({
                                 ? '待下游审批'
                                 : '已归档'}
                             </div>
-                            <div className="text-[11px] font-mono text-[#8C8C8C]">
+                            <div className="text-[11px] font-mono text-t-muted">
                               {wf.slaRemainingText}
                             </div>
                           </td>
@@ -1130,21 +1145,21 @@ export function KanbanView({
                               <button
                                 type="button"
                                 onClick={() => onSelectWorkflow(wf.id)}
-                                className="px-2 py-1 text-[11px] font-medium text-[#0D99FF] hover:bg-[#EBF5FF] rounded cursor-pointer"
+                                className="px-2 py-1 text-[11px] font-medium text-t-accent hover:bg-t-accent-soft rounded cursor-pointer"
                               >
                                 对话
                               </button>
                               <button
                                 type="button"
                                 onClick={() => onOpenH5(wf.id)}
-                                className="px-2 py-1 text-[11px] font-medium text-[#07C160] hover:bg-[#F2FBF6] rounded cursor-pointer"
+                                className="px-2 py-1 text-[11px] font-medium text-[#07C160] hover:bg-[#ECFDF5] dark:hover:bg-[#10B981]/15 rounded cursor-pointer"
                               >
                                 微信群
                               </button>
                               <button
                                 type="button"
                                 onClick={() => onQuickSupervise(wf.id)}
-                                className="px-2 py-1 text-[11px] font-medium text-[#4A4A4A] hover:bg-[#F0F0F0] rounded cursor-pointer"
+                                className="px-2 py-1 text-[11px] font-medium text-t-text-2 hover:bg-t-elevated rounded cursor-pointer"
                               >
                                 督办
                               </button>
@@ -1168,12 +1183,12 @@ export function KanbanView({
             </table>
           </div>
         ) : (
-          /* Seamless Figma Columns separated by 1px vertical hairline dividers */
+          /* Seamless Columns separated by 1px vertical hairline dividers */
           <div
             className={`grid ${
               visibleColumns.length === 1
-                ? 'grid-cols-1 max-w-2xl bg-white border-r border-[#E6E6E6]'
-                : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4 xl:divide-x xl:divide-[#E6E6E6]'
+                ? 'grid-cols-1 max-w-2xl bg-t-surface border-r border-t-border'
+                : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4 xl:divide-x xl:divide-t-border'
             }`}
           >
             {visibleColumns.map((col) => (
@@ -1194,11 +1209,11 @@ export function KanbanView({
       </div>
 
       {/* Slim Pagination Footer */}
-      <div className="px-6 py-2.5 border-t border-[#E6E6E6] bg-white flex flex-wrap items-center justify-between gap-3 text-xs text-[#6E6E6E]">
+      <div className="px-6 py-2.5 border-t border-t-border bg-t-surface flex flex-wrap items-center justify-between gap-3 text-xs text-t-muted">
         <div className="font-mono tabular-nums">
-          第 <span className="font-semibold text-[#1E1E1E]">{queryResult.page}</span> /{' '}
-          <span className="font-semibold text-[#1E1E1E]">{queryResult.totalPages}</span> 页 ·{' '}
-          <span className="font-semibold text-[#1E1E1E]">
+          第 <span className="font-semibold text-t-text">{queryResult.page}</span> /{' '}
+          <span className="font-semibold text-t-text">{queryResult.totalPages}</span> 页 ·{' '}
+          <span className="font-semibold text-t-text">
             {queryResult.total.toLocaleString()}
           </span>{' '}
           条结果
@@ -1211,7 +1226,7 @@ export function KanbanView({
               onUpdateQuery({ pageSize: Number(e.target.value), page: 1 })
             }
             aria-label="每页显示条数"
-            className="px-2 py-1 text-xs bg-[#FAFAFA] border border-[#DCDCDC] rounded-md text-[#1E1E1E] focus:outline-none focus:border-[#0D99FF]"
+            className="px-2 py-1 text-xs bg-t-subtle border border-t-border-strong rounded-md text-t-text focus:outline-none focus:border-t-accent"
           >
             <option value={20}>20 条/页</option>
             <option value={60}>60 条/页</option>
@@ -1223,7 +1238,7 @@ export function KanbanView({
             type="button"
             disabled={queryResult.page <= 1}
             onClick={() => onUpdateQuery({ page: Math.max(1, queryResult.page - 1) })}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-white border border-[#DCDCDC] hover:bg-[#F5F5F5] rounded-md transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-t-surface text-t-text-2 border border-t-border-strong hover:bg-t-elevated rounded-md transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>上一页</span>
@@ -1237,7 +1252,7 @@ export function KanbanView({
                 page: Math.min(queryResult.totalPages, queryResult.page + 1),
               })
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-white border border-[#DCDCDC] hover:bg-[#F5F5F5] rounded-md transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-t-surface text-t-text-2 border border-t-border-strong hover:bg-t-elevated rounded-md transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <span>下一页</span>
             <ChevronRight className="w-3.5 h-3.5" />

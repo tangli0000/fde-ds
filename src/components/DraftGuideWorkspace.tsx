@@ -110,7 +110,7 @@ function ProgressiveDraftText({
       {isTyping && (
         <span
           aria-hidden="true"
-          className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[#0D99FF] rounded-xs animate-pulse"
+          className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-t-accent rounded-xs animate-pulse"
         />
       )}
     </div>
@@ -414,7 +414,7 @@ export function DraftGuideWorkspace({
 
   return (
     <div
-      className="flex flex-col h-full bg-white relative"
+      className="flex flex-col h-full bg-t-subtle relative"
       onDragOver={(e) => {
         if (e.dataTransfer?.types?.includes('Files')) {
           e.preventDefault();
@@ -437,9 +437,9 @@ export function DraftGuideWorkspace({
       }}
     >
       {isDraggingOver && (
-        <div className="absolute inset-3 z-30 rounded-xl border-2 border-dashed border-[#0D99FF] bg-[#EBF5FF]/90 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2 pointer-events-none">
-          <Upload className="w-7 h-7 text-[#0D99FF]" />
-          <div className="text-sm font-semibold text-[#007BE5]">
+        <div className="absolute inset-3 z-30 rounded-xl border-2 border-dashed border-t-accent bg-t-surface/95 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2 pointer-events-none">
+          <Upload className="w-7 h-7 text-t-accent" />
+          <div className="text-sm font-semibold text-t-accent">
             松开添加材料至临时发起对话
           </div>
         </div>
@@ -471,29 +471,29 @@ export function DraftGuideWorkspace({
       />
 
       {/* Draft Header */}
-      <div className="px-6 py-3 border-b border-[#E6E6E6] shrink-0 space-y-1.5 bg-white">
+      <div className="px-6 py-3 border-b border-t-border shrink-0 space-y-1.5 bg-t-subtle">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6E6E6E]">
-              <span className="font-mono font-medium text-[#007BE5]">临时对话</span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 font-medium text-[#0D99FF]">
-                <Bot className="w-3 h-3" />
-                <span>{draft.agentName}</span>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{draft.templateWorkflow.category}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono text-[#8C8C8C]">
-                共 {draft.templateWorkflow.steps.length} 站
-              </span>
-            </div>
-            <h1 className="mt-0.5 text-[15px] font-semibold text-[#1E1E1E] leading-snug truncate">
+            <h1 className="text-[15px] font-semibold text-t-text leading-snug truncate">
               {draft.title || `发起新的${draft.templateWorkflow.category}流程`}
             </h1>
-            <p className="mt-0.5 text-xs text-[#6E6E6E] truncate">
-              尚未写入正式队列，可通过对话自动提取要素或完善引导卡后发起
-            </p>
+            <div className="mt-1 flex items-center gap-2 text-xs text-t-muted min-w-0">
+              <span className="font-medium text-t-text-2 shrink-0">
+                {draft.templateWorkflow.category}
+              </span>
+              <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#475569] shrink-0">
+                ·
+              </span>
+              <span className="font-mono text-t-muted shrink-0">
+                共 {draft.templateWorkflow.steps.length} 站
+              </span>
+              <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#475569] shrink-0">
+                ·
+              </span>
+              <p className="truncate min-w-0">
+                尚未写入正式队列，可通过对话自动提取要素或完善引导卡后发起
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -501,7 +501,7 @@ export function DraftGuideWorkspace({
               type="button"
               disabled={launching}
               onClick={onCancelDraft}
-              className="px-2.5 py-1.5 text-xs font-medium text-[#5C5C5C] bg-white hover:bg-[#F5F5F5] border border-[#E6E6E6] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="px-2.5 py-1.5 text-xs font-normal text-t-text-2 bg-t-surface hover:bg-t-elevated border border-t-border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
             >
               取消草稿
             </button>
@@ -509,7 +509,7 @@ export function DraftGuideWorkspace({
               type="button"
               disabled={launching || sending}
               onClick={() => void onLaunchWorkflow()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               {launching ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -523,7 +523,7 @@ export function DraftGuideWorkspace({
       </div>
 
       {/* Conversational Feed + Guided Launch Card */}
-      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 bg-white">
+      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 bg-t-subtle">
         {draft.messages.map((msg) => {
           const isUser = msg.role === 'user';
           const shouldTypewrite = !isUser && animatedMsgIds.has(msg.id);
@@ -534,20 +534,20 @@ export function DraftGuideWorkspace({
                 isUser ? 'items-end' : 'items-start'
               }`}
             >
-              <div className="flex items-center gap-1.5 mb-1 text-[11px] text-[#8C8C8C]">
-                {!isUser && <Bot className="w-3 h-3 text-[#0D99FF]" />}
+              <div className="flex items-center gap-1.5 mb-1 text-[11px] text-t-muted">
+                {!isUser && <Bot className="w-3 h-3 text-t-accent" />}
                 <span>{isUser ? '我' : draft.agentName}</span>
                 <span aria-hidden="true">·</span>
-                <span className="text-[#007BE5]">发起引导</span>
+                <span className="text-t-accent">发起引导</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">{msg.timestamp}</span>
               </div>
 
               <div
-                className={`max-w-[92%] rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ${
+                className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
                   isUser
-                    ? 'bg-[#0D99FF] text-white'
-                    : 'bg-[#F5F5F5] border border-[#E6E6E6] text-[#1E1E1E]'
+                    ? 'bg-t-cta text-white shadow-[0_1px_2px_rgba(15,23,42,0.14)]'
+                    : 'bg-t-subtle border border-t-border text-t-text'
                 }`}
               >
                 {isUser ? (
@@ -570,7 +570,7 @@ export function DraftGuideWorkspace({
                               className={`group relative overflow-hidden rounded-md border text-left cursor-pointer ${
                                 isUser
                                   ? 'border-white/30 bg-black/10'
-                                  : 'border-[#DCDCDC] bg-white'
+                                  : 'border-t-border bg-t-surface'
                               }`}
                               title={`点击查看大图：${att.name}`}
                             >
@@ -583,8 +583,8 @@ export function DraftGuideWorkspace({
                                 <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
                               </span>
                               <span
-                                className={`block px-2 py-0.5 text-[10px] truncate max-w-[144px] ${
-                                  isUser ? 'text-white/90 bg-black/25' : 'text-[#5C5C5C] bg-[#FAFAFA]'
+                                className={`block px-2 py-0.5 text-[11px] truncate max-w-[144px] ${
+                                  isUser ? 'text-white/90 bg-black/25' : 'text-t-text-2 bg-t-shell'
                                 }`}
                               >
                                 {att.name}
@@ -604,7 +604,7 @@ export function DraftGuideWorkspace({
                               className={`inline-flex items-center gap-1 rounded-md border text-[11px] max-w-full transition-colors ${
                                 isUser
                                   ? 'bg-white/15 border-white/25 text-white hover:bg-white/20'
-                                  : 'bg-white border-[#DCDCDC] text-[#1E1E1E] hover:border-[#0D99FF]'
+                                  : 'bg-t-surface border-t-border text-t-text hover:border-t-accent'
                               }`}
                             >
                               <button
@@ -615,22 +615,22 @@ export function DraftGuideWorkspace({
                               >
                                 <FileText
                                   className={`w-3.5 h-3.5 shrink-0 ${
-                                    isUser ? 'text-white/85' : 'text-[#007BE5]'
+                                    isUser ? 'text-white/85' : 'text-t-accent'
                                   }`}
                                 />
                                 <span className="truncate max-w-[180px] font-medium">
                                   {att.name}
                                 </span>
                                 <span
-                                  className={`text-[10px] font-mono shrink-0 ${
-                                    isUser ? 'text-white/75' : 'text-[#8C8C8C]'
+                                  className={`text-[11px] font-mono shrink-0 ${
+                                    isUser ? 'text-white/75' : 'text-t-muted'
                                   }`}
                                 >
                                   {att.sizeLabel}
                                 </span>
                                 <Eye
                                   className={`w-3 h-3 shrink-0 opacity-75 ${
-                                    isUser ? 'text-white' : 'text-[#0D99FF]'
+                                    isUser ? 'text-white' : 'text-t-accent'
                                   }`}
                                 />
                               </button>
@@ -641,7 +641,7 @@ export function DraftGuideWorkspace({
                                   className={`mr-1 p-1 rounded transition-colors shrink-0 ${
                                     isUser
                                       ? 'text-white/85 hover:text-white hover:bg-white/15'
-                                      : 'text-[#0D99FF] hover:bg-[#EBF5FF]'
+                                      : 'text-t-accent hover:bg-t-accent-soft'
                                   }`}
                                   title={`下载 ${att.name}`}
                                   aria-label={`下载 ${att.name}`}
@@ -661,9 +661,9 @@ export function DraftGuideWorkspace({
         })}
 
         {/* Inline Guided Workflow Initiation Card */}
-        <div className="w-full max-w-[600px] rounded-lg border border-[#B8E0FF] bg-white overflow-hidden animate-panel-enter">
-          <div className="px-3.5 py-2.5 bg-[#F2F9FF] border-b border-[#D8EEFF] flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#1E1E1E] truncate">
+        <div className="w-full max-w-[600px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
+          <div className="px-3.5 py-2.5 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-t-text truncate">
               发起引导卡 · {firstStep ? `第 1 站 ${firstStep.title}` : draft.templateWorkflow.category}
             </span>
             <div className="flex items-center gap-2.5 shrink-0">
@@ -671,7 +671,7 @@ export function DraftGuideWorkspace({
                 <button
                   type="button"
                   onClick={() => onOpenExternalStep(firstStep)}
-                  className="text-[11px] font-medium text-[#007BE5] hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
+                  className="text-[11px] font-medium text-t-accent hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                 >
                   <ExternalLink className="w-3 h-3" />
                   <span>{firstStep.externalAction.label}</span>
@@ -681,7 +681,7 @@ export function DraftGuideWorkspace({
                 <button
                   type="button"
                   onClick={() => onFocusStep(firstStep.id)}
-                  className="text-[11px] font-medium text-[#0D99FF] hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
+                  className="text-[11px] font-medium text-t-accent hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                 >
                   <span>预览起点</span>
                   <ArrowUpRight className="w-3 h-3" />
@@ -696,7 +696,7 @@ export function DraftGuideWorkspace({
               <div className="sm:col-span-2 space-y-1">
                 <label
                   htmlFor="draft-workflow-title"
-                  className="block text-[11px] font-medium text-[#4A4A4A]"
+                  className="block text-[11px] font-medium text-t-text-2"
                 >
                   流程实例名称
                 </label>
@@ -708,12 +708,12 @@ export function DraftGuideWorkspace({
                     onUpdateDraft((prev) => ({ ...prev, title: e.target.value }))
                   }
                   placeholder={`例如：${draft.templateWorkflow.title}`}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                  className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
                 />
               </div>
 
               <div className="space-y-1">
-                <span className="block text-[11px] font-medium text-[#4A4A4A]">
+                <span className="block text-[11px] font-medium text-t-text-2">
                   优先级
                 </span>
                 <div className="grid grid-cols-3 gap-1">
@@ -729,11 +729,11 @@ export function DraftGuideWorkspace({
                         className={`py-1.5 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
                           active
                             ? level === '紧急'
-                              ? 'bg-[#FFF5F3] border-[#F24822] text-[#F24822]'
+                              ? 'bg-t-danger-soft border-t-danger text-t-danger'
                               : level === '高优'
-                              ? 'bg-[#FFF9EE] border-[#D98200] text-[#9A5B00]'
-                              : 'bg-[#EBF5FF] border-[#0D99FF] text-[#007BE5]'
-                            : 'bg-white border-[#DCDCDC] text-[#5C5C5C] hover:bg-[#F5F5F5]'
+                              ? 'bg-t-warn-soft border-[#D97706] dark:border-[#FBBF24] text-t-warn'
+                              : 'bg-t-accent-soft border-t-accent text-t-accent'
+                            : 'bg-t-input border-t-border text-t-text-3 hover:bg-t-elevated'
                         }`}
                       >
                         {level}
@@ -745,20 +745,20 @@ export function DraftGuideWorkspace({
             </div>
 
             {/* Starter Materials */}
-            <div className="space-y-2 pt-2 border-t border-[#F0F0F0]">
+            <div className="space-y-2 pt-2 border-t border-t-border">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => cardFileInputRef.current?.click()}
-                  className="flex-1 py-1.5 px-3 rounded-md border border-dashed border-[#CCCCCC] hover:border-[#0D99FF] hover:bg-[#F5FAFF] bg-[#FAFAFA] transition-colors flex items-center justify-center gap-2 text-xs text-[#4A4A4A] cursor-pointer"
+                  className="flex-1 py-1.5 px-3 rounded-md border border-dashed border-t-border-strong hover:border-t-accent hover:bg-t-accent-soft bg-t-input transition-colors flex items-center justify-center gap-2 text-xs text-t-text-2 cursor-pointer"
                 >
-                  <Upload className="w-3.5 h-3.5 text-[#0D99FF]" />
+                  <Upload className="w-3.5 h-3.5 text-t-accent" />
                   <span>添加立项材料</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleAddSampleAttachment}
-                  className="px-2.5 py-1.5 text-[11px] font-medium text-[#0D99FF] hover:bg-[#F2F9FF] border border-[#D8EEFF] rounded-md cursor-pointer whitespace-nowrap transition-colors"
+                  className="px-2.5 py-1.5 text-[11px] font-medium text-t-accent hover:bg-t-accent-soft border border-t-accent-border rounded-md cursor-pointer whitespace-nowrap transition-colors"
                 >
                   + 示例材料
                 </button>
@@ -778,19 +778,19 @@ export function DraftGuideWorkspace({
                     return (
                       <div
                         key={`${file.name}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-[#EBF5FF] text-[11px] text-[#1E1E1E]"
+                        className="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-t-elevated text-[11px] text-t-text"
                       >
                         <button
                           type="button"
                           onClick={() => setPreviewAttachment(previewTarget)}
-                          className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-[#007BE5] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-t-accent transition-colors cursor-pointer"
                           title="点击预览附件"
                         >
-                          <FileText className="w-3.5 h-3.5 text-[#0D99FF] shrink-0" />
+                          <FileText className="w-3.5 h-3.5 text-t-accent shrink-0" />
                           <span className="truncate font-medium underline-offset-2 hover:underline">
                             {file.name}
                           </span>
-                          <span className="text-[10px] font-mono text-[#6E6E6E] shrink-0">
+                          <span className="text-[11px] font-mono text-t-muted shrink-0">
                             {file.sizeLabel}
                           </span>
                         </button>
@@ -802,7 +802,7 @@ export function DraftGuideWorkspace({
                               attachments: prev.attachments.filter((_, i) => i !== idx),
                             }))
                           }
-                          className="text-[#6E6E6E] hover:text-[#F24822] cursor-pointer shrink-0"
+                          className="text-t-muted hover:text-t-danger cursor-pointer shrink-0"
                           aria-label={`移除 ${file.name}`}
                         >
                           <X className="w-3.5 h-3.5" />
@@ -816,7 +816,7 @@ export function DraftGuideWorkspace({
 
             {/* Dynamic Template Fields */}
             {draft.templateWorkflow.h5Fields.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#F0F0F0]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-t-border">
                 {draft.templateWorkflow.h5Fields.map((field) => (
                   <div
                     key={field.key}
@@ -826,10 +826,10 @@ export function DraftGuideWorkspace({
                   >
                     <label
                       htmlFor={`draft-field-${field.key}`}
-                      className="block text-[11px] font-medium text-[#4A4A4A]"
+                      className="block text-[11px] font-medium text-t-text-2"
                     >
                       {field.label}
-                      {field.required && <span className="text-[#F24822] ml-0.5">*</span>}
+                      {field.required && <span className="text-t-danger ml-0.5">*</span>}
                     </label>
                     {field.type === 'select' && field.options ? (
                       <select
@@ -842,7 +842,7 @@ export function DraftGuideWorkspace({
                             formData: { ...prev.formData, [field.key]: val },
                           }));
                         }}
-                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                        className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
                       >
                         {field.options.map((opt) => (
                           <option key={opt} value={opt}>
@@ -863,7 +863,7 @@ export function DraftGuideWorkspace({
                             formData: { ...prev.formData, [field.key]: val },
                           }));
                         }}
-                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                        className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
                       />
                     ) : (
                       <input
@@ -878,7 +878,7 @@ export function DraftGuideWorkspace({
                             formData: { ...prev.formData, [field.key]: val },
                           }));
                         }}
-                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                        className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
                       />
                     )}
                   </div>
@@ -886,19 +886,19 @@ export function DraftGuideWorkspace({
               </div>
             )}
 
-            <div className="pt-2 border-t border-[#F0F0F0] flex items-center justify-between gap-2">
+            <div className="pt-2 border-t border-t-border flex items-center justify-between gap-2">
               <button
                 type="button"
                 disabled={launching}
                 onClick={onCancelDraft}
-                className="px-3 py-1.5 text-xs font-medium text-[#5C5C5C] hover:text-[#1E1E1E] hover:bg-[#F5F5F5] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                className="px-3 py-1.5 text-xs font-normal text-t-text-3 hover:text-t-text hover:bg-t-elevated rounded-md transition-colors cursor-pointer disabled:opacity-50"
               >
                 放弃草稿
               </button>
               <button
                 type="submit"
                 disabled={launching || sending}
-                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-md transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
               >
                 {launching ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -913,11 +913,11 @@ export function DraftGuideWorkspace({
 
         {sending && (
           <div className="flex items-start gap-2.5 animate-message-enter">
-            <div className="px-3 py-2 rounded-lg bg-[#F5EDFF]/60 border border-[#E2CCFF] flex items-center gap-2.5 text-xs text-[#5B21B6]">
+            <div className="px-3 py-2 rounded-lg bg-t-accent-soft border border-t-accent-border flex items-center gap-2.5 text-xs text-t-text">
               <div className="flex items-end gap-0.5 h-3.5" aria-hidden="true">
-                <span className="w-1 h-3 rounded-full bg-[#9747FF] animate-ai-eq-1" />
-                <span className="w-1 h-3.5 rounded-full bg-[#0D99FF] animate-ai-eq-2" />
-                <span className="w-1 h-2.5 rounded-full bg-[#9747FF] animate-ai-eq-3" />
+                <span className="w-1 h-3 rounded-full bg-t-accent animate-ai-eq-1" />
+                <span className="w-1 h-3.5 rounded-full bg-t-accent animate-ai-eq-2" />
+                <span className="w-1 h-2.5 rounded-full bg-t-accent animate-ai-eq-3" />
               </div>
               <span className="font-medium">{DRAFT_THINKING_PHASES[thinkingIdx]}</span>
             </div>
@@ -925,7 +925,7 @@ export function DraftGuideWorkspace({
         )}
 
         {draftError && (
-          <div className="px-3 py-2 rounded-md bg-[#FFF5F3] border border-[#FFD3CA] text-xs text-[#F24822] flex items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-md bg-t-danger-soft border border-t-danger-border text-xs text-t-danger flex items-center justify-between gap-2">
             <span className="flex items-start gap-2 min-w-0">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>{draftError}</span>
@@ -937,7 +937,7 @@ export function DraftGuideWorkspace({
       </div>
 
       {/* Bottom Conversational Composer */}
-      <div className="px-6 py-3 border-t border-[#E6E6E6] bg-[#FAFAFA] space-y-2 shrink-0">
+      <div className="px-5 pt-2 pb-4 bg-t-subtle space-y-2 shrink-0">
         <div className="flex items-center gap-1.5 overflow-x-auto">
           {starterPrompts.map((prompt) => (
             <button
@@ -945,7 +945,7 @@ export function DraftGuideWorkspace({
               type="button"
               disabled={sending || launching}
               onClick={() => void submitDraftPrompt(prompt)}
-              className="px-2.5 py-1 text-[11px] text-[#4A4A4A] bg-white hover:bg-[#EBF5FF] hover:text-[#0D99FF] border border-[#E6E6E6] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="px-2.5 py-1 text-[11px] font-normal text-t-text-2 bg-t-surface hover:bg-t-accent-soft hover:text-t-accent border border-black/[0.06] dark:border-white/[0.08] shadow-2xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
             >
               {prompt}
             </button>
@@ -955,12 +955,12 @@ export function DraftGuideWorkspace({
         {(pendingAttachments.length > 0 || uploadNotice) && (
           <div className="space-y-1.5">
             {uploadNotice && (
-              <div className="px-2.5 py-1 rounded bg-[#FFF9EE] border border-[#FFE0A6] text-[11px] text-[#8A5300] flex items-center justify-between gap-2">
+              <div className="px-2.5 py-1 rounded bg-t-warn-soft border border-t-warn-border text-[11px] text-t-warn flex items-center justify-between gap-2">
                 <span>{uploadNotice}</span>
                 <button
                   type="button"
                   onClick={() => setUploadNotice(null)}
-                  className="text-[#8A5300] hover:text-[#1E1E1E] cursor-pointer"
+                  className="text-t-warn hover:text-t-text cursor-pointer"
                   aria-label="关闭上传提示"
                 >
                   <X className="w-3 h-3" />
@@ -969,12 +969,12 @@ export function DraftGuideWorkspace({
             )}
 
             {pendingAttachments.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 p-2 rounded-md bg-white border border-[#E6E6E6]">
+              <div className="flex flex-wrap items-center gap-2 p-2 rounded-md bg-t-surface border border-t-border">
                 {pendingAttachments.map((att) =>
                   att.kind === 'image' && att.dataUrl ? (
                     <div
                       key={att.id}
-                      className="relative group flex items-center gap-2 pr-6 pl-1 py-1 rounded-md border border-[#CBE8FF] bg-[#F5FAFF]"
+                      className="relative group flex items-center gap-2 pr-6 pl-1 py-1 rounded-md border border-t-accent-border bg-t-accent-soft"
                     >
                       <button
                         type="button"
@@ -985,13 +985,13 @@ export function DraftGuideWorkspace({
                         <img
                           src={att.dataUrl}
                           alt={att.name}
-                          className="w-9 h-9 rounded object-cover border border-[#DCDCDC] shrink-0"
+                          className="w-9 h-9 rounded object-cover border border-t-border-strong shrink-0"
                         />
                         <div className="min-w-0 max-w-[115px]">
-                          <div className="text-[11px] font-medium text-[#1E1E1E] truncate">
+                          <div className="text-[11px] font-medium text-t-text truncate">
                             {att.name}
                           </div>
-                          <div className="text-[10px] font-mono text-[#6E6E6E]">
+                          <div className="text-[11px] font-mono text-t-muted">
                             {att.sizeLabel}
                           </div>
                         </div>
@@ -1001,7 +1001,7 @@ export function DraftGuideWorkspace({
                         onClick={() =>
                           setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
                         }
-                        className="absolute top-1 right-1 p-0.5 text-[#8C8C8C] hover:text-[#F24822] rounded cursor-pointer"
+                        className="absolute top-1 right-1 p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer"
                         aria-label={`移除 ${att.name}`}
                       >
                         <X className="w-3 h-3" />
@@ -1010,7 +1010,7 @@ export function DraftGuideWorkspace({
                   ) : (
                     <div
                       key={att.id}
-                      className="relative flex items-center pl-2 pr-6 py-1 rounded-md border border-[#DCDCDC] hover:border-[#0D99FF] bg-[#FAFAFA] text-[11px] transition-colors"
+                      className="relative flex items-center pl-2 pr-6 py-1 rounded-md border border-t-border hover:border-t-accent bg-t-elevated text-[11px] transition-colors"
                     >
                       <button
                         type="button"
@@ -1018,11 +1018,11 @@ export function DraftGuideWorkspace({
                         className="flex items-center gap-1.5 py-0.5 text-left cursor-pointer"
                         title={`预览摘要 ${att.name}`}
                       >
-                        <FileText className="w-3.5 h-3.5 text-[#007BE5] shrink-0" />
-                        <span className="font-medium text-[#1E1E1E] truncate max-w-[130px] hover:underline">
+                        <FileText className="w-3.5 h-3.5 text-t-accent shrink-0" />
+                        <span className="font-medium text-t-text truncate max-w-[130px] hover:underline">
                           {att.name}
                         </span>
-                        <span className="text-[10px] font-mono text-[#8C8C8C] shrink-0">
+                        <span className="text-[11px] font-mono text-t-muted shrink-0">
                           {att.sizeLabel}
                         </span>
                       </button>
@@ -1031,7 +1031,7 @@ export function DraftGuideWorkspace({
                         onClick={() =>
                           setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
                         }
-                        className="absolute top-1/2 -translate-y-1/2 right-1.5 p-0.5 text-[#8C8C8C] hover:text-[#F24822] rounded cursor-pointer"
+                        className="absolute top-1/2 -translate-y-1/2 right-1.5 p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer"
                         aria-label={`移除 ${att.name}`}
                       >
                         <X className="w-3 h-3" />
@@ -1046,7 +1046,7 @@ export function DraftGuideWorkspace({
 
         <form
           onSubmit={handleSubmitChat}
-          className="bg-white border border-[#DCDCDC] focus-within:border-[#0D99FF] rounded-lg px-3 py-2 space-y-2 transition-colors"
+          className="bg-t-surface border border-t-border-strong focus-within:border-t-accent rounded-2xl px-3.5 py-2.5 space-y-2 shadow-[0_2px_6px_rgba(15,23,42,0.04)] transition-all"
         >
           <textarea
             rows={2}
@@ -1062,19 +1062,19 @@ export function DraftGuideWorkspace({
             }}
             disabled={sending || launching}
             placeholder={`向 ${draft.agentName} 描述要发起的${draft.templateWorkflow.category}事项，或上传合同/账单自动提取字段...`}
-            className="w-full resize-none text-xs text-[#1E1E1E] bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed"
+            className="w-full resize-none text-[13px] text-t-text placeholder:text-t-muted/80 bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed"
           />
 
-          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0F0F0]">
+          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/[0.06] dark:border-white/[0.08]">
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
                 disabled={sending || launching || processingUpload}
                 onClick={() => chatImageInputRef.current?.click()}
                 aria-label="上传图片"
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#4A4A4A] hover:text-[#0D99FF] hover:bg-[#EBF5FF] border border-[#E6E6E6] rounded transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-t-text-2 hover:text-t-accent bg-t-surface hover:bg-t-accent-soft border border-black/[0.07] dark:border-white/[0.08] rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                <ImagePlus className="w-3.5 h-3.5 text-[#0D99FF]" />
+                <ImagePlus className="w-3.5 h-3.5 text-t-accent" />
                 <span>图片</span>
               </button>
               <button
@@ -1082,13 +1082,13 @@ export function DraftGuideWorkspace({
                 disabled={sending || launching || processingUpload}
                 onClick={() => chatFileInputRef.current?.click()}
                 aria-label="上传文件"
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#4A4A4A] hover:text-[#0D99FF] hover:bg-[#EBF5FF] border border-[#E6E6E6] rounded transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-t-text-2 hover:text-t-accent bg-t-surface hover:bg-t-accent-soft border border-black/[0.07] dark:border-white/[0.08] rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                <Paperclip className="w-3.5 h-3.5 text-[#7B2CBF]" />
+                <Paperclip className="w-3.5 h-3.5 text-t-accent" />
                 <span>文件</span>
               </button>
               {processingUpload && (
-                <span className="text-[11px] text-[#0D99FF] inline-flex items-center gap-1">
+                <span className="text-[11px] text-t-accent inline-flex items-center gap-1">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   <span>解析中...</span>
                 </span>
@@ -1103,7 +1103,7 @@ export function DraftGuideWorkspace({
                 processingUpload ||
                 (!input.trim() && pendingAttachments.length === 0)
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-t-cta hover:bg-t-cta-hover rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
             >
               <Send className="w-3.5 h-3.5" />
               <span>发送</span>

@@ -158,7 +158,7 @@ function ProgressiveAgentText({
       {isTyping && (
         <span
           aria-hidden="true"
-          className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[#0D99FF] rounded-xs animate-pulse"
+          className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-t-accent rounded-xs animate-pulse"
         />
       )}
     </div>
@@ -187,6 +187,7 @@ export function SuperAgentWorkspace({
 }: SuperAgentWorkspaceProps) {
   const [input, setInput] = useState('');
   const [showLogs, setShowLogs] = useState(false);
+  const [showSimulationBar, setShowSimulationBar] = useState(false);
   const [thinkingIdx, setThinkingIdx] = useState(0);
   const [animatedMsgIds, setAnimatedMsgIds] = useState<Set<string>>(new Set());
   const [anchorPulseActive, setAnchorPulseActive] = useState(false);
@@ -735,10 +736,10 @@ export function SuperAgentWorkspace({
     const targetStep = myActionableStep;
 
     return (
-      <div className="mt-1.5 w-full max-w-[560px] rounded-lg border border-[#B8E0FF] bg-white overflow-hidden animate-panel-enter">
-        <div className="px-3.5 py-2.5 bg-[#F2F9FF] border-b border-[#D8EEFF] flex items-center justify-between gap-2">
+      <div className="mt-1.5 w-full max-w-[560px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
+        <div className="px-3.5 py-2.5 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-semibold text-[#1E1E1E] truncate">
+            <span className="text-xs font-semibold text-t-text truncate">
               {standalone
                 ? `第 ${(targetStep ?? currentStation).index} 站 · ${(targetStep ?? currentStation).title}`
                 : targetStep
@@ -751,7 +752,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onOpenExternalStep(targetStep ?? currentStation)}
-                className="text-[11px] font-medium text-[#007BE5] hover:underline inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap cursor-pointer"
+                className="text-[11px] font-medium text-t-accent hover:underline inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap cursor-pointer"
               >
                 <ExternalLink className="w-3 h-3" />
                 <span>{(targetStep ?? currentStation).externalAction?.label}</span>
@@ -763,7 +764,7 @@ export function SuperAgentWorkspace({
         {targetStep ? (
           <form onSubmit={handleExecuteSubmit} className="p-3.5 space-y-3">
             {(targetStep.humanTask || targetStep.aiRoleTask) && (
-              <p className="text-xs text-[#4A4A4A] leading-relaxed">
+              <p className="text-xs text-t-text-2 leading-relaxed">
                 {targetStep.humanTask || targetStep.aiRoleTask}
               </p>
             )}
@@ -774,15 +775,15 @@ export function SuperAgentWorkspace({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex-1 py-2 px-3 rounded-md border border-dashed border-[#CCCCCC] hover:border-[#0D99FF] hover:bg-[#F5FAFF] bg-[#FAFAFA] transition-colors flex items-center justify-center gap-2 text-xs text-[#4A4A4A] cursor-pointer"
+                  className="flex-1 py-2 px-3 rounded-md border border-dashed border-t-border-strong hover:border-t-accent hover:bg-t-accent-soft bg-t-input transition-colors flex items-center justify-center gap-2 text-xs text-t-text-2 cursor-pointer"
                 >
-                  <Upload className="w-3.5 h-3.5 text-[#0D99FF]" />
+                  <Upload className="w-3.5 h-3.5 text-t-accent" />
                   <span>上传交付文书</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleAddSampleDocument}
-                  className="px-2.5 py-2 text-[11px] font-medium text-[#0D99FF] hover:bg-[#F2F9FF] border border-[#D8EEFF] rounded-md cursor-pointer whitespace-nowrap transition-colors"
+                  className="px-2.5 py-2 text-[11px] font-medium text-t-accent hover:bg-t-accent-soft border border-t-accent-border rounded-md cursor-pointer whitespace-nowrap transition-colors"
                 >
                   + 示例文书
                 </button>
@@ -793,12 +794,12 @@ export function SuperAgentWorkspace({
                   {attachments.map((file, idx) => (
                     <div
                       key={`${file.name}-${idx}`}
-                      className="group/file flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-[#EBF5FF] text-[11px] text-[#1E1E1E]"
+                      className="group/file flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-t-elevated text-[11px] text-t-text"
                     >
                       <button
                         type="button"
                         onClick={() => setPreviewAttachment(file)}
-                        className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-[#007BE5] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-t-accent transition-colors cursor-pointer"
                         title="点击预览附件"
                       >
                         <AttachmentTypeIcon name={file.name} mimeType={file.mimeType} className="w-3.5 h-3.5" />
@@ -806,17 +807,17 @@ export function SuperAgentWorkspace({
                           {file.name}
                         </span>
                         <AttachmentFormatTag name={file.name} mimeType={file.mimeType} />
-                        <span className="text-[10px] font-mono text-[#6E6E6E] shrink-0">
+                        <span className="text-[11px] font-mono text-t-muted shrink-0">
                           {file.sizeLabel}
                         </span>
-                        <Eye className="w-3 h-3 shrink-0 text-[#0D99FF] opacity-0 group-hover/file:opacity-100" />
+                        <Eye className="w-3 h-3 shrink-0 text-t-accent opacity-0 group-hover/file:opacity-100" />
                       </button>
                       <button
                         type="button"
                         onClick={() =>
                           setAttachments((prev) => prev.filter((_, i) => i !== idx))
                         }
-                        className="text-[#6E6E6E] hover:text-[#F24822] cursor-pointer shrink-0"
+                        className="text-t-muted hover:text-t-danger cursor-pointer shrink-0"
                         aria-label={`移除 ${file.name}`}
                       >
                         <X className="w-3.5 h-3.5" />
@@ -828,7 +829,7 @@ export function SuperAgentWorkspace({
                         key={`saved-${uf.name}-${idx}`}
                         type="button"
                         onClick={() => setPreviewAttachment(uf)}
-                        className="group/file w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-[#F2FBF6] hover:bg-[#E5F7ED] text-[11px] text-[#0E7A40] transition-colors cursor-pointer text-left"
+                        className="group/file w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-t-ok-soft hover:bg-t-ok-soft text-xs text-t-ok transition-colors cursor-pointer text-left"
                         title="点击查看文件预览"
                       >
                         <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -838,7 +839,7 @@ export function SuperAgentWorkspace({
                           </span>
                           <AttachmentFormatTag name={uf.name} mimeType={uf.mimeType} />
                         </span>
-                        <span className="inline-flex items-center gap-1.5 text-[10px] font-mono shrink-0">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-mono shrink-0">
                           <Eye className="w-3 h-3 opacity-0 group-hover/file:opacity-75" />
                           <span>{uf.uploadedAt}</span>
                         </span>
@@ -849,7 +850,7 @@ export function SuperAgentWorkspace({
             </div>
 
             {/* Key Form Fields */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#F0F0F0]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-t-border">
               {workflow.h5Fields.map((field) => (
                 <div
                   key={field.key}
@@ -857,10 +858,10 @@ export function SuperAgentWorkspace({
                 >
                   <label
                     htmlFor={`card-${cardKey}-${workflow.id}-${field.key}`}
-                    className="block text-[11px] font-medium text-[#4A4A4A]"
+                    className="block text-xs font-normal text-t-text-2"
                   >
                     {field.label}
-                    {field.required && <span className="text-[#F24822] ml-0.5">*</span>}
+                    {field.required && <span className="text-t-danger ml-0.5">*</span>}
                   </label>
                   {field.type === 'select' && field.options ? (
                     <select
@@ -869,7 +870,7 @@ export function SuperAgentWorkspace({
                       onChange={(e) =>
                         setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
                       }
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                      className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
                     >
                       {field.options.map((opt) => (
                         <option key={opt} value={opt}>
@@ -885,7 +886,7 @@ export function SuperAgentWorkspace({
                       onChange={(e) =>
                         setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
                       }
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                      className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
                     />
                   ) : (
                     <input
@@ -895,7 +896,7 @@ export function SuperAgentWorkspace({
                       onChange={(e) =>
                         setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
                       }
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+                      className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
                     />
                   )}
                 </div>
@@ -906,7 +907,7 @@ export function SuperAgentWorkspace({
               <button
                 type="submit"
                 disabled={submittingExec}
-                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-md transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
               >
                 {submittingExec ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -919,14 +920,14 @@ export function SuperAgentWorkspace({
           </form>
         ) : (
           <div className="p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#5C5C5C]">
-              当前：<span className="font-medium text-[#1E1E1E]">{currentStation.assigneeName}</span>
+            <span className="text-t-text-3">
+              当前：<span className="font-medium text-t-text">{currentStation.assigneeName}</span>
             </span>
             {onJumpToRoleSample && (
               <button
                 type="button"
                 onClick={() => onJumpToRoleSample('executor')}
-                className="px-2.5 py-1 text-[11px] font-medium text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md cursor-pointer whitespace-nowrap"
+                className="px-2.5 py-1 text-[11px] font-medium text-white bg-t-cta hover:bg-t-cta-hover rounded-md cursor-pointer whitespace-nowrap"
               >
                 待我执行 →
               </button>
@@ -940,22 +941,22 @@ export function SuperAgentWorkspace({
   const renderApproverCard = (standalone = false) => {
     if (!approvalTargetStep) {
       return (
-        <div className="mt-1.5 w-full max-w-[580px] rounded-lg border border-[#E2CCFF] bg-white overflow-hidden animate-panel-enter">
-          <div className="px-3.5 py-2.5 bg-[#FBF7FF] border-b border-[#EFE0FF] flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#5B21B6]">暂无待审批节点</span>
+        <div className="mt-1.5 w-full max-w-[580px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
+          <div className="px-3.5 py-2.5 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-t-text">暂无待审批节点</span>
             <div className="flex items-center gap-2 shrink-0">
-                {onJumpToRoleSample && (
+              {onJumpToRoleSample && (
                 <button
                   type="button"
                   onClick={() => onJumpToRoleSample('approver')}
-                  className="text-[11px] font-medium text-[#0D99FF] hover:underline shrink-0 whitespace-nowrap cursor-pointer"
+                  className="text-[11px] font-medium text-t-accent hover:underline shrink-0 whitespace-nowrap cursor-pointer"
                 >
                   跳转待审批案例 →
                 </button>
               )}
             </div>
           </div>
-          <div className="p-3.5 text-xs text-[#5C5C5C]">
+          <div className="p-3.5 text-xs text-t-muted">
             当前实例暂无分配给你的审批节点
           </div>
         </div>
@@ -965,16 +966,16 @@ export function SuperAgentWorkspace({
     const isCompleted = approvalTargetStep.status === 'completed';
 
     return (
-      <div className="mt-1.5 w-full max-w-[580px] rounded-lg border border-[#E2CCFF] bg-white overflow-hidden animate-panel-enter">
-        <div className="px-3.5 py-2.5 bg-[#FBF7FF] border-b border-[#EFE0FF] flex items-center justify-between gap-2">
+      <div className="mt-1.5 w-full max-w-[580px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
+        <div className="px-3.5 py-2.5 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-semibold text-[#1E1E1E] truncate">
+            <span className="text-xs font-semibold text-t-text truncate">
               {standalone
                 ? `第 ${approvalTargetStep.index} 站 · ${approvalTargetStep.title}`
                 : '本节点审批'}
             </span>
             {approvalTargetStep.isAddedSign && (
-              <span className="text-[11px] font-medium text-[#C2410C] shrink-0">
+              <span className="text-[11px] font-medium text-t-warn shrink-0">
                 · {approvalTargetStep.isAddedSign === 'pre' ? '前加签' : '后加签'}
               </span>
             )}
@@ -984,12 +985,12 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onJumpToRoleSample('approver')}
-                className="text-[11px] font-medium text-[#0D99FF] hover:underline shrink-0 whitespace-nowrap cursor-pointer"
+                className="text-[11px] font-medium text-t-accent hover:underline shrink-0 whitespace-nowrap cursor-pointer"
               >
                 跳转待审批 →
               </button>
             ) : (
-              <span className="text-[11px] text-[#8C8C8C] shrink-0 whitespace-nowrap">
+              <span className="text-[11px] text-t-muted shrink-0 whitespace-nowrap">
                 待审批
               </span>
             )}
@@ -998,17 +999,17 @@ export function SuperAgentWorkspace({
 
         <div className="p-3.5 space-y-3">
           {/* Compact 3 Key Metrics */}
-          <div className="grid grid-cols-3 pb-2.5 border-b border-[#F0F0F0] divide-x divide-[#E6E6E6]">
+          <div className="grid grid-cols-3 pb-2.5 border-b border-t-border divide-x divide-t-border">
             {compactMetrics.map((metric, idx) => (
               <div key={metric.label} className={`min-w-0 ${idx > 0 ? 'pl-2.5' : ''} pr-2.5`}>
-                <div className="text-[10px] text-[#8C8C8C] truncate">{metric.label}</div>
+                <div className="text-[11px] text-t-muted truncate">{metric.label}</div>
                 <div
-                  className={`text-xs font-semibold font-mono tabular-nums truncate mt-0.5 ${
+                  className={`text-[13px] font-semibold font-mono tabular-nums truncate mt-0.5 ${
                     metric.highlight === 'critical'
-                      ? 'text-[#F24822]'
+                      ? 'text-t-danger'
                       : metric.highlight === 'warning'
-                      ? 'text-[#C47200]'
-                      : 'text-[#1E1E1E]'
+                      ? 'text-t-warn'
+                      : 'text-t-text'
                   }`}
                 >
                   {metric.value}
@@ -1019,7 +1020,7 @@ export function SuperAgentWorkspace({
 
           {/* Existing Files & Form Inputs (flat hairline separated, no nested box) */}
           {(workflow.uploadedFiles?.length || workflow.h5SubmittedData) && (
-            <div className="pb-2.5 border-b border-[#F0F0F0] space-y-1.5 text-[11px]">
+            <div className="pb-2.5 border-b border-t-border space-y-1.5 text-[11px]">
               {workflow.uploadedFiles && workflow.uploadedFiles.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
                   {workflow.uploadedFiles.map((f, i) => (
@@ -1027,7 +1028,7 @@ export function SuperAgentWorkspace({
                       key={`${f.name}-${i}`}
                       type="button"
                       onClick={() => setPreviewAttachment(f)}
-                      className="group/file inline-flex items-center gap-1 text-[#007BE5] hover:underline font-medium cursor-pointer"
+                      className="group/file inline-flex items-center gap-1 text-t-accent hover:underline font-medium cursor-pointer"
                       title="点击查看文件预览"
                     >
                       <AttachmentTypeIcon name={f.name} mimeType={f.mimeType} className="w-3 h-3" />
@@ -1039,10 +1040,10 @@ export function SuperAgentWorkspace({
                 </div>
               )}
               {workflow.h5SubmittedData && (
-                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[#4A4A4A]">
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-t-text-2">
                   {Object.entries(workflow.h5SubmittedData).map(([k, v]) => (
                     <span key={k}>
-                      <span className="text-[#8C8C8C]">{k}：</span>
+                      <span className="text-t-muted">{k}：</span>
                       {v}
                     </span>
                   ))}
@@ -1054,17 +1055,17 @@ export function SuperAgentWorkspace({
           {/* Upstream Outputs + AI Brief */}
           <div className="space-y-1 text-[11px]">
             {upstreamEvidenceSteps.map((s) => (
-              <div key={s.id} className="flex items-start gap-1.5 text-[#4A4A4A]">
-                <span className="font-mono text-[#8C8C8C] shrink-0">
+              <div key={s.id} className="flex items-start gap-1.5 text-t-text-2">
+                <span className="font-mono text-t-muted shrink-0">
                   #{String(s.index).padStart(2, '0')}
                 </span>
                 <span className="truncate">
-                  <span className="font-medium text-[#1E1E1E]">{s.title}：</span>
+                  <span className="font-medium text-t-text">{s.title}：</span>
                   {s.aiOutput || s.outputSummary}
                 </span>
               </div>
             ))}
-            <div className="pt-1 text-[#5B21B6]">
+            <div className="pt-1 text-t-accent">
               <span className="font-semibold">AI 审查：</span>
               <span>
                 {workflow.anomaly?.active
@@ -1075,14 +1076,14 @@ export function SuperAgentWorkspace({
           </div>
 
           {/* Comment + 5 Core Approval Operations */}
-          <div className="pt-2.5 border-t border-[#EAEAEA] space-y-2.5">
+          <div className="pt-2.5 border-t border-t-border space-y-2.5">
             <input
               type="text"
               aria-label="审批意见"
               value={approvalComment}
               onChange={(e) => setApprovalComment(e.target.value)}
               placeholder="审批意见..."
-              className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
+              className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
             />
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1094,7 +1095,7 @@ export function SuperAgentWorkspace({
                     reason: approvalComment.trim() || undefined,
                   })
                 }
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#14AE5C] hover:bg-[#0E934C] rounded-md transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-md transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 {busyCardAction === 'approve' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1110,10 +1111,10 @@ export function SuperAgentWorkspace({
                 onClick={() =>
                   setApproverPanelMode((p) => (p === 'reject' ? null : 'reject'))
                 }
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-normal rounded-md border transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                   approverPanelMode === 'reject'
-                    ? 'bg-[#FFF5F3] border-[#F24822] text-[#F24822]'
-                    : 'bg-white border-[#FFD3CA] text-[#F24822] hover:bg-[#FFF5F3]'
+                    ? 'bg-t-danger-soft border-t-danger text-t-danger'
+                    : 'bg-t-input border-t-danger-border text-t-danger hover:bg-t-danger-soft'
                 }`}
               >
                 <XCircle className="w-3.5 h-3.5" />
@@ -1126,10 +1127,10 @@ export function SuperAgentWorkspace({
                 onClick={() =>
                   setApproverPanelMode((p) => (p === 'rollback' ? null : 'rollback'))
                 }
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-normal rounded-md border transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                   approverPanelMode === 'rollback'
-                    ? 'bg-[#F5EDFF] border-[#9747FF] text-[#7B2CBF]'
-                    : 'bg-white border-[#E2CCFF] text-[#7B2CBF] hover:bg-[#F5EDFF]'
+                    ? 'bg-t-accent-soft border-t-accent text-t-accent'
+                    : 'bg-t-input border-t-border-strong text-t-accent hover:bg-t-accent-soft'
                 }`}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -1142,10 +1143,10 @@ export function SuperAgentWorkspace({
                 onClick={() =>
                   setApproverPanelMode((p) => (p === 'pre_sign' ? null : 'pre_sign'))
                 }
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-normal rounded-md border transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                   approverPanelMode === 'pre_sign'
-                    ? 'bg-[#EBF5FF] border-[#0D99FF] text-[#007BE5]'
-                    : 'bg-white border-[#DCDCDC] text-[#3C3C3C] hover:bg-[#F5F5F5]'
+                    ? 'bg-t-accent-soft border-t-accent text-t-accent'
+                    : 'bg-t-input border-t-border text-t-text-2 hover:bg-t-elevated'
                 }`}
               >
                 <UserPlus className="w-3.5 h-3.5" />
@@ -1158,10 +1159,10 @@ export function SuperAgentWorkspace({
                 onClick={() =>
                   setApproverPanelMode((p) => (p === 'post_sign' ? null : 'post_sign'))
                 }
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-normal rounded-md border transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                   approverPanelMode === 'post_sign'
-                    ? 'bg-[#EBF5FF] border-[#0D99FF] text-[#007BE5]'
-                    : 'bg-white border-[#DCDCDC] text-[#3C3C3C] hover:bg-[#F5F5F5]'
+                    ? 'bg-t-accent-soft border-t-accent text-t-accent'
+                    : 'bg-t-input border-t-border text-t-text-2 hover:bg-t-elevated'
                 }`}
               >
                 <UserCheck className="w-3.5 h-3.5" />
@@ -1170,8 +1171,8 @@ export function SuperAgentWorkspace({
             </div>
 
             {approverPanelMode === 'reject' && (
-              <div className="p-2.5 rounded-md bg-[#FFF5F3] border border-[#FFD3CA] flex flex-wrap items-center justify-between gap-2 animate-panel-enter">
-                <span className="text-[11px] text-[#8A1F0A]">
+              <div className="p-2.5 rounded-md bg-t-danger-soft border border-t-danger-border flex flex-wrap items-center justify-between gap-2 animate-panel-enter">
+                <span className="text-[11px] text-t-danger">
                   标记「{approvalTargetStep.title}」为不通过并阻塞
                 </span>
                 <button
@@ -1182,7 +1183,7 @@ export function SuperAgentWorkspace({
                       reason: approvalComment.trim() || undefined,
                     })
                   }
-                  className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#F24822] hover:bg-[#D93814] rounded cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1 text-[11px] font-semibold text-white bg-t-danger hover:opacity-90 rounded cursor-pointer whitespace-nowrap"
                 >
                   确认不通过
                 </button>
@@ -1190,16 +1191,16 @@ export function SuperAgentWorkspace({
             )}
 
             {approverPanelMode === 'rollback' && (
-              <div className="p-2.5 rounded-md bg-[#F5EDFF]/60 border border-[#E2CCFF] flex flex-wrap items-center justify-between gap-2 animate-panel-enter">
+              <div className="p-2.5 rounded-md bg-t-accent-soft border border-t-accent-border flex flex-wrap items-center justify-between gap-2 animate-panel-enter">
                 <div className="flex items-center gap-2 flex-1 min-w-[180px]">
-                  <span className="text-[11px] font-medium text-[#5B21B6] shrink-0">
+                  <span className="text-[11px] font-medium text-t-accent shrink-0">
                     驳回至
                   </span>
                   <select
                     aria-label="驳回目标站点"
                     value={rollbackTargetId}
                     onChange={(e) => setRollbackTargetId(e.target.value)}
-                    className="flex-1 px-2 py-1 text-[11px] bg-white border border-[#D4B2FF] rounded focus:outline-none"
+                    className="flex-1 px-2 py-1 text-[11px] bg-t-input text-t-text border border-t-accent-border rounded focus:outline-none"
                   >
                     {rollbackCandidates.map((cand) => (
                       <option key={cand.id} value={cand.id}>
@@ -1217,7 +1218,7 @@ export function SuperAgentWorkspace({
                       reason: approvalComment.trim() || undefined,
                     })
                   }
-                  className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#7B2CBF] hover:bg-[#64209E] rounded cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1 text-[11px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded cursor-pointer whitespace-nowrap"
                 >
                   确认驳回
                 </button>
@@ -1225,9 +1226,9 @@ export function SuperAgentWorkspace({
             )}
 
             {(approverPanelMode === 'pre_sign' || approverPanelMode === 'post_sign') && (
-              <div className="p-2.5 rounded-md bg-[#F5FAFF] border border-[#B8E0FF] space-y-2 animate-panel-enter">
+              <div className="p-2.5 rounded-md bg-t-accent-soft border border-t-accent-border space-y-2 animate-panel-enter">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="text-[11px] font-medium text-[#007BE5]">
+                  <span className="text-[11px] font-medium text-t-accent">
                     {approverPanelMode === 'pre_sign' ? '前加签' : '后加签'}
                   </span>
                   <div className="flex items-center gap-2">
@@ -1236,7 +1237,7 @@ export function SuperAgentWorkspace({
                         key={preset}
                         type="button"
                         onClick={() => setSignerName(preset)}
-                        className="text-[10.5px] text-[#007BE5] hover:underline cursor-pointer whitespace-nowrap"
+                        className="text-[11px] text-t-accent hover:underline cursor-pointer whitespace-nowrap"
                       >
                         {preset}
                       </button>
@@ -1250,7 +1251,7 @@ export function SuperAgentWorkspace({
                     value={signerName}
                     onChange={(e) => setSignerName(e.target.value)}
                     placeholder="加签人姓名"
-                    className="flex-1 px-2.5 py-1 text-xs bg-white border border-[#B8E0FF] rounded focus:outline-none focus:border-[#0D99FF]"
+                    className="flex-1 px-2.5 py-1 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded focus:outline-none focus:border-t-accent"
                   />
                   <button
                     type="button"
@@ -1263,7 +1264,7 @@ export function SuperAgentWorkspace({
                           (approverPanelMode === 'pre_sign' ? '王法务总监' : '顾明远'),
                       })
                     }
-                    className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded cursor-pointer whitespace-nowrap"
+                    className="px-2.5 py-1 text-[11px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded cursor-pointer whitespace-nowrap"
                   >
                     {approverPanelMode === 'pre_sign' ? '确认前加签' : '确认后加签'}
                   </button>
@@ -1283,9 +1284,9 @@ export function SuperAgentWorkspace({
     const isDone = workflow.stage === 'completed';
 
     return (
-      <div className="mt-1.5 w-full max-w-[560px] rounded-lg border border-[#E6E6E6] bg-white overflow-hidden animate-panel-enter">
-        <div className="px-3.5 py-2 bg-[#FAFAFA] border-b border-[#EAEAEA] flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[#1E1E1E] truncate">
+      <div className="mt-1.5 w-full max-w-[560px] rounded-lg border border-t-border bg-t-surface overflow-hidden animate-panel-enter">
+        <div className="px-3.5 py-2 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-t-text truncate">
             {isDone
               ? '全流程已闭环归档'
               : standalone
@@ -1297,7 +1298,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onOpenExternalStep(currentStation)}
-                className="text-[11px] font-medium text-[#007BE5] hover:underline inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap cursor-pointer"
+                className="text-[11px] font-medium text-t-accent hover:underline inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap cursor-pointer"
               >
                 <ExternalLink className="w-3 h-3" />
                 <span>{currentStation.externalAction.label}</span>
@@ -1307,17 +1308,17 @@ export function SuperAgentWorkspace({
         </div>
 
         <div className="p-3.5 space-y-2.5">
-          <div className="grid grid-cols-3 pb-2 border-b border-[#F0F0F0] divide-x divide-[#E6E6E6]">
+          <div className="grid grid-cols-3 pb-2 border-b border-t-border divide-x divide-t-border">
             {compactMetrics.map((metric, idx) => (
               <div key={metric.label} className={`min-w-0 ${idx > 0 ? 'pl-2.5' : ''} pr-2.5`}>
-                <div className="text-[10px] text-[#8C8C8C] truncate">{metric.label}</div>
+                <div className="text-[11px] text-t-muted truncate">{metric.label}</div>
                 <div
-                  className={`text-xs font-semibold font-mono tabular-nums truncate mt-0.5 ${
+                  className={`text-[13px] font-semibold font-mono tabular-nums truncate mt-0.5 ${
                     metric.highlight === 'critical'
-                      ? 'text-[#F24822]'
+                      ? 'text-t-danger'
                       : metric.highlight === 'warning'
-                      ? 'text-[#C47200]'
-                      : 'text-[#1E1E1E]'
+                      ? 'text-t-warn'
+                      : 'text-t-text'
                   }`}
                 >
                   {metric.value}
@@ -1335,7 +1336,7 @@ export function SuperAgentWorkspace({
                   onClick={() =>
                     handleEngineCardAction('resume', { stepId: currentStation.id })
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-md cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <Play className="w-3 h-3" />
                   <span>{isBlocked ? '解除阻塞' : '恢复运行'}</span>
@@ -1349,7 +1350,7 @@ export function SuperAgentWorkspace({
                       stepId: currentStation.id,
                     })
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-[#14AE5C] hover:bg-[#0E934C] rounded-md cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-md cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <ArrowRight className="w-3 h-3" />
                   <span>{isAwaiting ? '审批通过' : '推进节点'}</span>
@@ -1366,7 +1367,7 @@ export function SuperAgentWorkspace({
                       reason: '管理员于对话操作卡发起临时挂起',
                     })
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#475569] bg-white hover:bg-[#F1F5F9] border border-[#DCDCDC] rounded-md cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-normal text-t-text-2 bg-t-input hover:bg-t-elevated border border-t-border rounded-md cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <Pause className="w-3 h-3" />
                   <span>挂起</span>
@@ -1384,7 +1385,7 @@ export function SuperAgentWorkspace({
                       reason: currentStation.rollbackLabel || '退回上游复核',
                     })
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#7B2CBF] bg-white hover:bg-[#F5EDFF] border border-[#E2CCFF] rounded-md cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-normal text-t-accent bg-t-input hover:bg-t-accent-soft border border-t-accent-border rounded-md cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>回退</span>
@@ -1394,7 +1395,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onQuickSupervise(workflow.id)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#3C3C3C] bg-white hover:bg-[#F5F5F5] border border-[#DCDCDC] rounded-md cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-normal text-t-text-2 bg-t-input hover:bg-t-elevated border border-t-border rounded-md cursor-pointer whitespace-nowrap"
               >
                 <MessageSquareShare className="w-3 h-3" />
                 <span>督办</span>
@@ -1418,7 +1419,7 @@ export function SuperAgentWorkspace({
 
   return (
     <div
-      className="flex flex-col h-full bg-white relative"
+      className="flex flex-col h-full bg-t-subtle relative"
       onDragOver={(e) => {
         if (e.dataTransfer?.types?.includes('Files')) {
           e.preventDefault();
@@ -1441,9 +1442,9 @@ export function SuperAgentWorkspace({
       }}
     >
       {isDraggingOver && (
-        <div className="absolute inset-3 z-30 rounded-xl border-2 border-dashed border-[#0D99FF] bg-[#EBF5FF]/90 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2 pointer-events-none">
-          <Upload className="w-7 h-7 text-[#0D99FF]" />
-          <div className="text-sm font-semibold text-[#007BE5]">
+        <div className="absolute inset-3 z-30 rounded-xl border-2 border-dashed border-t-accent bg-t-surface/95 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2 pointer-events-none">
+          <Upload className="w-7 h-7 text-t-accent" />
+          <div className="text-sm font-semibold text-t-accent">
             松开添加至对话
           </div>
         </div>
@@ -1473,46 +1474,57 @@ export function SuperAgentWorkspace({
         className="hidden"
       />
       {/* Compact Unified Workspace Header */}
-      <div className="px-6 py-3 border-b border-[#E6E6E6] shrink-0 space-y-2">
+      <div className="px-5 py-2.5 border-b border-t-border shrink-0 space-y-1.5 bg-t-subtle">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6E6E6E]">
-              <span className="font-mono tabular-nums text-[#4A4A4A]">{workflow.code}</span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 font-medium text-[#0D99FF]">
-                <Bot className="w-3 h-3" />
-                <span>{workflow.superAgent.name}</span>
-              </span>
-              <span aria-hidden="true">·</span>
+            <h1 className="text-[15px] font-semibold text-t-text leading-snug truncate">
+              {workflow.title}
+            </h1>
+            <div className="mt-1 flex items-center gap-2 text-xs min-w-0">
               <span
-                className={`font-mono font-medium ${
+                className={`px-1.5 py-0.5 rounded font-mono text-[11px] font-medium shrink-0 ${
                   workflow.slaState === 'overdue'
-                    ? 'text-[#F24822]'
+                    ? 'bg-t-danger-soft text-t-danger'
                     : workflow.slaState === 'warning'
-                    ? 'text-[#C47200]'
-                    : 'text-[#0E7A40]'
+                    ? 'bg-t-warn-soft text-t-warn'
+                    : 'bg-t-ok-soft text-t-ok'
                 }`}
               >
                 {workflow.slaRemainingText}
               </span>
+              <p className="text-xs text-t-muted truncate min-w-0" title={workflow.instanceSummary}>
+                {workflow.instanceSummary}
+              </p>
             </div>
-            <h1 className="mt-0.5 text-[15px] font-semibold text-[#1E1E1E] leading-snug truncate">
-              {workflow.title}
-            </h1>
-            <p className="mt-0.5 text-xs text-[#6E6E6E] truncate" title={workflow.instanceSummary}>
-              {workflow.instanceSummary}
-            </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {role === 'manager' && onSimulateStep && totalSteps > 0 && (
+              <button
+                type="button"
+                aria-expanded={showSimulationBar || autoSimulating}
+                onClick={() => setShowSimulationBar((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  showSimulationBar || autoSimulating
+                    ? 'bg-t-accent-soft text-t-accent border-t-accent-border font-semibold'
+                    : 'bg-t-surface text-t-text-2 hover:bg-t-elevated border-t-border font-normal'
+                }`}
+                title="展开或收起 0→N 步流程推演控制条"
+              >
+                <Play className="w-3 h-3" />
+                <span className="font-mono tabular-nums">
+                  推演 {completedStepCount}/{totalSteps}
+                </span>
+              </button>
+            )}
             {role === 'manager' && (
               <button
                 type="button"
                 onClick={() => setShowLogs((prev) => !prev)}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-2.5 py-1.5 text-xs rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   showLogs
-                    ? 'bg-[#1E1E1E] text-white border-[#1E1E1E]'
-                    : 'bg-white text-[#5C5C5C] hover:bg-[#F5F5F5] border-[#E6E6E6]'
+                    ? 'bg-t-cta text-white border-t-cta font-semibold'
+                    : 'bg-t-surface text-t-text-2 hover:bg-t-elevated border-t-border font-normal'
                 }`}
               >
                 日志 · {workflow.autoReminderLog.length}
@@ -1522,9 +1534,9 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onQuickSupervise(workflow.id)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#1E1E1E] bg-[#F5F5F5] hover:bg-[#EBEBEB] border border-[#E6E6E6] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-normal text-t-text bg-t-elevated hover:bg-t-elevated border border-t-border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <MessageSquareShare className="w-3.5 h-3.5 text-[#5C5C5C]" />
+                <MessageSquareShare className="w-3.5 h-3.5 text-t-text-3" />
                 <span>督办</span>
               </button>
             )}
@@ -1532,7 +1544,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onOpenH5(workflow.id)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#07C160] bg-[#F2FBF6] hover:bg-[#E2F7EC] border border-[#B7EBD0] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-t-ok bg-t-ok-soft hover:bg-t-ok-soft border border-t-ok-border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Smartphone className="w-3.5 h-3.5" />
                 <span>微信群卡片</span>
@@ -1548,9 +1560,9 @@ export function SuperAgentWorkspace({
                     `我是当前审批人，请结合已有材料对第 ${target.index} 站「${target.title}」做简明审批风险研判，并附带审批操作卡`
                   );
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#7B2CBF] bg-[#F5EDFF] hover:bg-[#EBDCFF] border border-[#E2CCFF] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-t-accent bg-t-accent-soft hover:bg-t-accent-soft border border-t-accent-border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
-                <Bot className="w-3.5 h-3.5" />
+                <Bot className="w-3.5 h-3.5 text-t-accent" />
                 <span>AI 研判</span>
               </button>
             )}
@@ -1558,9 +1570,9 @@ export function SuperAgentWorkspace({
         </div>
 
         {showLogs && (
-          <div className="pt-2 border-t border-[#F0F0F0] space-y-1 animate-panel-enter">
+          <div className="pt-2 border-t border-t-border space-y-1 animate-panel-enter">
             {workflow.autoReminderLog.slice(-4).map((log, i) => (
-              <div key={i} className="text-[11px] font-mono text-[#6E6E6E]">
+              <div key={i} className="text-[11px] font-mono text-t-muted">
                 {log}
               </div>
             ))}
@@ -1571,14 +1583,14 @@ export function SuperAgentWorkspace({
           <button
             type="button"
             onClick={() => onFocusStep?.(currentStation.id)}
-            className={`w-full text-left px-2.5 py-1 rounded border flex items-center justify-between gap-2 text-[11px] transition-colors cursor-pointer ${
+            className={`w-full text-left px-3 py-1.5 rounded-md border flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer ${
               workflow.anomaly.severity === 'critical'
-                ? 'bg-[#FFF5F3] border-[#FFD3CA] text-[#8A1F0A] hover:bg-[#FFEAE5]'
-                : 'bg-[#FFF9EE] border-[#FFE0A6] text-[#7A4B00] hover:bg-[#FFF2DA]'
+                ? 'bg-t-danger-soft border-t-danger-border text-t-danger hover:bg-t-danger-soft'
+                : 'bg-t-warn-soft border-t-warn-border text-t-warn hover:bg-t-warn-soft'
             }`}
           >
             <span className="inline-flex items-center gap-1.5 truncate">
-              <AlertTriangle className="w-3 h-3 shrink-0" />
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span className="font-medium truncate">{workflow.anomaly.title}</span>
             </span>
             <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-75" />
@@ -1586,14 +1598,14 @@ export function SuperAgentWorkspace({
         )}
       </div>
 
-      {/* 0 → N Step Simulation Strip */}
-      {onSimulateStep && totalSteps > 0 && (
+      {/* Collapsible 0 → N Step Simulation Strip (opened from header toggle or while running) */}
+      {onSimulateStep && totalSteps > 0 && role === 'manager' && (showSimulationBar || autoSimulating) && (
         <div
           aria-label="0 至 N 步流程推演控制条"
-          className="px-6 py-2 border-b border-[#E6E6E6] bg-[#FAFAFA] flex items-center justify-between gap-3 shrink-0"
+          className="px-5 py-1.5 border-b border-t-border bg-t-subtle flex items-center justify-between gap-3 shrink-0 animate-panel-enter"
         >
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="text-[11px] font-mono font-semibold tabular-nums text-[#1E1E1E] shrink-0">
+            <span className="text-[11px] font-mono font-semibold tabular-nums text-t-text shrink-0">
               {String(completedStepCount).padStart(2, '0')}/{String(totalSteps).padStart(2, '0')}
             </span>
             <div className="flex items-center gap-1 overflow-x-auto py-0.5 min-w-0">
@@ -1607,7 +1619,6 @@ export function SuperAgentWorkspace({
                     type="button"
                     disabled={
                       simulatingStep ||
-                      role !== 'manager' ||
                       (gateOrderIndex >= 0 && stepIdx > gateOrderIndex)
                     }
                     title={
@@ -1625,16 +1636,14 @@ export function SuperAgentWorkspace({
                         stepIdx
                       );
                     }}
-                    className={`h-5 min-w-[20px] px-1 rounded text-[10px] font-mono tabular-nums font-semibold border transition-colors shrink-0 cursor-pointer disabled:opacity-60 ${
+                    className={`h-6 min-w-[22px] px-1.5 rounded text-[11px] font-mono tabular-nums font-medium border transition-colors shrink-0 cursor-pointer disabled:opacity-60 ${
                       isCurrent
                         ? stepIdx === totalSteps
-                          ? 'bg-[#14AE5C] border-[#14AE5C] text-white'
-                          : stepIdx === 0
-                          ? 'bg-[#1E1E1E] border-[#1E1E1E] text-white'
-                          : 'bg-[#0D99FF] border-[#0D99FF] text-white'
+                          ? 'bg-t-ok border-t-ok text-white font-semibold'
+                          : 'bg-t-cta border-t-cta text-white font-semibold'
                         : isDone
-                        ? 'bg-[#EBF5FF] border-[#B8E0FF] text-[#007BE5] hover:bg-[#D8EEFF]'
-                        : 'bg-white border-[#DCDCDC] text-[#6E6E6E] hover:border-[#0D99FF] hover:text-[#1E1E1E]'
+                        ? 'bg-t-accent-soft border-t-accent-border text-t-accent hover:bg-t-accent-soft'
+                        : 'bg-t-surface border-t-border-strong text-t-muted hover:border-t-accent hover:text-t-text'
                     } disabled:cursor-default`}
                   >
                     {stepIdx}
@@ -1644,73 +1653,71 @@ export function SuperAgentWorkspace({
             </div>
           </div>
 
-          {role === 'manager' && (
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                disabled={simulatingStep || (completedStepCount === 0 && allStepsPending)}
-                onClick={() => {
-                  setAutoSimulating(false);
-                  void onSimulateStep(workflow.id, 'reset_zero');
-                }}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#4A4A4A] bg-white hover:bg-[#F0F0F0] border border-[#DCDCDC] rounded transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>归零</span>
-              </button>
-              <button
-                type="button"
-                disabled={
-                  simulatingStep ||
-                  autoSimulating ||
-                  blockedByHuman ||
-                  completedStepCount >= totalSteps
-                }
-                title={blockedByHuman ? gateTitle : '推进到下一个需要人处理的站点之前'}
-                onClick={() => void onSimulateStep(workflow.id, 'next')}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#1E1E1E] bg-white hover:bg-[#EBF5FF] hover:text-[#007BE5] border border-[#DCDCDC] rounded transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45"
-              >
-                <StepForward className="w-3 h-3" />
-                <span>单步</span>
-              </button>
-              <button
-                type="button"
-                disabled={blockedByHuman || (simulatingStep && !autoSimulating)}
-                title={blockedByHuman ? gateTitle : '连续推演 AI 站点，遇到人工站自动停靠'}
-                onClick={() => void handleToggleAutoSimulation()}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
-                  autoSimulating
-                    ? 'bg-[#FFF5F3] border-[#FFD3CA] text-[#F24822] hover:bg-[#FFEAE5]'
-                    : 'bg-[#0D99FF] border-[#0D99FF] text-white hover:bg-[#007BE5]'
-                }`}
-              >
-                {autoSimulating ? (
-                  <>
-                    <Pause className="w-3 h-3" />
-                    <span>暂停</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-3 h-3" />
-                    <span>
-                      {completedStepCount >= totalSteps
-                        ? '重演 0→N'
-                        : completedStepCount === 0
-                        ? '推演 0→N'
-                        : '继续推演'}
-                    </span>
-                  </>
-                )}
-              </button>
-            </div>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={simulatingStep || (completedStepCount === 0 && allStepsPending)}
+              onClick={() => {
+                setAutoSimulating(false);
+                void onSimulateStep(workflow.id, 'reset_zero');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal text-t-text-2 bg-t-surface hover:bg-t-elevated border border-t-border-strong rounded transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>归零</span>
+            </button>
+            <button
+              type="button"
+              disabled={
+                simulatingStep ||
+                autoSimulating ||
+                blockedByHuman ||
+                completedStepCount >= totalSteps
+              }
+              title={blockedByHuman ? gateTitle : '推进到下一个需要人处理的站点之前'}
+              onClick={() => void onSimulateStep(workflow.id, 'next')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal text-t-text bg-t-surface hover:bg-t-accent-soft hover:text-t-accent border border-t-border-strong rounded transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45"
+            >
+              <StepForward className="w-3 h-3" />
+              <span>单步</span>
+            </button>
+            <button
+              type="button"
+              disabled={blockedByHuman || (simulatingStep && !autoSimulating)}
+              title={blockedByHuman ? gateTitle : '连续推演 AI 站点，遇到人工站自动停靠'}
+              onClick={() => void handleToggleAutoSimulation()}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded border transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                autoSimulating
+                  ? 'bg-t-danger-soft border-t-danger-border text-t-danger hover:bg-t-danger-soft'
+                  : 'bg-t-cta border-t-cta text-white hover:bg-t-cta-hover'
+              }`}
+            >
+              {autoSimulating ? (
+                <>
+                  <Pause className="w-3 h-3" />
+                  <span>暂停</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3 h-3" />
+                  <span>
+                    {completedStepCount >= totalSteps
+                      ? '重演 0→N'
+                      : completedStepCount === 0
+                      ? '推演 0→N'
+                      : '继续推演'}
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       )}
 
       <ConversationFileSummary files={conversationFiles} onPreview={setPreviewAttachment} />
 
       {/* Conversational Feed */}
-      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 bg-white">
+      <div className="flex-1 overflow-y-auto px-5 py-3 space-y-2.5 bg-t-subtle">
         {visibleMessages.length === 0 && (
           <div className="animate-message-enter">
             {renderCardByKind(activeCardKind, true, 'empty')}
@@ -1734,7 +1741,7 @@ export function SuperAgentWorkspace({
                 isMine ? 'items-end' : 'items-start'
               }`}
             >
-              <div className="flex items-center gap-1.5 mb-1 text-[11px] text-[#8C8C8C]">
+              <div className="flex items-center gap-1.5 mb-0.5 text-[11px] text-t-muted">
                 {isUser && !isMine && author && (
                   <img
                     src={author.avatarUrl}
@@ -1742,7 +1749,7 @@ export function SuperAgentWorkspace({
                     className="w-3.5 h-3.5 rounded-full object-cover"
                   />
                 )}
-                {!isUser && <Bot className="w-3 h-3 text-[#9747FF]" />}
+                {!isUser && <Bot className="w-3 h-3 text-t-accent" />}
                 <span>
                   {isUser
                     ? isMine
@@ -1754,14 +1761,14 @@ export function SuperAgentWorkspace({
                 <span className="font-mono tabular-nums">{msg.timestamp}</span>
               </div>
               <div
-                className={`max-w-[92%] rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed transition-all duration-300 ${
+                className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed transition-all duration-300 ${
                   isMine
-                    ? 'bg-[#0D99FF] text-white'
+                    ? 'bg-t-cta text-white shadow-[0_1px_3px_rgba(15,23,42,0.12)]'
                     : isUser
-                    ? 'bg-white border border-[#DCDCDC] text-[#1E1E1E]'
+                    ? 'bg-t-subtle border border-black/[0.06] dark:border-white/[0.08] text-t-text shadow-2xs'
                     : isLatestAgentMsg && anchorPulseActive
-                    ? 'bg-[#F5F5F5] border border-[#0D99FF] ring-2 ring-[#0D99FF]/25 text-[#1E1E1E]'
-                    : 'bg-[#F5F5F5] border border-[#E6E6E6] text-[#1E1E1E]'
+                    ? 'bg-t-surface border border-t-accent ring-2 ring-t-accent/25 text-t-text shadow-sm'
+                    : 'bg-t-surface border border-black/[0.07] dark:border-white/[0.09] text-t-text shadow-2xs'
                 }`}
               >
                 {msg.stepSimulation && (() => {
@@ -1769,7 +1776,7 @@ export function SuperAgentWorkspace({
                     ? workflow.steps.find((s) => s.id === msg.stepSimulation?.stepId)
                     : undefined;
                   return (
-                    <div className="pb-1.5 mb-1.5 border-b border-[#E6E6E6] flex items-center justify-between gap-3 text-[11px]">
+                    <div className="pb-1.5 mb-1.5 border-b border-t-border flex items-center justify-between gap-3 text-[11px]">
                       <button
                         type="button"
                         onClick={() => {
@@ -1777,15 +1784,15 @@ export function SuperAgentWorkspace({
                             onFocusStep?.(msg.stepSimulation.stepId);
                           }
                         }}
-                        className="inline-flex items-center gap-1.5 font-semibold text-[#1E1E1E] hover:text-[#007BE5] transition-colors min-w-0 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 font-semibold text-t-text hover:text-t-accent transition-colors min-w-0 cursor-pointer"
                       >
                         <span
                           className={`font-mono tabular-nums shrink-0 ${
                             msg.stepSimulation.phase === 'completed'
-                              ? 'text-[#0E7A40]'
+                              ? 'text-t-ok'
                               : msg.stepSimulation.phase === 'init'
-                              ? 'text-[#5C5C5C]'
-                              : 'text-[#007BE5]'
+                              ? 'text-t-muted'
+                              : 'text-t-accent'
                           }`}
                         >
                           {String(msg.stepSimulation.stepIndex).padStart(2, '0')}/
@@ -1798,13 +1805,13 @@ export function SuperAgentWorkspace({
                           <button
                             type="button"
                             onClick={() => onOpenExternalStep(simStepObj)}
-                            className="inline-flex items-center gap-0.5 text-[10.5px] font-medium text-[#007BE5] hover:underline whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-0.5 text-[11px] font-medium text-t-accent hover:underline whitespace-nowrap cursor-pointer"
                           >
                             <ExternalLink className="w-2.5 h-2.5" />
                             <span>{simStepObj.externalAction.label}</span>
                           </button>
                         )}
-                        <span className="text-[10.5px] text-[#6E6E6E] whitespace-nowrap">
+                        <span className="text-[11px] text-t-muted whitespace-nowrap">
                           {msg.stepSimulation.nodeType === 'AI'
                             ? 'AI 自动'
                             : msg.stepSimulation.nodeType === 'AI_HUMAN'
@@ -1850,7 +1857,7 @@ export function SuperAgentWorkspace({
                               className={`group relative overflow-hidden rounded-md border text-left cursor-pointer ${
                                 isMine
                                   ? 'border-white/30 bg-black/10'
-                                  : 'border-[#DCDCDC] bg-white'
+                                  : 'border-t-border bg-t-surface'
                               }`}
                               title={`点击查看大图：${att.name}`}
                             >
@@ -1863,8 +1870,8 @@ export function SuperAgentWorkspace({
                                 <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
                               </span>
                               <span
-                                className={`flex items-center gap-1 px-2 py-0.5 text-[10px] ${
-                                  isMine ? 'text-white/90 bg-black/25' : 'text-[#5C5C5C] bg-[#FAFAFA]'
+                                className={`flex items-center gap-1 px-2 py-0.5 text-[11px] ${
+                                  isMine ? 'text-white/90 bg-black/25' : 'text-t-text-2 bg-t-shell'
                                 }`}
                               >
                                 <span className="max-w-[144px] truncate">{att.name}</span>
@@ -1883,10 +1890,10 @@ export function SuperAgentWorkspace({
                           .map((att) => (
                             <div
                               key={att.id}
-                              className={`group/file inline-flex items-center gap-1 rounded-md border text-[11px] max-w-full transition-colors ${
+                              className={`group/file inline-flex items-center gap-1 rounded-md border text-xs max-w-full transition-colors ${
                                 isMine
                                   ? 'bg-white/15 border-white/25 text-white hover:bg-white/20'
-                                  : 'bg-white border-[#DCDCDC] text-[#1E1E1E] hover:border-[#0D99FF]'
+                                  : 'bg-t-surface border-t-border text-t-text hover:border-t-accent'
                               }`}
                             >
                               <button
@@ -1906,8 +1913,8 @@ export function SuperAgentWorkspace({
                                 </span>
                                 <AttachmentFormatTag name={att.name} mimeType={att.mimeType} />
                                 <span
-                                  className={`text-[10px] font-mono shrink-0 ${
-                                    isMine ? 'text-white/75' : 'text-[#8C8C8C]'
+                                  className={`text-[11px] font-mono shrink-0 ${
+                                    isMine ? 'text-white/75' : 'text-t-muted'
                                   }`}
                                 >
                                   {att.sizeLabel}
@@ -1916,7 +1923,7 @@ export function SuperAgentWorkspace({
                                   className={`w-3 h-3 shrink-0 transition-opacity ${
                                     isMine
                                       ? 'text-white opacity-75'
-                                      : 'text-[#0D99FF] opacity-0 group-hover/file:opacity-100'
+                                      : 'text-t-accent opacity-0 group-hover/file:opacity-100'
                                   }`}
                                 />
                               </button>
@@ -1927,7 +1934,7 @@ export function SuperAgentWorkspace({
                                   className={`mr-1 p-1 rounded transition-colors shrink-0 ${
                                     isMine
                                       ? 'text-white/85 hover:text-white hover:bg-white/15'
-                                      : 'text-[#0D99FF] hover:bg-[#EBF5FF]'
+                                      : 'text-t-accent hover:bg-t-accent-soft'
                                   }`}
                                   title={`下载 ${att.name}`}
                                   aria-label={`下载 ${att.name}`}
@@ -1943,16 +1950,16 @@ export function SuperAgentWorkspace({
                 )}
 
                 {msg.actionReceipt && (
-                  <div className="mt-2 pt-2 border-t border-[#E6E6E6] flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium">
+                  <div className="mt-2 pt-2 border-t border-t-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium">
                     <span
                       className={`inline-flex items-center gap-1.5 ${
                         receiptAction === 'PAUSE_STEP'
-                          ? 'text-[#475569]'
+                          ? 'text-t-text-3'
                           : receiptAction === 'ROLLBACK_STEP'
-                          ? 'text-[#7B2CBF]'
+                          ? 'text-t-accent'
                           : receiptAction === 'FLAG_ANOMALY'
-                          ? 'text-[#F24822]'
-                          : 'text-[#0E7A40]'
+                          ? 'text-t-danger'
+                          : 'text-t-ok'
                       }`}
                     >
                       {receiptAction === 'PAUSE_STEP' ? (
@@ -1970,7 +1977,7 @@ export function SuperAgentWorkspace({
                       <button
                         type="button"
                         onClick={() => onFocusStep?.(currentStation.id)}
-                        className="text-[11px] font-medium text-[#0D99FF] hover:underline inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                        className="text-[11px] font-medium text-t-accent hover:underline inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
                       >
                         <span>定位站点</span>
                         <ArrowUpRight className="w-3 h-3" />
@@ -2001,14 +2008,14 @@ export function SuperAgentWorkspace({
         {isGuidedHistoricalOrPending && guidedStep && (
           <div className="flex flex-col items-start animate-message-enter">
             <div
-              className={`max-w-[95%] w-full rounded-lg px-3.5 py-2.5 bg-white border transition-all duration-300 space-y-2 ${
+              className={`max-w-[95%] w-full rounded-lg px-3.5 py-2.5 bg-t-surface border transition-all duration-300 space-y-2 ${
                 anchorPulseActive
-                  ? 'border-[#0D99FF] ring-2 ring-[#0D99FF]/25'
-                  : 'border-[#B8E0FF]'
+                  ? 'border-t-accent ring-2 ring-t-accent/25'
+                  : 'border-t-border-strong'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-semibold text-[#1E1E1E] truncate">
+                <div className="text-xs font-semibold text-t-text truncate">
                   第 {guidedStep.index} 站 · {guidedStep.title}（{guidedStep.assigneeName}）
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -2020,7 +2027,7 @@ export function SuperAgentWorkspace({
                         `请结合流程上下文，解读第 ${guidedStep.index} 站「${guidedStep.title}」的产出详情与对当前进度的影响`
                       )
                     }
-                    className="text-[11px] font-medium text-[#7B2CBF] hover:underline cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    className="text-[11px] font-medium text-t-accent hover:underline cursor-pointer disabled:opacity-50 whitespace-nowrap"
                   >
                     解读此站 →
                   </button>
@@ -2028,7 +2035,7 @@ export function SuperAgentWorkspace({
                     <button
                       type="button"
                       onClick={onClearGuidedAnchor}
-                      className="text-[#8C8C8C] hover:text-[#1E1E1E] cursor-pointer"
+                      className="text-t-muted hover:text-t-text cursor-pointer"
                       aria-label="关闭站点锚点卡片"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -2037,7 +2044,7 @@ export function SuperAgentWorkspace({
                 </div>
               </div>
               {(guidedStep.aiOutput || guidedStep.outputSummary || guidedStep.humanTask) && (
-                <div className="text-xs text-[#4A4A4A] leading-relaxed">
+                <div className="text-xs text-t-text-2 leading-relaxed">
                   {guidedStep.outputSummary || guidedStep.aiOutput || guidedStep.humanTask}
                 </div>
               )}
@@ -2047,11 +2054,11 @@ export function SuperAgentWorkspace({
 
         {sending && (
           <div className="flex items-start gap-2.5 animate-message-enter">
-            <div className="px-3 py-2 rounded-lg bg-[#F5EDFF]/60 border border-[#E2CCFF] flex items-center gap-2.5 text-xs text-[#5B21B6]">
+            <div className="px-3 py-2 rounded-lg bg-t-accent-soft border border-t-accent-border flex items-center gap-2.5 text-xs text-t-text">
               <div className="flex items-end gap-0.5 h-3.5" aria-hidden="true">
-                <span className="w-1 h-3 rounded-full bg-[#9747FF] animate-ai-eq-1" />
-                <span className="w-1 h-3.5 rounded-full bg-[#0D99FF] animate-ai-eq-2" />
-                <span className="w-1 h-2.5 rounded-full bg-[#9747FF] animate-ai-eq-3" />
+                <span className="w-1 h-3 rounded-full bg-t-accent animate-ai-eq-1" />
+                <span className="w-1 h-3.5 rounded-full bg-t-accent animate-ai-eq-2" />
+                <span className="w-1 h-2.5 rounded-full bg-t-accent animate-ai-eq-3" />
               </div>
               <span className="font-medium">{THINKING_PHASES[thinkingIdx]}</span>
             </div>
@@ -2059,7 +2066,7 @@ export function SuperAgentWorkspace({
         )}
 
         {chatError && (
-          <div className="px-3 py-2 rounded-md bg-[#FFF5F3] border border-[#FFD3CA] text-xs text-[#F24822] flex items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-md bg-t-danger-soft border border-t-danger-border text-xs text-t-danger flex items-center justify-between gap-2">
             <span className="flex items-start gap-2 min-w-0">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>{chatError}</span>
@@ -2068,7 +2075,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="px-2 py-1 text-[11px] font-medium text-[#1E1E1E] bg-white hover:bg-[#F5F5F5] border border-[#FFD3CA] rounded shrink-0 whitespace-nowrap cursor-pointer"
+                className="px-2 py-1 text-[11px] font-medium text-t-text bg-t-surface hover:bg-t-elevated border border-t-danger-border rounded shrink-0 whitespace-nowrap cursor-pointer"
               >
                 刷新页面
               </button>
@@ -2080,7 +2087,7 @@ export function SuperAgentWorkspace({
       </div>
 
       {/* Bottom Conversational Composer */}
-      <div className="px-6 py-3 border-t border-[#E6E6E6] bg-[#FAFAFA] space-y-2 shrink-0">
+      <div className="px-5 pt-1.5 pb-3 bg-t-subtle space-y-1.5 shrink-0">
         <div className="flex items-center gap-1.5 overflow-x-auto">
           {quickPromptsForRole.map((prompt) => (
             <button
@@ -2088,7 +2095,7 @@ export function SuperAgentWorkspace({
               type="button"
               disabled={sending || processingUpload}
               onClick={() => submitPrompt(prompt)}
-              className="px-2.5 py-1 text-[11px] text-[#4A4A4A] bg-white hover:bg-[#EBF5FF] hover:text-[#0D99FF] border border-[#E6E6E6] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="px-2.5 py-1 text-xs font-normal text-t-text-2 bg-t-surface hover:bg-t-accent-soft hover:text-t-accent border border-black/[0.06] dark:border-white/[0.08] shadow-2xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
             >
               {prompt}
             </button>
@@ -2101,13 +2108,13 @@ export function SuperAgentWorkspace({
               <div
                 role="alert"
                 aria-live="assertive"
-                className="px-2.5 py-1 rounded bg-[#FFF9EE] border border-[#FFE0A6] text-[11px] text-[#8A5300] flex items-center justify-between gap-2"
+                className="px-2.5 py-1 rounded bg-t-warn-soft border border-t-warn-border text-xs text-t-warn flex items-center justify-between gap-2"
               >
                 <span>{uploadNotice}</span>
                 <button
                   type="button"
                   onClick={() => setUploadNotice(null)}
-                  className="text-[#8A5300] hover:text-[#1E1E1E] cursor-pointer"
+                  className="text-t-warn hover:text-t-text cursor-pointer"
                   aria-label="关闭上传提示"
                 >
                   <X className="w-3 h-3" />
@@ -2116,12 +2123,12 @@ export function SuperAgentWorkspace({
             )}
 
             {pendingAttachments.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 p-2 rounded-md bg-white border border-[#E6E6E6]">
+              <div className="flex flex-wrap items-center gap-2 p-2 rounded-md bg-t-surface border border-t-border">
                 {pendingAttachments.map((att) =>
                   att.kind === 'image' && att.dataUrl ? (
                     <div
                       key={att.id}
-                      className="relative group flex items-center gap-2 pr-6 pl-1 py-1 rounded-md border border-[#CBE8FF] bg-[#F5FAFF]"
+                      className="relative group flex items-center gap-2 pr-6 pl-1 py-1 rounded-md border border-t-accent-border bg-t-accent-soft"
                     >
                       <button
                         type="button"
@@ -2132,13 +2139,13 @@ export function SuperAgentWorkspace({
                         <img
                           src={att.dataUrl}
                           alt={att.name}
-                          className="w-9 h-9 rounded object-cover border border-[#DCDCDC] shrink-0"
+                          className="w-9 h-9 rounded object-cover border border-t-border-strong shrink-0"
                         />
                         <div className="min-w-0 max-w-[115px]">
-                          <div className="text-[11px] font-medium text-[#1E1E1E] truncate">
+                          <div className="text-[11px] font-medium text-t-text truncate">
                             {att.name}
                           </div>
-                          <div className="flex items-center gap-1 text-[10px] font-mono text-[#6E6E6E]">
+                          <div className="flex items-center gap-1 text-[11px] font-mono text-t-muted">
                             <span>{att.sizeLabel}</span>
                             <AttachmentFormatTag name={att.name} mimeType={att.mimeType} />
                           </div>
@@ -2149,7 +2156,7 @@ export function SuperAgentWorkspace({
                         onClick={() =>
                           setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
                         }
-                        className="absolute top-1 right-1 p-0.5 text-[#8C8C8C] hover:text-[#F24822] rounded cursor-pointer"
+                        className="absolute top-1 right-1 p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer"
                         aria-label={`移除 ${att.name}`}
                       >
                         <X className="w-3 h-3" />
@@ -2158,7 +2165,7 @@ export function SuperAgentWorkspace({
                   ) : (
                     <div
                       key={att.id}
-                      className="relative flex items-center pl-2 pr-6 py-1 rounded-md border border-[#DCDCDC] hover:border-[#0D99FF] bg-[#FAFAFA] text-[11px] transition-colors"
+                      className="relative flex items-center pl-2 pr-6 py-1 rounded-md border border-t-border hover:border-t-accent bg-t-elevated text-xs transition-colors"
                     >
                       <button
                         type="button"
@@ -2167,11 +2174,11 @@ export function SuperAgentWorkspace({
                         title={`预览摘要 ${att.name}`}
                       >
                         <AttachmentTypeIcon name={att.name} mimeType={att.mimeType} className="w-3.5 h-3.5" />
-                        <span className="font-medium text-[#1E1E1E] truncate max-w-[130px] hover:underline">
+                        <span className="font-medium text-t-text truncate max-w-[130px] hover:underline">
                           {att.name}
                         </span>
                         <AttachmentFormatTag name={att.name} mimeType={att.mimeType} />
-                        <span className="text-[10px] font-mono text-[#8C8C8C] shrink-0">
+                        <span className="text-[11px] font-mono text-t-muted shrink-0">
                           {att.sizeLabel}
                         </span>
                       </button>
@@ -2180,7 +2187,7 @@ export function SuperAgentWorkspace({
                         onClick={() =>
                           setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
                         }
-                        className="absolute top-1/2 -translate-y-1/2 right-1.5 p-0.5 text-[#8C8C8C] hover:text-[#F24822] rounded cursor-pointer"
+                        className="absolute top-1/2 -translate-y-1/2 right-1.5 p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer"
                         aria-label={`移除 ${att.name}`}
                       >
                         <X className="w-3 h-3" />
@@ -2195,7 +2202,7 @@ export function SuperAgentWorkspace({
 
         <form
           onSubmit={handleSubmitChat}
-          className="bg-white border border-[#DCDCDC] focus-within:border-[#0D99FF] rounded-lg px-3 py-2 space-y-2 transition-colors"
+          className="bg-t-surface border border-black/[0.08] dark:border-white/[0.12] focus-within:border-t-accent rounded-2xl px-3.5 py-2.5 space-y-2 shadow-sm transition-all"
         >
           <textarea
             rows={2}
@@ -2217,19 +2224,19 @@ export function SuperAgentWorkspace({
                 ? '追问风险或上传补充材料...'
                 : '询问进展、下发指令或上传附件...'
             }
-            className="w-full resize-none text-xs text-[#1E1E1E] bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed"
+            className="w-full resize-none text-[13px] text-t-text placeholder:text-t-muted/80 bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed"
           />
 
-          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F0F0F0]">
+          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/[0.05] dark:border-white/[0.08]">
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
                 disabled={sending || processingUpload}
                 onClick={() => chatImageInputRef.current?.click()}
                 aria-label="上传图片"
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#4A4A4A] hover:text-[#0D99FF] hover:bg-[#EBF5FF] border border-[#E6E6E6] rounded transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal text-t-text-2 hover:text-t-accent bg-t-subtle hover:bg-t-accent-soft rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                <ImagePlus className="w-3.5 h-3.5 text-[#0D99FF]" />
+                <ImagePlus className="w-3.5 h-3.5 text-t-accent" />
                 <span>图片</span>
               </button>
               <button
@@ -2237,13 +2244,13 @@ export function SuperAgentWorkspace({
                 disabled={sending || processingUpload}
                 onClick={() => chatFileInputRef.current?.click()}
                 aria-label="上传文件"
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#4A4A4A] hover:text-[#0D99FF] hover:bg-[#EBF5FF] border border-[#E6E6E6] rounded transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal text-t-text-2 hover:text-t-accent bg-t-subtle hover:bg-t-accent-soft rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                <Paperclip className="w-3.5 h-3.5 text-[#7B2CBF]" />
+                <Paperclip className="w-3.5 h-3.5 text-t-accent" />
                 <span>文件</span>
               </button>
               {processingUpload && (
-                <span className="text-[11px] text-[#0D99FF] inline-flex items-center gap-1">
+                <span className="text-xs text-t-accent inline-flex items-center gap-1">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   <span>解析中...</span>
                 </span>
@@ -2257,7 +2264,7 @@ export function SuperAgentWorkspace({
                 processingUpload ||
                 (!input.trim() && pendingAttachments.length === 0)
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
             >
               <Send className="w-3.5 h-3.5" />
               <span>发送</span>

@@ -10,6 +10,7 @@ import type {
   WorkbenchOverviewPayload,
   WorkflowDetailResponse,
   WorkflowItem,
+  WorkflowMember,
   WorkflowQueryResponse,
   WorkflowStep,
   WorkflowSummaryItem,
@@ -80,6 +81,207 @@ export function getConversationParticipants(): ConversationParticipant[] {
     roleLabel: DEMO_USERS[role].role,
     avatarUrl: DEMO_USERS[role].avatarUrl,
   }));
+}
+
+const PERSON_DIRECTORY: PersonProfile[] = [
+  DEMO_USERS.manager,
+  DEMO_USERS.executor,
+  DEMO_USERS.approver,
+  {
+    id: 'emp-sun',
+    name: '孙悦',
+    role: '大客户销售经理',
+    department: '商业拓展部',
+    avatarUrl: '',
+  },
+  {
+    id: 'ext-zhou',
+    name: '周衡',
+    role: '合作律所主办律师',
+    department: '江苏世纪天合律师事务所',
+    avatarUrl: '',
+  },
+  {
+    id: 'emp-wang',
+    name: '王蕾',
+    role: '资金与回款出纳',
+    department: '财务结算中心',
+    avatarUrl: '',
+  },
+  {
+    id: 'emp-zhoum',
+    name: '周敏',
+    role: '基础架构立项负责人',
+    department: '基础架构部',
+    avatarUrl: '',
+  },
+  {
+    id: 'emp-li',
+    name: '李昶',
+    role: '门店商务专员',
+    department: '区域运营部',
+    avatarUrl: '',
+  },
+  {
+    id: 'emp-shen',
+    name: '沈清川',
+    role: '高级法务合规顾问',
+    department: '总部法务合规部',
+    avatarUrl: '',
+  },
+  {
+    id: 'emp-lu',
+    name: '陆远',
+    role: '资产保全与清收专员',
+    department: '资产清收组',
+    avatarUrl: '',
+  },
+  {
+    id: 'emp-xu',
+    name: '许诺',
+    role: '合同档案与用印管理员',
+    department: '法务运营支持组',
+    avatarUrl: '',
+  },
+  {
+    id: 'ext-zhao',
+    name: '赵明哲',
+    role: '外聘执行协办律师',
+    department: '特邀律所协作团队',
+    avatarUrl: '',
+  },
+];
+
+const MEMBER_NAME_ALIASES: Record<string, string> = {
+  周律师: '周衡',
+};
+
+const NON_PERSON_TOKENS = ['人民法院', '法院财务', '法务中心'];
+
+function extractStepHumanNames(step: WorkflowStep): string[] {
+  if (step.nodeType === 'AI') return [];
+  return step.assigneeName
+    .split(/[+/、]/)
+    .map((part) => part.trim())
+    .filter((part) => {
+      if (!part) return false;
+      if (/AI|引擎|探针/i.test(part)) return false;
+      return !NON_PERSON_TOKENS.some((org) => part.includes(org));
+    })
+    .map((part) => MEMBER_NAME_ALIASES[part] ?? part);
+}
+
+function findDirectoryPersonByName(name: string): PersonProfile | undefined {
+  return PERSON_DIRECTORY.find((p) => p.name === name);
+}
+
+export function getWorkflowMembers(workflow: WorkflowItem): WorkflowMember[] {
+  const byId = new Map<string, WorkflowMember>();
+
+  for (const step of workflow.steps) {
+    const names = extractStepHumanNames(step);
+    for (const rawName of names) {
+      const dir = findDirectoryPersonByName(rawName);
+      const id = dir?.id ?? (step.ownerUserId && names.length === 1 ? step.ownerUserId : `step-${rawName}`);
+      const existing = byId.get(id);
+      const stepRef = {
+        stepId: step.id,
+        index: step.index,
+        title: step.title,
+        status: step.status,
+      };
+      if (existing) {
+        if (!existing.steps?.some((s) => s.stepId === step.id)) {
+          existing.steps = [...(existing.steps ?? []), stepRef];
+        }
+        if (!existing.avatarUrl && step.assigneeAvatar) {
+          existing.avatarUrl = step.assigneeAvatar;
+        }
+      } else {
+        byId.set(id, {
+          id,
+          name: dir?.name ?? rawName,
+          role: dir?.role ?? step.assigneeRole,
+          department: dir?.department,
+          avatarUrl: dir?.avatarUrl || step.assigneeAvatar || undefined,
+          source: 'step',
+          steps: [stepRef],
+        });
+      }
+    }
+  }
+
+  for (const added of workflow.addedMembers ?? []) {
+    if (!byId.has(added.id)) {
+      byId.set(added.id, { ...added, source: 'added' });
+    }
+  }
+
+  return Array.from(byId.values());
+}
+
+export function getAvailableWorkflowMembers(workflow: WorkflowItem): PersonProfile[] {
+  const currentIds = new Set(getWorkflowMembers(workflow).map((m) => m.id));
+  const currentNames = new Set(getWorkflowMembers(workflow).map((m) => m.name));
+  return PERSON_DIRECTORY.filter((p) => !currentIds.has(p.id) && !currentNames.has(p.name));
+}
+
+export function addWorkflowMember(
+  workflowId: string,
+  payload: { memberId?: string; name?: string; role?: string; department?: string }
+): WorkflowMember {
+  const wf = getWorkflowById(workflowId);
+  if (!wf) {
+    throw new Error('未找到指定合同流程。');
+  }
+
+  const trimmedName = payload.name?.trim() ?? '';
+  const dirMatch =
+    (payload.memberId ? PERSON_DIRECTORY.find((p) => p.id === payload.memberId) : undefined) ||
+    (trimmedName ? findDirectoryPersonByName(trimmedName) : undefined);
+
+  const memberName = dirMatch?.name ?? trimmedName;
+  if (!memberName) {
+    throw new Error('请选择成员或输入人员姓名。');
+  }
+
+  const existing = getWorkflowMembers(wf);
+  if (existing.some((m) => (dirMatch && m.id === dirMatch.id) || m.name === memberName)) {
+    throw new Error(`「${memberName}」已在当前合同流程成员中。`);
+  }
+
+  const nowStr = formatNowTime();
+  const member: WorkflowMember = {
+    id: dirMatch?.id ?? `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: memberName,
+    role: payload.role?.trim() || dirMatch?.role || '协同成员',
+    department: payload.department?.trim() || dirMatch?.department || '协作团队',
+    avatarUrl: dirMatch?.avatarUrl || undefined,
+    source: 'added',
+    addedAt: `今天 ${nowStr}`,
+    addedBy: getCurrentUser().name,
+  };
+
+  wf.addedMembers = [...(wf.addedMembers ?? []), member];
+  wf.updatedAt = `今天 ${nowStr}`;
+  wf.autoReminderLog.push(
+    `${nowStr} · ${getCurrentUser().name} 将「${member.name}（${member.role}）」添加为本合同流程成员。`
+  );
+  return member;
+}
+
+export function removeWorkflowMember(workflowId: string, memberId: string): boolean {
+  const wf = getWorkflowById(workflowId);
+  if (!wf || !wf.addedMembers?.length) return false;
+  const target = wf.addedMembers.find((m) => m.id === memberId);
+  if (!target) return false;
+  wf.addedMembers = wf.addedMembers.filter((m) => m.id !== memberId);
+  const nowStr = formatNowTime();
+  wf.updatedAt = `今天 ${nowStr}`;
+  wf.autoReminderLog.push(
+    `${nowStr} · ${getCurrentUser().name} 移除了协同成员「${target.name}」。`
+  );
+  return true;
 }
 
 /** Station ownership is stored as a person id; conversations are addressed by demo role. */
@@ -1981,6 +2183,8 @@ export function getWorkflowDetail(id: string): WorkflowDetailResponse | null {
     workflow: hydrateWorkflowEngineState(wf),
     messages: chatsStore[id],
     participants: getConversationParticipants(),
+    members: getWorkflowMembers(wf),
+    availableMembers: getAvailableWorkflowMembers(wf),
   };
 }
 

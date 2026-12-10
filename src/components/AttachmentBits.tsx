@@ -18,16 +18,16 @@ import {
 } from '../utils/chatAttachments';
 
 const TAG_TONE: Record<AttachmentFormat, string> = {
-  pdf: 'bg-[#FFF1F0] text-[#C0392B] border-[#FFD3CA]',
-  word: 'bg-[#EBF5FF] text-[#007BE5] border-[#CBE8FF]',
-  excel: 'bg-[#F2FBF6] text-[#0E7A40] border-[#B7EBD0]',
-  csv: 'bg-[#F2FBF6] text-[#0E7A40] border-[#B7EBD0]',
-  image: 'bg-[#F5EDFF] text-[#7B2CBF] border-[#E2CCFF]',
-  text: 'bg-[#F5F5F5] text-[#5C5C5C] border-[#E6E6E6]',
-  markdown: 'bg-[#F5F5F5] text-[#5C5C5C] border-[#E6E6E6]',
-  json: 'bg-[#FFF9EE] text-[#8A5300] border-[#FFE0A6]',
-  archive: 'bg-[#FFF9EE] text-[#8A5300] border-[#FFE0A6]',
-  other: 'bg-[#F5F5F5] text-[#6E6E6E] border-[#E6E6E6]',
+  pdf: 'bg-t-danger-soft text-t-danger border-t-danger-border',
+  word: 'bg-t-accent-soft text-t-accent border-t-accent-border',
+  excel: 'bg-t-ok-soft text-t-ok border-t-ok-border',
+  csv: 'bg-t-ok-soft text-t-ok border-t-ok-border',
+  image: 'bg-t-accent-soft text-t-accent border-t-accent-border',
+  text: 'bg-t-elevated text-t-text-3 border-t-border',
+  markdown: 'bg-t-elevated text-t-text-3 border-t-border',
+  json: 'bg-t-warn-soft text-t-warn border-t-warn-border',
+  archive: 'bg-t-warn-soft text-t-warn border-t-warn-border',
+  other: 'bg-t-elevated text-t-muted border-t-border',
 };
 
 export function AttachmentFormatTag({
@@ -42,7 +42,7 @@ export function AttachmentFormatTag({
   const meta = getAttachmentFormatMeta(name, mimeType);
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded border px-1 py-[1px] text-[9px] font-semibold leading-[13px] tracking-wide ${TAG_TONE[meta.format]} ${className}`}
+      className={`inline-flex shrink-0 items-center rounded border px-1 py-[1px] text-[11px] font-medium leading-[14px] tracking-wide ${TAG_TONE[meta.format]} ${className}`}
     >
       {meta.label}
     </span>
@@ -63,16 +63,16 @@ const ICON_GLYPH: Record<AttachmentFormat, LucideIcon> = {
 };
 
 const ICON_TONE: Record<AttachmentFormat, string> = {
-  pdf: 'text-[#C0392B]',
-  word: 'text-[#007BE5]',
-  excel: 'text-[#0E7A40]',
-  csv: 'text-[#0E7A40]',
-  image: 'text-[#7B2CBF]',
-  text: 'text-[#6E6E6E]',
-  markdown: 'text-[#6E6E6E]',
-  json: 'text-[#8A5300]',
-  archive: 'text-[#8A5300]',
-  other: 'text-[#6E6E6E]',
+  pdf: 'text-t-danger',
+  word: 'text-t-accent',
+  excel: 'text-t-ok',
+  csv: 'text-t-ok',
+  image: 'text-t-accent',
+  text: 'text-t-muted',
+  markdown: 'text-t-muted',
+  json: 'text-t-warn',
+  archive: 'text-t-warn',
+  other: 'text-t-muted',
 };
 
 /** tone="inverse" 用于蓝色用户气泡：格式色在饱和蓝底上对比度不足，统一走白色。 */
@@ -125,7 +125,7 @@ export function MentionedText({
         type="button"
         onClick={() => onPreview(buildMentionedPreview(mention, seed))}
         title={`预览 ${mention.name}`}
-        className="group/mention mx-0.5 inline-flex max-w-full items-center gap-1 rounded border border-[#CBE8FF] bg-[#F2F9FF] px-1 py-[1px] align-baseline text-[#007BE5] transition-colors hover:border-[#0D99FF] hover:bg-[#E3F2FF] cursor-pointer"
+        className="group/mention mx-0.5 inline-flex max-w-full items-center gap-1 rounded border border-t-accent-border bg-t-accent-soft px-1 py-[1px] align-baseline text-t-accent transition-colors hover:border-t-accent hover:bg-t-accent-soft cursor-pointer"
       >
         <AttachmentTypeIcon name={mention.name} className="w-3 h-3" />
         <span className="truncate font-medium underline-offset-2 group-hover/mention:underline">
@@ -170,19 +170,19 @@ export function ConversationFileSummary({
   return (
     <div
       aria-label="对话文件汇总"
-      className="flex shrink-0 items-center gap-3 overflow-hidden border-b border-[#E6E6E6] bg-[#FAFAFA] px-6 py-1.5"
+      className="flex shrink-0 items-center gap-3 overflow-hidden border-b border-t-border bg-t-subtle px-6 py-1.5"
     >
-      <div className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-[#1E1E1E]">
-        <Paperclip className="h-3.5 w-3.5 text-[#0D99FF]" />
+      <div className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-t-text">
+        <Paperclip className="h-3.5 w-3.5 text-t-accent" />
         <span>文件</span>
-        <span className="font-mono tabular-nums text-[#007BE5]">{files.length}</span>
+        <span className="font-mono tabular-nums text-t-accent">{files.length}</span>
       </div>
       {counts.length > 0 && (
         <div className="hidden shrink-0 items-center gap-1 sm:flex">
           {counts.map(({ format, label, count }) => (
             <span
               key={format}
-              className={`inline-flex items-center gap-0.5 rounded border px-1 py-[1px] text-[9px] font-semibold ${TAG_TONE[format]}`}
+              className={`inline-flex items-center gap-0.5 rounded border px-1 py-[1px] text-[11px] font-medium leading-[14px] ${TAG_TONE[format]}`}
             >
               {label}
               <span className="font-mono tabular-nums opacity-75">{count}</span>
@@ -192,7 +192,7 @@ export function ConversationFileSummary({
       )}
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
         {files.length === 0 ? (
-          <span className="truncate text-[10.5px] text-[#8C8C8C]">
+          <span className="truncate text-[11px] text-t-muted">
             对话中暂无文件，上传附件或在正文提及文件名后自动归集
           </span>
         ) : (
@@ -202,15 +202,15 @@ export function ConversationFileSummary({
               type="button"
               onClick={() => onPreview(file)}
               title={`预览 ${file.name}`}
-              className="group/file inline-flex max-w-[240px] shrink-0 items-center gap-1.5 rounded-md border border-[#E6E6E6] bg-white px-1.5 py-1 text-[10.5px] text-[#1E1E1E] transition-colors hover:border-[#0D99FF] hover:bg-[#F5FAFF] cursor-pointer"
+              className="group/file inline-flex max-w-[240px] shrink-0 items-center gap-1.5 rounded-md border border-t-border bg-t-input px-1.5 py-1 text-[11px] text-t-text transition-colors hover:border-t-accent hover:bg-t-accent-soft cursor-pointer"
             >
               <AttachmentTypeIcon name={file.name} mimeType={file.mimeType} className="h-3 w-3" />
               <span className="truncate font-medium">{file.name}</span>
               <AttachmentFormatTag name={file.name} mimeType={file.mimeType} />
               {file.origin === 'mention' && (
-                <span className="shrink-0 text-[9px] text-[#8C8C8C]">提及</span>
+                <span className="shrink-0 text-[11px] text-t-muted">提及</span>
               )}
-              <Eye className="h-3 w-3 shrink-0 text-[#0D99FF] opacity-0 transition-opacity group-hover/file:opacity-100" />
+              <Eye className="h-3 w-3 shrink-0 text-t-accent opacity-0 transition-opacity group-hover/file:opacity-100" />
             </button>
           ))
         )}

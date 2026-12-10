@@ -34,15 +34,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 text-center space-y-4">
-            <AlertTriangle className="w-8 h-8 text-red-600 mx-auto" />
-            <div className="text-base font-semibold text-slate-900">工作台组件渲染异常</div>
-            <p className="text-xs text-slate-600">{this.state.errorMessage}</p>
+        <div className="min-h-screen bg-t-shell flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-t-surface border border-t-border rounded-xl p-6 text-center space-y-4 shadow-sm">
+            <AlertTriangle className="w-8 h-8 text-t-danger mx-auto" />
+            <div className="text-base font-semibold text-t-text">工作台组件渲染异常</div>
+            <p className="text-xs text-t-text-3">{this.state.errorMessage}</p>
             <button
               type="button"
               onClick={this.handleReload}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-t-cta hover:bg-t-cta-hover rounded-lg cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>恢复工作台</span>

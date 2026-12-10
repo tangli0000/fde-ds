@@ -1,16 +1,343 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-t-shell: var(--t-shell);
+  --color-t-surface: var(--t-surface);
+  --color-t-subtle: var(--t-subtle);
+  --color-t-elevated: var(--t-elevated);
+  --color-t-input: var(--t-input);
+  --color-t-border: var(--t-border);
+  --color-t-border-strong: var(--t-border-strong);
+  --color-t-text: var(--t-text);
+  --color-t-text-2: var(--t-text-2);
+  --color-t-text-3: var(--t-text-3);
+  --color-t-muted: var(--t-muted);
+  --color-t-cta: var(--t-cta);
+  --color-t-cta-hover: var(--t-cta-hover);
+  --color-t-accent: var(--t-accent);
+  --color-t-accent-soft: var(--t-accent-soft);
+  --color-t-accent-border: var(--t-accent-border);
+  --color-t-danger: var(--t-danger);
+  --color-t-danger-soft: var(--t-danger-soft);
+  --color-t-danger-border: var(--t-danger-border);
+  --color-t-warn: var(--t-warn);
+  --color-t-warn-soft: var(--t-warn-soft);
+  --color-t-warn-border: var(--t-warn-border);
+  --color-t-ok: var(--t-ok);
+  --color-t-ok-soft: var(--t-ok-soft);
+  --color-t-ok-border: var(--t-ok-border);
+}
 
 @layer base {
-  :root {
+  /* 方案一：暖石纸墨 (Editorial Stone & Ink) — default */
+  :root,
+  [data-palette="stone"] {
     --font-display: 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
     --font-body: 'DM Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    color-scheme: light;
+    --t-shell: #F7F6F3;
+    --t-surface: #FFFFFF;
+    --t-subtle: #FCFBF9;
+    --t-elevated: #F2EFEA;
+    --t-input: #FFFFFF;
+    --t-border: #EAE7E0;
+    --t-border-strong: #D5D2C9;
+    --t-text: #18181B;
+    --t-text-2: #3F3F46;
+    --t-text-3: #52525B;
+    --t-muted: #6B6860;
+    --t-cta: #1C1917;
+    --t-cta-hover: #292524;
+    --t-accent: #B85322;
+    --t-accent-soft: #FDF2EC;
+    --t-accent-border: #F2C9B5;
+    --t-danger: #C83232;
+    --t-danger-soft: #FEF2F2;
+    --t-danger-border: #FECACA;
+    --t-warn: #B45309;
+    --t-warn-soft: #FFFBEB;
+    --t-warn-border: #FDE68A;
+    --t-ok: #15803D;
+    --t-ok-soft: #ECFDF5;
+    --t-ok-border: #A7F3D0;
+  }
+
+  .dark,
+  .dark[data-palette="stone"] {
+    color-scheme: dark;
+    --t-shell: #121110;
+    --t-surface: #1B1917;
+    --t-subtle: #221F1C;
+    --t-elevated: #292521;
+    --t-input: #141210;
+    --t-border: #2E2A26;
+    --t-border-strong: #443E37;
+    --t-text: #F5F2EB;
+    --t-text-2: #D6D1C7;
+    --t-text-3: #A8A29E;
+    --t-muted: #A8A29E;
+    --t-cta: #C86432;
+    --t-cta-hover: #DA7542;
+    --t-accent: #E88B5A;
+    --t-accent-soft: #2F2018;
+    --t-accent-border: #6E3E26;
+    --t-danger: #F87171;
+    --t-danger-soft: #2E161B;
+    --t-danger-border: #7F292D;
+    --t-warn: #FBBF24;
+    --t-warn-soft: #2B2113;
+    --t-warn-border: #785319;
+    --t-ok: #34D399;
+    --t-ok-soft: #112921;
+    --t-ok-border: #1D5C46;
+  }
+
+  /* 方案二：极简曜靛 (Linear Obsidian & Indigo) */
+  [data-palette="indigo"] {
+    color-scheme: light;
+    --t-shell: #F6F7FA;
+    --t-surface: #FFFFFF;
+    --t-subtle: #FBFCFE;
+    --t-elevated: #F1F3F8;
+    --t-input: #FFFFFF;
+    --t-border: #EAEDF5;
+    --t-border-strong: #D8DFEE;
+    --t-text: #111827;
+    --t-text-2: #374151;
+    --t-text-3: #4B5563;
+    --t-muted: #64687A;
+    --t-cta: #1E1B4B;
+    --t-cta-hover: #312E81;
+    --t-accent: #4F46E5;
+    --t-accent-soft: #EEF2FF;
+    --t-accent-border: #C7D2FE;
+    --t-danger: #DC2626;
+    --t-danger-soft: #FEF2F2;
+    --t-danger-border: #FECACA;
+    --t-warn: #D97706;
+    --t-warn-soft: #FFFBEB;
+    --t-warn-border: #FDE68A;
+    --t-ok: #059669;
+    --t-ok-soft: #ECFDF5;
+    --t-ok-border: #A7F3D0;
+  }
+
+  .dark [data-palette="indigo"],
+  .dark[data-palette="indigo"] {
+    color-scheme: dark;
+    --t-shell: #090A0F;
+    --t-surface: #11131B;
+    --t-subtle: #161924;
+    --t-elevated: #1C2030;
+    --t-input: #0D0F16;
+    --t-border: #232738;
+    --t-border-strong: #363C54;
+    --t-text: #F3F4F6;
+    --t-text-2: #D1D5DB;
+    --t-text-3: #9CA3AF;
+    --t-muted: #9CA3AF;
+    --t-cta: #4F46E5;
+    --t-cta-hover: #6366F1;
+    --t-accent: #818CF8;
+    --t-accent-soft: #1D2040;
+    --t-accent-border: #4338CA;
+    --t-danger: #F87171;
+    --t-danger-soft: #2E161B;
+    --t-danger-border: #7F292D;
+    --t-warn: #FBBF24;
+    --t-warn-soft: #2B2113;
+    --t-warn-border: #785319;
+    --t-ok: #34D399;
+    --t-ok-soft: #112921;
+    --t-ok-border: #1D5C46;
+  }
+
+  /* 方案三：松烟青黛 (Nordic Slate & Petrol Teal) */
+  [data-palette="teal"] {
+    color-scheme: light;
+    --t-shell: #F2F5F4;
+    --t-surface: #FFFFFF;
+    --t-subtle: #F7FAF9;
+    --t-elevated: #E8EFED;
+    --t-input: #FFFFFF;
+    --t-border: #E1E8E6;
+    --t-border-strong: #C5D3CF;
+    --t-text: #0F1F1C;
+    --t-text-2: #2D403C;
+    --t-text-3: #435753;
+    --t-muted: #5B6B67;
+    --t-cta: #0F3D3E;
+    --t-cta-hover: #165253;
+    --t-accent: #0D9488;
+    --t-accent-soft: #ECFAF7;
+    --t-accent-border: #99E2D8;
+    --t-danger: #DC2626;
+    --t-danger-soft: #FEF2F2;
+    --t-danger-border: #FECACA;
+    --t-warn: #C27803;
+    --t-warn-soft: #FFFBEB;
+    --t-warn-border: #FDE68A;
+    --t-ok: #059669;
+    --t-ok-soft: #ECFDF5;
+    --t-ok-border: #A7F3D0;
+  }
+
+  .dark [data-palette="teal"],
+  .dark[data-palette="teal"] {
+    color-scheme: dark;
+    --t-shell: #0A1110;
+    --t-surface: #111B1A;
+    --t-subtle: #162321;
+    --t-elevated: #1B2B29;
+    --t-input: #0D1615;
+    --t-border: #243533;
+    --t-border-strong: #344D4A;
+    --t-text: #ECF5F3;
+    --t-text-2: #CBE0DC;
+    --t-text-3: #94B3AE;
+    --t-muted: #94B3AE;
+    --t-cta: #0D9488;
+    --t-cta-hover: #14B8A6;
+    --t-accent: #2DD4BF;
+    --t-accent-soft: #122D2A;
+    --t-accent-border: #1F5E57;
+    --t-danger: #F87171;
+    --t-danger-soft: #2E161B;
+    --t-danger-border: #7F292D;
+    --t-warn: #FBBF24;
+    --t-warn-soft: #2B2113;
+    --t-warn-border: #785319;
+    --t-ok: #34D399;
+    --t-ok-soft: #112921;
+    --t-ok-border: #1D5C46;
+  }
+
+  /* 方案四：瑞士银灰与信号朱砂 (Swiss Monochrome & Vermilion) */
+  [data-palette="swiss"] {
+    color-scheme: light;
+    --t-shell: #F4F4F5;
+    --t-surface: #FFFFFF;
+    --t-subtle: #FAFAFA;
+    --t-elevated: #ECECEE;
+    --t-input: #FFFFFF;
+    --t-border: #E4E4E7;
+    --t-border-strong: #D4D4D8;
+    --t-text: #09090B;
+    --t-text-2: #27272A;
+    --t-text-3: #3F3F46;
+    --t-muted: #686870;
+    --t-cta: #09090B;
+    --t-cta-hover: #27272A;
+    --t-accent: #D93829;
+    --t-accent-soft: #FDF2F1;
+    --t-accent-border: #F5C6C1;
+    --t-danger: #D93829;
+    --t-danger-soft: #FEF2F2;
+    --t-danger-border: #FECACA;
+    --t-warn: #B45309;
+    --t-warn-soft: #FFFBEB;
+    --t-warn-border: #FDE68A;
+    --t-ok: #16A34A;
+    --t-ok-soft: #ECFDF5;
+    --t-ok-border: #A7F3D0;
+  }
+
+  .dark [data-palette="swiss"],
+  .dark[data-palette="swiss"] {
+    color-scheme: dark;
+    --t-shell: #09090B;
+    --t-surface: #121215;
+    --t-subtle: #18181C;
+    --t-elevated: #202026;
+    --t-input: #0E0E11;
+    --t-border: #27272E;
+    --t-border-strong: #3F3F46;
+    --t-text: #FAFAFA;
+    --t-text-2: #D4D4D8;
+    --t-text-3: #A1A1AA;
+    --t-muted: #A1A1AA;
+    --t-cta: #D93829;
+    --t-cta-hover: #E54839;
+    --t-accent: #F87171;
+    --t-accent-soft: #2B1717;
+    --t-accent-border: #6E2C29;
+    --t-danger: #F87171;
+    --t-danger-soft: #2E161B;
+    --t-danger-border: #7F292D;
+    --t-warn: #FBBF24;
+    --t-warn-soft: #2B2113;
+    --t-warn-border: #785319;
+    --t-ok: #34D399;
+    --t-ok-soft: #112921;
+    --t-ok-border: #1D5C46;
+  }
+
+  /* 方案五：暮紫沉香 (Deep Amethyst Wine & Plum) */
+  [data-palette="plum"] {
+    color-scheme: light;
+    --t-shell: #F6F3F7;
+    --t-surface: #FFFFFF;
+    --t-subtle: #FAFAFB;
+    --t-elevated: #EFEAEB;
+    --t-input: #FFFFFF;
+    --t-border: #E8E3EE;
+    --t-border-strong: #D1C6DC;
+    --t-text: #1B1422;
+    --t-text-2: #3E324D;
+    --t-text-3: #564867;
+    --t-muted: #70687E;
+    --t-cta: #4A154B;
+    --t-cta-hover: #631C64;
+    --t-accent: #7E22CE;
+    --t-accent-soft: #F5F0FF;
+    --t-accent-border: #D8B4FE;
+    --t-danger: #DC2626;
+    --t-danger-soft: #FEF2F2;
+    --t-danger-border: #FECACA;
+    --t-warn: #C27803;
+    --t-warn-soft: #FFFBEB;
+    --t-warn-border: #FDE68A;
+    --t-ok: #059669;
+    --t-ok-soft: #ECFDF5;
+    --t-ok-border: #A7F3D0;
+  }
+
+  .dark [data-palette="plum"],
+  .dark[data-palette="plum"] {
+    color-scheme: dark;
+    --t-shell: #110D16;
+    --t-surface: #1A1422;
+    --t-subtle: #21192C;
+    --t-elevated: #241B2E;
+    --t-input: #14101B;
+    --t-border: #352542;
+    --t-border-strong: #4E385F;
+    --t-text: #FAF6FC;
+    --t-text-2: #E3D3EE;
+    --t-text-3: #B8A8C8;
+    --t-muted: #B8A8C8;
+    --t-cta: #7E22CE;
+    --t-cta-hover: #9333EA;
+    --t-accent: #D8B4FE;
+    --t-accent-soft: #2D1B36;
+    --t-accent-border: #6B21A8;
+    --t-danger: #F87171;
+    --t-danger-soft: #2E161B;
+    --t-danger-border: #7F292D;
+    --t-warn: #FBBF24;
+    --t-warn-soft: #2B2113;
+    --t-warn-border: #785319;
+    --t-ok: #34D399;
+    --t-ok-soft: #112921;
+    --t-ok-border: #1D5C46;
   }
 
   body {
     font-family: var(--font-body);
-    background-color: #ffffff;
-    color: #1e1e1e;
+    background-color: var(--t-shell);
+    color: var(--t-text);
     -webkit-font-smoothing: antialiased;
   }
 
@@ -27,17 +354,17 @@
 
 @keyframes blocked-border-flash {
   0%, 100% {
-    border-color: #f24822;
-    box-shadow: 0 0 0 1px rgba(242, 72, 34, 0.28);
+    border-color: var(--t-danger);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-danger) 28%, transparent);
   }
   50% {
-    border-color: #ffa696;
-    box-shadow: 0 0 0 3px rgba(242, 72, 34, 0.12);
+    border-color: var(--t-danger-border);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--t-danger) 12%, transparent);
   }
 }
 
 .blocked-card-flash {
-  border-color: #f24822;
+  border-color: var(--t-danger);
   animation: blocked-border-flash 1.6s ease-in-out infinite;
 }
 
@@ -186,10 +513,10 @@
 
 @keyframes stall-halo {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(217, 130, 0, 0.35);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--t-warn) 35%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(217, 130, 0, 0);
+    box-shadow: 0 0 0 6px transparent;
   }
 }
 
@@ -199,10 +526,10 @@
 
 @keyframes active-halo {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(13, 153, 255, 0.32);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--t-accent) 34%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(13, 153, 255, 0);
+    box-shadow: 0 0 0 6px transparent;
   }
 }
 
@@ -237,13 +564,13 @@
 
 @keyframes card-transition-glow {
   0% {
-    box-shadow: 0 0 0 0 rgba(13, 153, 255, 0.45);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--t-accent) 42%, transparent);
   }
   65% {
-    box-shadow: 0 0 0 8px rgba(13, 153, 255, 0);
+    box-shadow: 0 0 0 8px transparent;
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(13, 153, 255, 0);
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 
@@ -255,12 +582,12 @@
   0%, 100% {
     transform: scale(0.88);
     opacity: 0.72;
-    box-shadow: 0 0 0 1px rgba(13, 153, 255, 0.25), 0 0 4px rgba(13, 153, 255, 0.45);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-accent) 28%, transparent), 0 0 4px color-mix(in srgb, var(--t-accent) 45%, transparent);
   }
   50% {
     transform: scale(1.18);
     opacity: 1;
-    box-shadow: 0 0 0 3px rgba(13, 153, 255, 0.22), 0 0 9px rgba(13, 153, 255, 0.85);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--t-accent) 24%, transparent), 0 0 9px color-mix(in srgb, var(--t-accent) 75%, transparent);
   }
 }
 
@@ -272,12 +599,12 @@
   0%, 45%, 100% {
     transform: scale(1.08);
     opacity: 1;
-    box-shadow: 0 0 0 2px rgba(229, 57, 53, 0.35), 0 0 8px rgba(229, 57, 53, 0.9);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--t-danger) 35%, transparent), 0 0 8px color-mix(in srgb, var(--t-danger) 85%, transparent);
   }
   55%, 88% {
     transform: scale(0.82);
     opacity: 0.28;
-    box-shadow: 0 0 0 0 rgba(229, 57, 53, 0);
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 
@@ -289,12 +616,12 @@
   0%, 100% {
     transform: scale(0.92);
     opacity: 0.78;
-    box-shadow: 0 0 0 1px rgba(217, 130, 0, 0.25);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-warn) 25%, transparent);
   }
   50% {
     transform: scale(1.12);
     opacity: 1;
-    box-shadow: 0 0 0 3px rgba(217, 130, 0, 0.2), 0 0 7px rgba(245, 158, 11, 0.7);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--t-warn) 20%, transparent), 0 0 7px color-mix(in srgb, var(--t-warn) 70%, transparent);
   }
 }
 

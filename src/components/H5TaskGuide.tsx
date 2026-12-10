@@ -116,9 +116,9 @@ export function H5TaskGuide({
   const groupTitle = `${workflow.superAgent.name} · ${workflow.code} 专项推进群`;
 
   return (
-    <div data-workflow-id={workflow.id} data-perspective={perspective} className="max-w-[436px] mx-auto py-2 space-y-3">
+    <div data-workflow-id={workflow.id} data-perspective={perspective} className="max-w-[436px] mx-auto py-3 space-y-3">
       {/* Authentic WeChat Group Chat Frame */}
-      <div className="w-full bg-[#EDEDED] border border-[#D4D4D4] rounded-[24px] overflow-hidden flex flex-col shadow-xs">
+      <div className="w-full bg-[#EDEDED] border border-t-border-strong rounded-[24px] overflow-hidden flex flex-col shadow-sm dark:shadow-lg">
         {/* Authentic WeChat Group Header */}
         <div className="px-3.5 py-3 bg-[#F3F3F3] border-b border-[#DFDFDF] flex items-center justify-between gap-2">
           <button
@@ -146,7 +146,7 @@ export function H5TaskGuide({
         {/* WeChat Chat Canvas */}
         <div className="p-3.5 space-y-3.5 bg-[#EDEDED] flex-1 max-h-[760px] overflow-y-auto">
           <div className="text-center">
-            <span className="inline-block px-2 py-0.5 text-[10px] text-[#8C8C8C] bg-[#E2E2E2]/80 rounded font-mono tabular-nums">
+            <span className="inline-block px-2 py-0.5 text-[11px] text-[#595959] bg-[#E2E2E2]/80 rounded font-mono tabular-nums">
               {workflow.updatedAt || '今天 09:42'}
             </span>
           </div>
@@ -173,7 +173,7 @@ export function H5TaskGuide({
                     {workflow.code} · {workflow.category}
                   </span>
                   <span
-                    className={`text-[10.5px] font-semibold whitespace-nowrap shrink-0 ${
+                    className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
                       workflow.stage === 'blocked'
                         ? 'text-[#FA5151]'
                         : workflow.stage === 'awaiting_approval'
@@ -214,8 +214,8 @@ export function H5TaskGuide({
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2 py-2.5 border-y border-[#F0F0F0]">
                     {workflow.metrics.map((m) => (
                       <div key={m.label}>
-                        <div className="text-[10px] text-[#8C8C8C]">{m.label}</div>
-                        <div className="text-[11px] font-semibold font-mono text-[#1E1E1E] mt-0.5">
+                        <div className="text-[11px] text-[#595959]">{m.label}</div>
+                        <div className="text-xs font-semibold font-mono text-[#1E1E1E] mt-0.5">
                           {m.value}
                         </div>
                       </div>
@@ -398,7 +398,7 @@ export function H5TaskGuide({
               <div className="max-w-[78%] px-3 py-2 rounded-xl rounded-tr-xs bg-[#95EC69] text-[#111827] text-xs leading-relaxed shadow-2xs">
                 {submittedUserMsg}
               </div>
-              <div className="w-9 h-9 rounded-md bg-[#005596] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-md bg-t-cta text-white text-xs font-semibold flex items-center justify-center shrink-0">
                 我
               </div>
             </div>

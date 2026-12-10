@@ -21,15 +21,15 @@ export function BrandLockup({ size = 'sm' }: BrandLockupProps) {
       />
       <span className="flex flex-col justify-center">
         <span
-          className={`font-display font-bold leading-none tracking-tight text-[#1E1E1E] ${
+          className={`font-display font-bold leading-none tracking-tight text-t-text ${
             large ? 'text-lg' : 'text-[15px]'
           }`}
         >
           擎天智流
         </span>
         <span
-          className={`font-semibold leading-none text-[#8C8C8C] ${
-            large ? 'mt-1.5 text-[10px] tracking-[0.2em]' : 'mt-1 text-[9px] tracking-[0.16em]'
+          className={`font-semibold leading-none text-t-muted text-[11px] ${
+            large ? 'mt-1.5 tracking-[0.16em]' : 'mt-1 tracking-[0.1em]'
           }`}
         >
           QTPROCESS

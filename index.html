@@ -17,7 +17,7 @@
     </script>
     <title>擎天智流 · SuperAgent 流程协同工作台</title>
     <link rel="icon" type="image/png" sizes="32x32" href="/src/assets/brand/app-icon-32.png" />
-    <meta name="theme-color" content="#086FF2" />
+    <meta name="theme-color" content="#F4F6FA" />
     <meta name="description" content="擎天智流：面向企业执行者的多轮对话式流程协同工作台，内置专属流程 SuperAgent、实时进度看板、自动下游审批提醒及钉钉/微信群督办卡片与 H5 任务引导页。" />
     <meta property="og:title" content="擎天智流 · SuperAgent 流程协同工作台" />
     <meta property="og:description" content="擎天智流：面向企业执行者的多轮对话式流程协同工作台，内置专属流程 SuperAgent、实时进度看板、自动下游审批提醒及钉钉/微信群督办卡片与 H5 任务引导页。" />
@@ -29,8 +29,20 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      try {
+        if (window.localStorage.getItem('flowpulse_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+        var p = window.localStorage.getItem('flowpulse_palette');
+        document.documentElement.dataset.palette =
+          p === 'stone' || p === 'indigo' || p === 'teal' || p === 'swiss' || p === 'plum'
+            ? p
+            : 'indigo';
+      } catch (e) {}
+    </script>
   </head>
-  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900">
+  <body class="bg-t-shell text-t-text antialiased selection:bg-t-accent-soft selection:text-t-cta">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

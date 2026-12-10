@@ -25,6 +25,7 @@ import type {
 } from '../types/workflow';
 import { isApproverStation, isLitigationLine } from '../utils/roleScope';
 import { WorkflowGanttPanel } from './WorkflowGanttPanel';
+import { useActivePalette, useIsDark, type PaletteOption } from '../hooks/useTheme';
 
 interface VerticalMetroTimelineProps {
   workflow: WorkflowItem;
@@ -289,15 +290,15 @@ function buildNodeToNodeBezierPath(
   if (mode === 'fork' && typeof gapTop === 'number' && typeof gapBottom === 'number') {
     const gutterX = typeof stemX === 'number' ? stemX : x1;
     // Step 1: leave fork circle cleanly onto parallel left-gutter track (if offset)
-    const yGutterTarget = Math.max(y1 + 16, gapTop + laneRank * 4);
-    const ySweepStart = Math.min(yGutterTarget, gapBottom - 14);
-    const ySweepEnd = Math.max(ySweepStart + 16, Math.min(gapBottom + laneRank * 2, y2 - 10));
-    const spanY = Math.max(12, ySweepEnd - ySweepStart);
+    const yGutterTarget = Math.max(y1 + 14, gapTop + laneRank * 2);
+    const ySweepStart = Math.min(yGutterTarget, gapBottom - 9);
+    const ySweepEnd = Math.max(ySweepStart + 10, Math.min(gapBottom + laneRank * 1.5, y2 - 8));
+    const spanY = Math.max(10, ySweepEnd - ySweepStart);
 
     const parts: string[] = [`M ${x1.toFixed(1)} ${y1.toFixed(1)}`];
 
-    if (Math.abs(gutterX - x1) >= 1.5 && ySweepStart > y1 + 16) {
-      const exitY = Math.min(y1 + 18, ySweepStart - 4);
+    if (Math.abs(gutterX - x1) >= 1.5 && ySweepStart > y1 + 14) {
+      const exitY = Math.min(y1 + 16, ySweepStart - 3);
       parts.push(
         `C ${x1.toFixed(1)} ${(y1 + (exitY - y1) * 0.55).toFixed(1)}, ${gutterX.toFixed(1)} ${(exitY - (exitY - y1) * 0.45).toFixed(1)}, ${gutterX.toFixed(1)} ${exitY.toFixed(1)}`
       );
@@ -325,9 +326,9 @@ function buildNodeToNodeBezierPath(
   if (mode === 'merge' && typeof gapTop === 'number' && typeof gapBottom === 'number') {
     const gutterX = typeof stemX === 'number' ? stemX : x2;
     // Step 1: drop straight down inter-card vertical alley past bottom of all parallel cards
-    const ySweepStart = Math.max(y1 + 14, gapTop + laneRank * 2);
-    const ySweepEnd = Math.max(ySweepStart + 16, Math.min(gapBottom - laneRank * 2, y2 - 14));
-    const spanY = Math.max(12, ySweepEnd - ySweepStart);
+    const ySweepStart = Math.max(y1 + 12, gapTop + laneRank * 1.5);
+    const ySweepEnd = Math.max(ySweepStart + 10, Math.min(gapBottom - laneRank * 1.5, y2 - 12));
+    const spanY = Math.max(10, ySweepEnd - ySweepStart);
 
     const parts: string[] = [`M ${x1.toFixed(1)} ${y1.toFixed(1)}`];
     if (ySweepStart > y1 + 1) {
@@ -342,7 +343,7 @@ function buildNodeToNodeBezierPath(
     );
 
     // Step 3: enter merge station circle inside clear left gutter
-    if (Math.abs(gutterX - x2) >= 1.5 && y2 > ySweepEnd + 6) {
+    if (Math.abs(gutterX - x2) >= 1.5 && y2 > ySweepEnd + 5) {
       const spanJoin = y2 - ySweepEnd;
       parts.push(
         `C ${gutterX.toFixed(1)} ${(ySweepEnd + spanJoin * 0.5).toFixed(1)}, ${x2.toFixed(1)} ${(y2 - spanJoin * 0.5).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`
@@ -388,9 +389,13 @@ function buildNodeToNodeRollbackPath(
 }
 
 /**
- * Authentic Beijing Rail Transit line palette & identity
+ * Scheme 1 / Obsidian Transit line palette & identity
  */
-function getMetroLineIdentity(workflow: WorkflowItem): {
+function getMetroLineIdentity(
+  workflow: WorkflowItem,
+  isDark = false,
+  paletteTokens?: PaletteOption['tokens']['light']
+): {
   code: string;
   enCode: string;
   lineName: string;
@@ -401,15 +406,20 @@ function getMetroLineIdentity(workflow: WorkflowItem): {
 } {
   const cat = workflow.category || '';
   const agentId = workflow.superAgent.agentId;
+  const pt = paletteTokens;
   if (agentId === 'agent-famai' || cat.includes('诉讼')) {
     return {
       code: '1号线',
       enCode: 'Line 1',
       lineName: '诉讼追偿快线',
-      color: '#C23A30',
-      branchColor: '#008C95',
-      extraBranchColors: ['#C23A30', '#008C95', '#AA0061', '#005596'],
-      softBg: '#FDF3F2',
+      color: pt ? pt.linePrimary : isDark ? '#F87171' : '#DC2626',
+      branchColor: pt ? pt.lineBranch : isDark ? '#34D399' : '#059669',
+      extraBranchColors: pt
+        ? pt.extraBranches
+        : isDark
+        ? ['#F87171', '#34D399', '#60A5FA', '#A78BFA']
+        : ['#DC2626', '#059669', '#2563EB', '#0F2942'],
+      softBg: pt ? pt.softBg : isDark ? 'rgba(239, 68, 68, 0.14)' : '#FEF2F2',
     };
   }
   if (agentId === 'agent-hetong' || cat.includes('合同')) {
@@ -417,10 +427,14 @@ function getMetroLineIdentity(workflow: WorkflowItem): {
       code: '2号线',
       enCode: 'Line 2',
       lineName: '合同合规环线',
-      color: '#005596',
-      branchColor: '#AA0061',
-      extraBranchColors: ['#005596', '#AA0061', '#008C95', '#C88A00'],
-      softBg: '#F1F7FC',
+      color: pt ? pt.accent : isDark ? '#60A5FA' : '#2563EB',
+      branchColor: pt ? pt.cta : isDark ? '#38BDF8' : '#0F2942',
+      extraBranchColors: pt
+        ? pt.extraBranches
+        : isDark
+        ? ['#60A5FA', '#38BDF8', '#34D399', '#FBBF24']
+        : ['#2563EB', '#0F2942', '#059669', '#D97706'],
+      softBg: pt ? pt.softBg : isDark ? 'rgba(37, 99, 235, 0.16)' : '#EFF6FF',
     };
   }
   if (agentId === 'agent-caishui' || cat.includes('财') || cat.includes('报销')) {
@@ -428,20 +442,28 @@ function getMetroLineIdentity(workflow: WorkflowItem): {
       code: '4号线',
       enCode: 'Line 4',
       lineName: '财务结算干线',
-      color: '#008C95',
-      branchColor: '#0092BC',
-      extraBranchColors: ['#008C95', '#0092BC', '#C23A30', '#AA0061'],
-      softBg: '#F0FAFA',
+      color: pt ? pt.ok : isDark ? '#34D399' : '#059669',
+      branchColor: pt ? pt.accent : isDark ? '#60A5FA' : '#2563EB',
+      extraBranchColors: pt
+        ? [pt.ok, pt.accent, pt.danger, pt.cta]
+        : isDark
+        ? ['#34D399', '#60A5FA', '#F87171', '#38BDF8']
+        : ['#059669', '#2563EB', '#DC2626', '#0F2942'],
+      softBg: pt ? pt.softBg : isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
     };
   }
   return {
     code: '6号线',
     enCode: 'Line 6',
     lineName: '采购履约专线',
-    color: '#C88A00',
-    branchColor: '#005596',
-    extraBranchColors: ['#C88A00', '#005596', '#008C95', '#C23A30'],
-    softBg: '#FFF9EC',
+    color: pt ? pt.warn : isDark ? '#FBBF24' : '#D97706',
+    branchColor: pt ? pt.accent : isDark ? '#60A5FA' : '#2563EB',
+    extraBranchColors: pt
+      ? [pt.warn, pt.accent, pt.ok, pt.danger]
+      : isDark
+      ? ['#FBBF24', '#60A5FA', '#34D399', '#F87171']
+      : ['#D97706', '#2563EB', '#059669', '#DC2626'],
+    softBg: pt ? pt.softBg : isDark ? 'rgba(245, 158, 11, 0.14)' : '#FFFBEB',
   };
 }
 
@@ -452,18 +474,18 @@ function getNodeTypeMeta(nodeType: NodeType): {
   if (nodeType === 'AI') {
     return {
       label: 'AI 自动',
-      textClass: 'text-[#7B2CBF]',
+      textClass: 'text-t-accent',
     };
   }
   if (nodeType === 'HUMAN') {
     return {
       label: '人工',
-      textClass: 'text-[#6E6E6E]',
+      textClass: 'text-t-muted',
     };
   }
   return {
     label: 'AI+人',
-    textClass: 'text-[#005596]',
+    textClass: 'text-t-accent',
   };
 }
 
@@ -505,18 +527,18 @@ function getEngineBannerMeta(workflow: WorkflowItem): {
 } {
   const state = workflow.engineState || 'running';
   if (state === 'completed') {
-    return { label: '正点抵终', textClass: 'text-[#0E7A40]' };
+    return { label: '正点抵终', textClass: 'text-t-ok' };
   }
   if (state === 'blocked') {
-    return { label: '区间红灯', textClass: 'text-[#C23A30]' };
+    return { label: '区间红灯', textClass: 'text-t-danger' };
   }
   if (state === 'paused') {
-    return { label: '暂缓临停', textClass: 'text-[#475569]' };
+    return { label: '暂缓临停', textClass: 'text-t-text-3' };
   }
   if (state === 'stalled') {
-    return { label: '区段缓行', textClass: 'text-[#B56900]' };
+    return { label: '区段缓行', textClass: 'text-t-warn' };
   }
-  return { label: '正点运行', textClass: 'text-[#005596]' };
+  return { label: '正点运行', textClass: 'text-t-accent' };
 }
 
 interface RailVisualSpec {
@@ -533,12 +555,23 @@ interface RailVisualSpec {
   isPaused: boolean;
 }
 
-function getRailStroke(status: StepStatus, lineColor: string): RailVisualSpec {
+function getRailStroke(
+  status: StepStatus,
+  lineColor: string,
+  isDark = false,
+  pt?: PaletteOption['tokens']['light']
+): RailVisualSpec {
+  const accentCol = pt?.accent ?? (isDark ? '#60A5FA' : '#2563EB');
+  const dangerCol = pt?.danger ?? (isDark ? '#F87171' : '#DC2626');
+  const warnCol = pt?.warn ?? (isDark ? '#FBBF24' : '#D97706');
+  const mutedCol = pt?.muted ?? '#64748B';
+  const borderCol = pt?.border ?? (isDark ? '#1E293B' : '#E4E8EE');
+  const elevatedCol = pt?.elevated ?? (isDark ? '#192132' : '#E4E8EE');
   if (status === 'completed') {
     return {
       color: lineColor,
-      casingColor: `${lineColor}26`,
-      flowOverlayColor: '#FFFFFFB8',
+      casingColor: `${lineColor}2A`,
+      flowOverlayColor: isDark ? '#F1F5F999' : '#FFFFFFB8',
       animated: true,
       dashed: false,
       dasharray: '10 14',
@@ -551,8 +584,8 @@ function getRailStroke(status: StepStatus, lineColor: string): RailVisualSpec {
   }
   if (status === 'blocked') {
     return {
-      color: '#E53935',
-      casingColor: '#FFCDD2',
+      color: dangerCol,
+      casingColor: isDark ? 'rgba(239, 68, 68, 0.24)' : '#FEE2E2',
       animated: true,
       dashed: true,
       dasharray: '4 4',
@@ -565,8 +598,8 @@ function getRailStroke(status: StepStatus, lineColor: string): RailVisualSpec {
   }
   if (status === 'stalled') {
     return {
-      color: '#D98200',
-      casingColor: '#FFE8B8',
+      color: warnCol,
+      casingColor: isDark ? 'rgba(245, 158, 11, 0.24)' : '#FEF3C7',
       animated: true,
       dashed: true,
       dasharray: '8 4 2 4',
@@ -579,8 +612,8 @@ function getRailStroke(status: StepStatus, lineColor: string): RailVisualSpec {
   }
   if (status === 'paused') {
     return {
-      color: '#64748B',
-      casingColor: '#E2E8F0',
+      color: mutedCol,
+      casingColor: elevatedCol,
       animated: false,
       dashed: true,
       dasharray: '5 4',
@@ -593,8 +626,8 @@ function getRailStroke(status: StepStatus, lineColor: string): RailVisualSpec {
   }
   if (status === 'rolled_back') {
     return {
-      color: '#7B2CBF',
-      casingColor: '#EBD9FF',
+      color: accentCol,
+      casingColor: `${accentCol}30`,
       animated: true,
       dashed: true,
       dasharray: '4 4',
@@ -606,11 +639,16 @@ function getRailStroke(status: StepStatus, lineColor: string): RailVisualSpec {
     };
   }
   if (status === 'active' || status === 'awaiting_approval') {
-    const activeHue = status === 'awaiting_approval' ? '#D98200' : lineColor;
+    const activeHue = status === 'awaiting_approval' ? warnCol : lineColor;
     return {
       color: activeHue,
-      casingColor: status === 'awaiting_approval' ? '#FFE8C2' : `${lineColor}2A`,
-      flowOverlayColor: '#FFFFFFCC',
+      casingColor:
+        status === 'awaiting_approval'
+          ? isDark
+            ? 'rgba(245, 158, 11, 0.24)'
+            : '#FEF3C7'
+          : `${lineColor}2E`,
+      flowOverlayColor: isDark ? '#F1F5F9BF' : '#FFFFFFCC',
       animated: true,
       dashed: false,
       dasharray: '6 8',
@@ -622,8 +660,8 @@ function getRailStroke(status: StepStatus, lineColor: string): RailVisualSpec {
     };
   }
   return {
-    color: '#CBD5E1',
-    casingColor: '#F1F5F9',
+    color: isDark ? '#3B4254' : '#CBD5E1',
+    casingColor: borderCol,
     animated: false,
     dashed: false,
     dasharray: undefined,
@@ -636,22 +674,34 @@ function getRailStroke(status: StepStatus, lineColor: string): RailVisualSpec {
 }
 
 /**
- * Authentic Beijing Transit Map Interchange Transfer Icon (换乘站 ⇄ 标识)
+ * Transit Map Interchange Transfer Icon (换乘站 ⇄ 标识)
  */
 function TransferHubGlyph({
   size = 24,
-  borderColor = '#1E1E1E',
+  borderColor = '#0F172A',
+  isDark = false,
+  surfaceColor,
 }: {
   size?: number;
   borderColor?: string;
+  isDark?: boolean;
+  surfaceColor?: string;
 }) {
+  const arrowStroke = isDark ? '#F1F5F9' : '#0F172A';
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="10.2" fill="#FFFFFF" stroke={borderColor} strokeWidth="2.2" />
+      <circle
+        cx="12"
+        cy="12"
+        r="10.2"
+        fill={surfaceColor ?? (isDark ? '#131926' : '#FFFFFF')}
+        stroke={borderColor}
+        strokeWidth="2.2"
+      />
       <path
         d="M 7.5 9.5 L 16 9.5 L 13.8 7.3"
         fill="none"
-        stroke="#1E1E1E"
+        stroke={arrowStroke}
         strokeWidth="1.7"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -659,7 +709,7 @@ function TransferHubGlyph({
       <path
         d="M 16.5 14.5 L 8 14.5 L 10.2 16.7"
         fill="none"
-        stroke="#1E1E1E"
+        stroke={arrowStroke}
         strokeWidth="1.7"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -677,6 +727,9 @@ export function VerticalMetroTimeline({
   onOpenExternalStep,
   onPreReview,
 }: VerticalMetroTimelineProps) {
+  const isDark = useIsDark();
+  const activePalette = useActivePalette();
+  const pt = isDark ? activePalette.tokens.dark : activePalette.tokens.light;
   const [expandedStepId, setExpandedStepId] = useState<string | null>(null);
   const [preReviewDraft, setPreReviewDraft] = useState('');
   const [preReviewError, setPreReviewError] = useState<string | null>(null);
@@ -805,7 +858,10 @@ export function VerticalMetroTimeline({
     setHoveredConnector((curr) => (curr && curr.id === id ? null : curr));
   };
 
-  const lineIdentity = useMemo(() => getMetroLineIdentity(workflow), [workflow]);
+  const lineIdentity = useMemo(
+    () => getMetroLineIdentity(workflow, isDark, pt),
+    [workflow, isDark, pt]
+  );
   const litigationAllVisible = isLitigationLine(workflow);
   // 流程图是全流程共享上下文：任何角色都看到完整 10 站，角色差异只体现在
   // 节点归属标记（isMyStep 的「我」）与可执行动作上，而不是把线路裁成子图。
@@ -992,7 +1048,7 @@ export function VerticalMetroTimeline({
           fromStep: seg.step,
           toStep: nextSeg.step,
           pathD: buildNodeToNodeBezierPath(a.x, a.y, b.x, b.y, 'trunk'),
-          rail: getRailStroke(seg.step.status, lineIdentity.color),
+          rail: getRailStroke(seg.step.status, lineIdentity.color, isDark, pt),
           strokeWidth: 5,
           routeTitle: `${String(seg.step.index).padStart(2, '0')} ${seg.step.title} → ${String(nextSeg.step.index).padStart(2, '0')} ${nextSeg.step.title}`,
           timingStep: seg.step,
@@ -1006,8 +1062,8 @@ export function VerticalMetroTimeline({
           const box = cardBoxes[br.id];
           return box ? Math.min(minT, box.top) : minT;
         }, Infinity);
-        const gapTop = (forkCard ? forkCard.bottom : a.y + 18) + 6;
-        const gapBottom = (Number.isFinite(topRowTop) ? topRowTop : a.y + 56) - 6;
+        const gapTop = (forkCard ? forkCard.bottom : a.y + 18) + 3;
+        const gapBottom = (Number.isFinite(topRowTop) ? topRowTop : a.y + 52) - 3;
 
         const branchCount = nextSeg.branches.length;
         const ranked = nextSeg.branches
@@ -1050,7 +1106,7 @@ export function VerticalMetroTimeline({
               gapBottom,
               stemX,
             }),
-            rail: getRailStroke(br.status || 'pending', brColor),
+            rail: getRailStroke(br.status || 'pending', brColor, isDark, pt),
             strokeWidth: branchCount >= 3 ? 3.8 : 4.6,
             routeTitle: `${br.branchLabel || `支线 ${bIdx + 1}`}：${String(seg.step.index).padStart(2, '0')} → ${String(br.index).padStart(2, '0')} ${br.title}`,
             timingStep: br,
@@ -1065,8 +1121,8 @@ export function VerticalMetroTimeline({
           const box = cardBoxes[br.id];
           return box ? Math.max(maxB, box.bottom) : maxB;
         }, 0);
-        const gapTop = (parallelBottom > 0 ? parallelBottom : b.y - 48) + 6;
-        const gapBottom = (mergeCard ? mergeCard.top : b.y - 16) - 6;
+        const gapTop = (parallelBottom > 0 ? parallelBottom : b.y - 44) + 3;
+        const gapBottom = (mergeCard ? mergeCard.top : b.y - 16) - 3;
 
         const branchCount = seg.branches.length;
         const ranked = seg.branches
@@ -1107,7 +1163,7 @@ export function VerticalMetroTimeline({
               gapBottom,
               stemX,
             }),
-            rail: getRailStroke(br.status || 'pending', brColor),
+            rail: getRailStroke(br.status || 'pending', brColor, isDark, pt),
             strokeWidth: branchCount >= 3 ? 3.8 : 4.6,
             routeTitle: `${br.branchLabel || `支线 ${bIdx + 1}`} 并轨 → ${String(nextSeg.step.index).padStart(2, '0')} ${nextSeg.step.title}`,
             timingStep: br,
@@ -1131,7 +1187,7 @@ export function VerticalMetroTimeline({
             fromStep: br,
             toStep: nextBr,
             pathD: buildNodeToNodeBezierPath(a.x, a.y, b.x, b.y, 'trunk'),
-            rail: getRailStroke(br.status || 'pending', brColor),
+            rail: getRailStroke(br.status || 'pending', brColor, isDark, pt),
             strokeWidth: 4.4,
             routeTitle: `${String(br.index).padStart(2, '0')} ${br.title} → ${String(nextBr.index).padStart(2, '0')} ${nextBr.title}`,
             timingStep: br,
@@ -1161,8 +1217,8 @@ export function VerticalMetroTimeline({
         pathD,
         arrowPoints,
         rail: {
-          color: '#7B2CBF',
-          casingColor: '#EBD9FF',
+          color: pt.accent,
+          casingColor: `${pt.accent}30`,
           animated: true,
           dashed: true,
           dasharray: '4 3',
@@ -1181,7 +1237,7 @@ export function VerticalMetroTimeline({
     }
 
     return tracks;
-  }, [segments, nodeCoords, cardBoxes, lineIdentity, allocatedRollbacks.items]);
+  }, [segments, nodeCoords, cardBoxes, lineIdentity, allocatedRollbacks.items, isDark, pt]);
 
   const getSuggestedRoleForStep = (step: WorkflowStep): WorkbenchRole => {
     if (role === 'executor') return 'executor';
@@ -1218,42 +1274,38 @@ export function VerticalMetroTimeline({
     const paddingLeft = Math.max(0, boxWidth - 36);
 
     const ringColor = isBlocked
-      ? '#E53935'
+      ? pt.danger
       : isStalled || isAwaiting
-      ? '#D98200'
+      ? pt.warn
       : isPaused
-      ? '#64748B'
-      : isRolledBack
-      ? '#7B2CBF'
-      : isActive
-      ? '#0D99FF'
+      ? pt.muted
+      : isRolledBack || isActive
+      ? pt.accent
       : isCompleted
       ? trackColor
-      : '#94A3B8';
+      : pt.muted;
 
     const circleBg = isBlocked
-      ? '#FFF5F5'
-      : isActive
-      ? '#F0F8FF'
+      ? 'var(--t-danger-soft)'
+      : isActive || isRolledBack
+      ? pt.softBg
       : isAwaiting || isStalled
-      ? '#FFFBEB'
-      : isRolledBack
-      ? '#FAF5FF'
-      : '#FFFFFF';
+      ? 'var(--t-warn-soft)'
+      : pt.surface;
 
     const ledDotClass = isActive
-      ? 'w-2.5 h-2.5 bg-[#0D99FF] animate-led-breathe-blue'
+      ? 'w-2.5 h-2.5 bg-t-accent animate-led-breathe-blue'
       : isBlocked
-      ? 'w-2.5 h-2.5 bg-[#E53935] animate-led-blink-red'
+      ? 'w-2.5 h-2.5 bg-t-danger animate-led-blink-red'
       : isAwaiting || isStalled
-      ? 'w-2 h-2 bg-[#F59E0B] animate-led-pulse-amber'
+      ? 'w-2 h-2 bg-t-warn animate-led-pulse-amber'
       : isRolledBack
-      ? 'w-2 h-2 bg-[#7B2CBF]'
+      ? 'w-2 h-2 bg-t-accent'
       : isPaused
-      ? 'w-2 h-2 bg-[#64748B]'
+      ? 'w-2 h-2 bg-t-muted'
       : isCompleted
       ? 'w-2 h-2'
-      : 'w-1.5 h-1.5 bg-[#CBD5E1]';
+      : 'w-1.5 h-1.5 bg-t-border-strong';
 
     const ledTitle = isActive
       ? '运行中指示灯（呼吸态蓝色）'
@@ -1279,8 +1331,8 @@ export function VerticalMetroTimeline({
             style={{ paddingLeft }}
             aria-hidden="true"
           >
-            <span className="w-7 h-7 rounded-full border-2 border-[#0D99FF] bg-[#0D99FF]/20 animate-node-outward-pulse-1" />
-            <span className="absolute w-7 h-7 rounded-full border-2 border-[#38BDF8] animate-node-outward-pulse-2" />
+            <span className="w-7 h-7 rounded-full border-2 border-t-accent bg-t-accent/20 animate-node-outward-pulse-1" />
+            <span className="absolute w-7 h-7 rounded-full border-2 border-t-cta animate-node-outward-pulse-2" />
           </span>
         )}
 
@@ -1293,7 +1345,7 @@ export function VerticalMetroTimeline({
         >
           {/* Real subway circular station roundel */}
           <div
-            className={`relative flex items-center justify-center rounded-full transition-all duration-200 ring-2 ring-white shadow-2xs ${
+            className={`relative flex items-center justify-center rounded-full transition-all duration-200 ring-2 ring-t-surface shadow-2xs ${
               isStart || isTerminal || isInterchange ? 'w-[30px] h-[30px]' : 'w-[26px] h-[26px]'
             } ${isPaused ? 'border-dashed' : 'border-solid'} ${
               isActive
@@ -1316,7 +1368,7 @@ export function VerticalMetroTimeline({
                   borderColor: isInterchange
                     ? isCompleted || isActive
                       ? ringColor
-                      : '#64748B'
+                      : pt.muted
                     : `${ringColor}66`,
                 }}
                 aria-hidden="true"
@@ -1327,7 +1379,9 @@ export function VerticalMetroTimeline({
             {isInterchange ? (
               <TransferHubGlyph
                 size={24}
-                borderColor={isCompleted || isActive ? ringColor : '#64748B'}
+                borderColor={isCompleted || isActive ? ringColor : pt.muted}
+                isDark={isDark}
+                surfaceColor={pt.surface}
               />
             ) : (
               <span
@@ -1410,32 +1464,32 @@ export function VerticalMetroTimeline({
             onHighlightStep?.(next);
           }
         }}
-        className={`relative z-20 flex-1 min-w-0 min-h-[58px] max-h-[72px] overflow-hidden rounded-md px-2 py-1.5 transition-colors duration-150 cursor-pointer active:scale-[0.995] ${
+        className={`relative z-20 flex-1 min-w-0 min-h-[50px] max-h-[70px] overflow-hidden rounded-md px-2.5 py-1.5 transition-colors duration-150 cursor-pointer active:scale-[0.995] ${
           pulseInfo ? 'animate-card-transition-glow' : ''
         } ${
-          isCrossPulsing ? 'ring-2 ring-[#0D99FF]/45' : ''
+          isCrossPulsing ? 'ring-2 ring-t-accent/45' : ''
         } ${
           isRollbackTargetPreview
-            ? 'bg-[#F5EDFF] border border-dashed border-[#7B2CBF] ring-2 ring-[#7B2CBF]/25'
+            ? 'bg-t-accent-soft border border-dashed border-t-accent ring-2 ring-t-accent/25'
             : isCurrentTrain
             ? isBlocked
-              ? 'bg-[#FFF5F3] border border-[#FFB8A8]'
+              ? 'bg-t-danger-soft border border-t-danger-border'
               : isStalled
-              ? 'bg-[#FFF9EE] border border-[#FFC966]'
+              ? 'bg-t-warn-soft border border-t-warn-border'
               : isPaused
-              ? 'bg-[#F8FAFC] border border-dashed border-[#94A3B8]'
+              ? 'bg-t-elevated border border-dashed border-t-muted'
               : isRolledBack
-              ? 'bg-[#FBF7FF] border border-[#C9A8FF]'
+              ? 'bg-t-accent-soft border border-t-accent-border'
               : isAwaiting
-              ? 'bg-[#FFF9EE] border border-[#FFD996]'
-              : 'bg-white border border-[#9CD3FF] shadow-2xs'
+              ? 'bg-t-warn-soft border border-t-warn-border'
+              : 'bg-t-surface border border-t-accent-border shadow-2xs'
             : isCrossHighlighted
-            ? 'bg-white border border-[#9CD3FF]'
+            ? 'bg-t-subtle border border-t-accent-border'
             : isExpanded
-            ? 'bg-white border border-[#D4DCE6]'
+            ? 'bg-t-subtle border border-t-border-strong'
             : compactParallel
-            ? 'bg-white/95 border border-[#E2E8F0] hover:border-[#CBD5E1]'
-            : 'bg-transparent border border-transparent hover:bg-white/95 hover:border-[#E2E8F0]'
+            ? 'bg-t-subtle/90 border border-t-border hover:border-t-border-strong'
+            : 'bg-transparent border border-transparent hover:bg-t-subtle hover:border-t-border'
         }`}
       >
         {/* Transit Station Nameplate Row */}
@@ -1444,28 +1498,28 @@ export function VerticalMetroTimeline({
             <div className="flex flex-wrap items-center gap-1.5">
               {compactParallel && step.branchLabel && (
                 <span
-                  className="text-[10px] font-bold shrink-0"
+                  className="text-[11px] font-semibold shrink-0"
                   style={{ color: trackColor }}
                 >
                   {step.branchLabel.split(' · ')[0]}
                 </span>
               )}
               <span
-                className="text-[11px] font-mono font-bold tabular-nums shrink-0"
+                className="text-[11px] font-mono font-semibold tabular-nums shrink-0"
                 style={{
                   color: isCurrentTrain
                     ? isBlocked
-                      ? '#E53935'
+                      ? pt.danger
                       : isAwaiting || isStalled
-                      ? '#D98200'
+                      ? pt.warn
                       : isPaused
-                      ? '#64748B'
+                      ? pt.muted
                       : isRolledBack
-                      ? '#7B2CBF'
+                      ? pt.accent
                       : trackColor
                     : isCompleted
                     ? trackColor
-                    : '#94A3B8',
+                    : pt.muted,
                 }}
               >
                 {String(step.index).padStart(2, '0')}
@@ -1474,31 +1528,31 @@ export function VerticalMetroTimeline({
               <span
                 className={`text-[13px] leading-snug truncate ${
                   isCurrentTrain
-                    ? 'font-bold text-[#111827]'
+                    ? 'font-semibold text-t-text'
                     : isCompleted
-                    ? 'font-semibold text-[#1F2937]'
-                    : 'font-medium text-[#6B7280]'
+                    ? 'font-normal text-t-text-2'
+                    : 'font-normal text-t-muted'
                 }`}
               >
                 {step.title}
               </span>
 
               {step.isAddedSign && (
-                <span className="text-[10.5px] font-semibold text-[#C2410C]">
+                <span className="text-[11px] font-medium text-t-warn">
                   · {step.isAddedSign === 'pre' ? '前加签' : '后加签'}
                 </span>
               )}
 
               {pulseInfo && (
-                <span className="text-[10px] font-semibold text-[#005596] animate-panel-enter whitespace-nowrap">
+                <span className="text-[11px] font-medium text-t-accent animate-panel-enter whitespace-nowrap">
                   · {pulseInfo.origin === 'blocked' ? '已解阻' : '已流转'}
                 </span>
               )}
             </div>
 
-            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#6E6E6E]">
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-t-muted">
               {isRoleStation && (
-                <span className="text-[9.5px] font-bold px-1 rounded bg-[#E8F2FA] text-[#005596]">
+                <span className="text-[11px] font-medium px-1.5 rounded bg-t-accent-soft text-t-accent">
                   待我{role === 'approver' ? '审' : '办'}
                 </span>
               )}
@@ -1506,8 +1560,8 @@ export function VerticalMetroTimeline({
                 {step.assigneeName}
                 {showMeSuffix ? '（我）' : ''}
               </span>
-              <span aria-hidden="true" className="text-[#CCCCCC]">·</span>
-              <span className={`text-[10.5px] font-medium whitespace-nowrap ${meta.textClass}`}>
+              <span aria-hidden="true" className="text-t-border-strong">·</span>
+              <span className={`text-[11px] font-normal whitespace-nowrap ${meta.textClass}`}>
                 {meta.label}
               </span>
             </div>
@@ -1515,22 +1569,22 @@ export function VerticalMetroTimeline({
 
           <div className="flex flex-col items-end gap-0.5 shrink-0">
             <span
-              className={`text-[10.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
+              className={`text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap ${
                 isCompleted
-                  ? 'text-[#0E7A40]'
+                  ? 'text-t-ok'
                   : isBlocked
-                  ? 'text-[#E53935]'
+                  ? 'text-t-danger'
                   : isStalled
-                  ? 'text-[#B56900]'
+                  ? 'text-t-warn'
                   : isPaused
-                  ? 'text-[#475569]'
+                  ? 'text-t-text-3'
                   : isRolledBack
-                  ? 'text-[#7B2CBF]'
+                  ? 'text-t-accent'
                   : isAwaiting
-                  ? 'text-[#B56900]'
+                  ? 'text-t-warn'
                   : isActive
-                  ? 'text-[#005596]'
-                  : 'text-[#9CA3AF]'
+                  ? 'text-t-accent'
+                  : 'text-t-muted'
               }`}
             >
               {isBlocked && <AlertTriangle className="w-3 h-3" />}
@@ -1564,18 +1618,18 @@ export function VerticalMetroTimeline({
   }, [hoveredConnector]);
 
   return (
-    <div className="flex flex-col h-full bg-white relative">
-      {/* Authentic Beijing Rail Transit Map Title Header */}
-      <div className="border-b border-[#E6E6E6] bg-white relative">
-        <div className="px-4 py-2 bg-[#004B87] text-white flex items-center justify-between gap-2">
+    <div className="flex flex-col h-full bg-t-subtle relative">
+      {/* Light Rail Transit Map Title Header */}
+      <div className="border-b border-t-border bg-t-subtle relative">
+        <div className="px-3.5 py-2 bg-t-subtle text-t-text flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span
-              className="px-1.5 py-0.5 text-[10px] font-bold text-white rounded-xs shrink-0 whitespace-nowrap border border-white/25"
+              className="px-1.5 py-0.5 text-[11px] font-semibold text-white rounded-md shrink-0 whitespace-nowrap"
               style={{ backgroundColor: lineIdentity.color }}
             >
               {lineIdentity.code}
             </span>
-            <h2 className="text-[13px] font-bold tracking-tight truncate">
+            <h2 className="text-[13px] font-semibold tracking-tight text-t-text truncate">
               {lineIdentity.lineName}
             </h2>
           </div>
@@ -1585,10 +1639,10 @@ export function VerticalMetroTimeline({
               type="button"
               onClick={() => setShowGantt((v) => !v)}
               aria-expanded={showGantt}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded border transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
                 showGantt
-                  ? 'bg-white text-[#004B87] border-white'
-                  : 'bg-white/10 text-white border-white/25 hover:bg-white/20'
+                  ? 'bg-t-accent-soft text-t-accent border-t-accent-border font-medium'
+                  : 'bg-t-surface text-t-text-2 border-t-border font-normal hover:bg-t-elevated hover:text-t-text'
               }`}
             >
               <CalendarRange className="w-3 h-3" />
@@ -1597,10 +1651,10 @@ export function VerticalMetroTimeline({
             <button
               type="button"
               onClick={() => setShowLegend((v) => !v)}
-              className={`px-2 py-0.5 text-[10.5px] font-medium rounded border transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-2.5 py-1 text-[11px] rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
                 showLegend
-                  ? 'bg-white text-[#004B87] border-white'
-                  : 'bg-white/10 text-white border-white/25 hover:bg-white/20'
+                  ? 'bg-t-accent-soft text-t-accent border-t-accent-border font-medium'
+                  : 'bg-t-surface text-t-text-2 border-t-border font-normal hover:bg-t-elevated hover:text-t-text'
               }`}
             >
               图例
@@ -1610,28 +1664,33 @@ export function VerticalMetroTimeline({
 
         {/* Floating Legend Popover (never pushes map layout downward) */}
         {showLegend && (
-          <div className="absolute right-3 top-10 z-40 w-[300px] p-3 rounded-lg bg-white border border-[#D4DCE6] shadow-lg space-y-2 text-[10.5px] text-[#4A4A4A] animate-panel-enter">
+          <div className="absolute right-3 top-11 z-40 w-[300px] p-3 rounded-xl bg-t-surface border border-t-border shadow-lg space-y-2 text-[11px] text-t-text-2 animate-panel-enter">
             <div className="grid grid-cols-2 gap-x-3 gap-y-2">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 h-4 rounded-full border-[2.5px] border-[#0D99FF] bg-[#F0F8FF] flex items-center justify-center shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#0D99FF] animate-led-breathe-blue" />
+                <span className="w-4 h-4 rounded-full border-[2.5px] border-t-accent bg-t-accent-soft flex items-center justify-center shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-t-accent animate-led-breathe-blue" />
                 </span>
                 <span>运行中</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[#E53935]">
-                <span className="w-4 h-4 rounded-full border-[2.5px] border-[#E53935] bg-[#FFF5F5] flex items-center justify-center shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#E53935] animate-led-blink-red" />
+              <span className="inline-flex items-center gap-1.5 text-t-danger">
+                <span className="w-4 h-4 rounded-full border-[2.5px] border-t-danger bg-t-danger-soft flex items-center justify-center shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-t-danger animate-led-blink-red" />
                 </span>
                 <span>红灯阻断</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[#B56900]">
-                <span className="w-4 h-4 rounded-full border-[2.5px] border-[#D98200] bg-[#FFFBEB] flex items-center justify-center shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-led-pulse-amber" />
+              <span className="inline-flex items-center gap-1.5 text-t-warn">
+                <span className="w-4 h-4 rounded-full border-[2.5px] border-t-warn bg-t-warn-soft flex items-center justify-center shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-t-warn animate-led-pulse-amber" />
                 </span>
                 <span>待审 / 缓行</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <TransferHubGlyph size={15} borderColor={lineIdentity.color} />
+                <TransferHubGlyph
+                  size={15}
+                  borderColor={lineIdentity.color}
+                  isDark={isDark}
+                  surfaceColor={pt.surface}
+                />
                 <span>分叉 / 并轨站</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -1641,12 +1700,12 @@ export function VerticalMetroTimeline({
                 />
                 <span>{lineIdentity.code}主线</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[#7B2CBF]">
+              <span className="inline-flex items-center gap-1.5 text-t-accent">
                 <svg width="20" height="6" viewBox="0 0 20 6" aria-hidden="true">
                   <path
                     d="M 1 5 C 6 1, 14 1, 19 5"
                     fill="none"
-                    stroke="#7B2CBF"
+                    stroke={pt.accent}
                     strokeWidth="2"
                     strokeDasharray="3.5 2.5"
                   />
@@ -1657,23 +1716,23 @@ export function VerticalMetroTimeline({
           </div>
         )}
 
-        <div className="px-4 py-2.5 space-y-2 bg-[#FAFAFA]">
+        <div className="px-3.5 py-2 space-y-1.5 bg-t-subtle border-t border-t-border">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-[#1E1E1E]">
+            <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-t-text">
               <TrainFront
                 className="w-3.5 h-3.5 shrink-0"
                 style={{ color: lineIdentity.color }}
               />
               {displaySteps.length === 0 ? (
-                <span className="text-[#6E6E6E] truncate">
+                <span className="text-t-muted truncate">
                   暂无{role === 'approver' ? '审批' : '执行'}站点
                 </span>
               ) : isZeroState ? (
-                <span className="flex items-center gap-1 min-w-0 truncate text-[#5C5C5C]">
-                  <span className="font-semibold text-[#1E1E1E] shrink-0">00 待启动</span>
+                <span className="flex items-center gap-1 min-w-0 truncate text-t-text-2">
+                  <span className="font-semibold text-t-text shrink-0">00 待启动</span>
                   {displaySteps[0] && (
                     <>
-                      <ArrowRight className="w-3 h-3 text-[#9A9A9A] shrink-0" />
+                      <ArrowRight className="w-3 h-3 text-t-muted shrink-0" />
                       <span className="truncate">
                         {String(displaySteps[0].index).padStart(2, '0')} {displaySteps[0].title}
                       </span>
@@ -1681,7 +1740,7 @@ export function VerticalMetroTimeline({
                   )}
                 </span>
               ) : workflow.stage === 'completed' || completedCount === displaySteps.length ? (
-                <span className="font-medium text-[#0E7A40] truncate">
+                <span className="font-medium text-t-ok truncate">
                   {role === 'manager' || litigationAllVisible
                     ? `${terminalStation?.title} · 全线归档`
                     : `${displaySteps.length} 站已全部过站`}
@@ -1693,8 +1752,8 @@ export function VerticalMetroTimeline({
                   </span>
                   {nextStation && (
                     <>
-                      <ArrowRight className="w-3 h-3 text-[#9A9A9A] shrink-0" />
-                      <span className="text-[#6E6E6E] truncate">
+                      <ArrowRight className="w-3 h-3 text-t-muted shrink-0" />
+                      <span className="text-t-muted truncate">
                         {nextStation.title}
                       </span>
                     </>
@@ -1707,7 +1766,7 @@ export function VerticalMetroTimeline({
               <span className={`whitespace-nowrap ${engineBadge.textClass}`}>
                 {engineBadge.label}
               </span>
-              <span aria-hidden="true" className="text-[#CCCCCC]">·</span>
+              <span aria-hidden="true" className="text-t-border-strong">·</span>
               <span
                 className="font-mono tabular-nums whitespace-nowrap"
                 style={{ color: lineIdentity.color }}
@@ -1718,23 +1777,23 @@ export function VerticalMetroTimeline({
           </div>
 
           {displaySteps.length > 0 && (
-            <div className="px-2 py-1.5 rounded bg-white border border-[#E6E6E6] flex items-center gap-0.5 overflow-x-auto" aria-label="站序微缩线路条">
+            <div className="px-2 py-1.5 rounded-xl bg-t-surface border border-t-border flex items-center gap-0.5 overflow-x-auto" aria-label="站序微缩线路条">
               {displaySteps.map((s, idx) => {
                 const nextInStrip = displaySteps[idx + 1];
                 const isCurr = isActionableStatus(s.status);
                 const isDone = s.status === 'completed';
                 const dotColor =
                   s.status === 'blocked'
-                    ? '#E53935'
+                    ? pt.danger
                     : s.status === 'stalled' || s.status === 'awaiting_approval'
-                    ? '#D98200'
+                    ? pt.warn
                     : s.status === 'paused'
-                    ? '#64748B'
+                    ? pt.muted
                     : s.status === 'rolled_back'
-                    ? '#7B2CBF'
+                    ? pt.accent
                     : isCurr || isDone
                     ? lineIdentity.color
-                    : '#CBD5E1';
+                    : 'var(--t-border-strong)';
 
                 const stripRailId = `strip-${s.id}`;
 
@@ -1751,7 +1810,7 @@ export function VerticalMetroTimeline({
                           block: 'nearest',
                         });
                       }}
-                      className="group relative flex items-center justify-center w-5 h-5 shrink-0 cursor-pointer"
+                      className="group relative flex items-center justify-center w-6 h-6 shrink-0 cursor-pointer"
                     >
                       {isCurr && (
                         <span
@@ -1760,12 +1819,12 @@ export function VerticalMetroTimeline({
                         />
                       )}
                       <span
-                        className={`relative z-10 flex items-center justify-center rounded-full text-[9px] font-mono font-bold transition-transform group-hover:scale-110 ${
+                        className={`relative z-10 flex items-center justify-center rounded-full text-[11px] font-mono font-semibold leading-none transition-transform group-hover:scale-110 ${
                           isCurr
-                            ? 'w-4.5 h-4.5 text-white shadow-2xs'
+                            ? 'w-5 h-5 text-white shadow-2xs'
                             : isDone
-                            ? 'w-3.5 h-3.5 bg-white border-[2.5px]'
-                            : 'w-3.5 h-3.5 bg-white border-[1.5px] text-[#94A3B8]'
+                            ? 'w-4.5 h-4.5 bg-t-surface border-2'
+                            : 'w-4.5 h-4.5 bg-t-surface border-[1.5px] text-t-muted'
                         }`}
                         style={
                           isCurr
@@ -1805,7 +1864,7 @@ export function VerticalMetroTimeline({
                               ? lineIdentity.color
                               : isCurr
                               ? `${lineIdentity.color}55`
-                              : '#E2E8F0',
+                              : pt.border,
                           }}
                         />
                       </div>
@@ -1821,15 +1880,15 @@ export function VerticalMetroTimeline({
       {/* Authentic Schematic Transit Map Canvas with Unified 1:1 Node-to-Node SVG Rail Layer */}
       <div
         onScroll={() => setHoveredConnector(null)}
-        className="flex-1 overflow-y-auto px-4 py-4"
+        className="flex-1 overflow-y-auto px-3.5 py-2.5 bg-t-subtle"
         style={{
-          backgroundColor: '#FFFFFF',
-          backgroundImage:
-            'linear-gradient(to right, rgba(0, 75, 135, 0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(0, 75, 135, 0.035) 1px, transparent 1px)',
+          backgroundImage: isDark
+            ? 'linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px)'
+            : 'linear-gradient(to right, rgba(15, 23, 42, 0.024) 1px, transparent 1px), linear-gradient(to bottom, rgba(15, 23, 42, 0.024) 1px, transparent 1px)',
           backgroundSize: '28px 28px',
         }}
       >
-        <div ref={canvasInnerRef} className="relative space-y-3">
+        <div ref={canvasInnerRef} className="relative space-y-1.5">
           {/* Unified 1:1 Pixel-Aligned Node-to-Node Track SVG Layer (sits behind station roundels, unbroken from node to node) */}
           {canvasBox.width > 0 && canvasBox.height > 0 && (
             <svg
@@ -1848,11 +1907,11 @@ export function VerticalMetroTimeline({
 
                 return (
                   <g key={seg.id}>
-                    {/* Protective white isolation casing ensures crisp separation on multi-track turns */}
+                    {/* Protective isolation casing ensures crisp separation on multi-track turns */}
                     <path
                       d={seg.pathD}
                       fill="none"
-                      stroke="#FFFFFF"
+                      stroke={pt.surface}
                       strokeWidth={seg.strokeWidth + 4}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1868,7 +1927,7 @@ export function VerticalMetroTimeline({
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
-                    {/* Core solid/dashed Beijing transit rail */}
+                    {/* Core solid/dashed transit rail */}
                     <path
                       d={seg.pathD}
                       fill="none"
@@ -1897,7 +1956,7 @@ export function VerticalMetroTimeline({
                     {seg.rail.showParticle && seg.kind !== 'rollback' && (
                       <circle
                         r="2.6"
-                        fill="#FFFFFF"
+                        fill={pt.surface}
                         stroke={seg.rail.color}
                         strokeWidth="1.8"
                       >
@@ -1960,7 +2019,7 @@ export function VerticalMetroTimeline({
           )}
 
           {segments.length === 0 && (
-            <div className="relative z-20 p-6 rounded-lg border border-dashed border-[#DCDCDC] bg-white text-center text-xs text-[#6E6E6E]">
+            <div className="relative z-20 p-6 rounded-lg border border-dashed border-t-border-strong bg-t-surface text-center text-xs text-t-muted">
               暂无分配站点
             </div>
           )}
@@ -1986,16 +2045,16 @@ export function VerticalMetroTimeline({
                   : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4';
 
               return (
-                <div key={seg.branchGroupId} className="relative py-3">
+                <div key={seg.branchGroupId} className="relative py-2.5">
                   {/* Parallel lanes: each lane stacks its stations; roundels sit on the rail corridor */}
-                  <div className={`grid ${gridClass} gap-2 items-start`}>
+                  <div className={`grid ${gridClass} gap-1.5 items-start`}>
                     {laneGroups.map(([lane, laneSteps], laneIdx) => {
                       const laneColor =
                         lineIdentity.extraBranchColors[
                           laneIdx % lineIdentity.extraBranchColors.length
                         ];
                       return (
-                        <div key={`lane-${lane}`} className="flex flex-col gap-1.5 min-w-0">
+                        <div key={`lane-${lane}`} className="flex flex-col gap-1 min-w-0">
                           {laneSteps.map((br, stepIdx) => (
                             <div key={br.id} className="flex items-start gap-1.5 min-w-0">
                               {renderStationRoundel(
@@ -2038,7 +2097,7 @@ export function VerticalMetroTimeline({
           })}
 
           {rollbackEdges.length > 0 && (
-            <div className="relative z-20 mt-4 pt-3 border-t border-dashed border-[#D8B4FE] flex flex-wrap gap-1.5">
+            <div className="relative z-20 mt-2.5 pt-2.5 border-t border-dashed border-t-accent-border flex flex-wrap gap-1.5">
               {allocatedRollbacks.items.map(({ edge, fromStep, toStep, channel }) => {
                 const isPreviewing = rollbackPreviewTargetId === toStep.id;
                 const idxKey = `rb-idx-${edge.fromStepId}-${edge.toStepId}`;
@@ -2054,7 +2113,7 @@ export function VerticalMetroTimeline({
                           toStep,
                           workflow,
                           `折返联络线（外环 ${channel + 1} 道）：${String(fromStep.index).padStart(2, '0')} → ${String(toStep.index).padStart(2, '0')}`,
-                          '#7B2CBF',
+                          pt.accent,
                           idxKey,
                           e.clientX,
                           e.clientY
@@ -2076,15 +2135,15 @@ export function VerticalMetroTimeline({
                     }}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] transition-colors duration-150 cursor-pointer ${
                       isPreviewing
-                        ? 'bg-[#F5EDFF] border-[#7B2CBF] text-[#5B1FA6]'
-                        : 'bg-white border-[#EFE0FF] hover:border-[#C59BFF] text-[#4A4A4A]'
+                        ? 'bg-t-accent-soft border-t-accent text-t-accent'
+                        : 'bg-t-surface border-t-border hover:border-t-accent-border text-t-text-2'
                     }`}
                   >
-                    <RotateCcw className="w-3 h-3 text-[#7B2CBF] shrink-0" />
+                    <RotateCcw className="w-3 h-3 text-t-accent shrink-0" />
                     <span className="font-mono font-medium">
                       {String(fromStep.index).padStart(2, '0')} → {String(toStep.index).padStart(2, '0')}
                     </span>
-                    <span className="text-[10.5px] text-[#7B2CBF] truncate max-w-[140px]">
+                    <span className="text-[11px] text-t-accent truncate max-w-[140px]">
                       {edge.label || toStep.title}
                     </span>
                   </button>
@@ -2112,22 +2171,22 @@ export function VerticalMetroTimeline({
       {selectedStep && (
         <section
           aria-label="节点详情"
-          className="shrink-0 border-t border-[#D7E3EE] bg-white shadow-[0_-4px_14px_rgba(15,68,110,0.08)]"
+          className="shrink-0 border-t border-t-border bg-t-surface shadow-[0_-4px_14px_rgba(15,23,42,0.06)] dark:shadow-[0_-4px_14px_rgba(0,0,0,0.35)]"
         >
-          <div className="flex items-start justify-between gap-3 px-4 py-2.5 bg-[#F7FBFF]">
+          <div className="flex items-start justify-between gap-3 px-4 py-2.5 bg-t-subtle">
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[11px] font-mono font-bold text-[#005596]">
+                <span className="text-[11px] font-mono font-semibold text-t-accent">
                   {String(selectedStep.index).padStart(2, '0')}
                 </span>
-                <h3 className="text-[13px] font-semibold text-[#182230] truncate">
+                <h3 className="text-[13px] font-semibold text-t-text truncate">
                   {selectedStep.title}
                 </h3>
-                <span className="text-[10.5px] font-medium text-[#66788A] shrink-0">
+                <span className="text-[11px] font-medium text-t-muted shrink-0">
                   {getStatusText(selectedStep)}
                 </span>
               </div>
-              <p className="mt-0.5 text-[10.5px] text-[#66788A] truncate">
+              <p className="mt-0.5 text-[11px] text-t-muted truncate">
                 {selectedStep.assigneeName}
                 {selectedStep.isMyStep ? '（我）' : ''} ·{' '}
                 {getNodeTypeMeta(selectedStep.nodeType).label}
@@ -2142,25 +2201,25 @@ export function VerticalMetroTimeline({
                 setExpandedStepId(null);
                 onHighlightStep?.(null);
               }}
-              className="shrink-0 p-1 rounded text-[#64748B] hover:bg-[#E8F2FA] hover:text-[#164E70] cursor-pointer"
+              className="shrink-0 p-1 rounded text-t-muted hover:bg-t-accent-soft hover:text-t-accent cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="max-h-[190px] overflow-y-auto px-4 py-2.5 space-y-1.5 text-[11px] leading-relaxed">
+          <div className="max-h-[190px] overflow-y-auto px-4 py-2.5 space-y-1.5 text-xs leading-relaxed">
             {(role === 'manager' ||
               litigationAllVisible ||
               (role === 'executor' && !selectedStep.humanTask)) &&
               selectedStep.aiRoleTask && (
-                <p className="text-[#4A4A4A]">
-                  <span className="font-semibold text-[#7B2CBF]">AI：</span>
+                <p className="text-t-text-2">
+                  <span className="font-semibold text-t-accent">AI：</span>
                   {selectedStep.aiRoleTask}
                 </p>
               )}
             {selectedStep.humanTask && (
-              <p className="text-[#4A4A4A]">
-                <span className="font-semibold text-[#1E1E1E]">
+              <p className="text-t-text-2">
+                <span className="font-semibold text-t-text">
                   {role === 'executor' && !litigationAllVisible ? '交付：' : '人工：'}
                 </span>
                 {selectedStep.humanTask}
@@ -2168,13 +2227,13 @@ export function VerticalMetroTimeline({
             )}
             {(role === 'manager' || role === 'approver' || litigationAllVisible) &&
               selectedStep.aiOutput && (
-                <p className="text-[#5B21B6]">
+                <p className="text-t-accent">
                   <span className="font-semibold">产出：</span>
                   {selectedStep.aiOutput}
                 </p>
               )}
             {selectedStep.outputSummary && (
-              <p className="text-[#0E7A40]">
+              <p className="text-t-ok">
                 <span className="font-semibold">回执：</span>
                 {selectedStep.outputSummary}
               </p>
@@ -2182,7 +2241,7 @@ export function VerticalMetroTimeline({
             {(selectedStep.completedAt ||
               selectedStep.durationLabel ||
               (selectedStep.dwellHours && selectedStep.expectedHours)) && (
-              <p className="text-[#64748B]">
+              <p className="text-t-muted">
                 <span className="font-semibold">时间：</span>
                 {selectedStep.completedAt || selectedStep.durationLabel || '未完成'}
                 {selectedStep.dwellHours && selectedStep.expectedHours
@@ -2191,7 +2250,7 @@ export function VerticalMetroTimeline({
               </p>
             )}
             {selectedStep.pauseReason && (
-              <p className="text-[#475569]">
+              <p className="text-t-text-3">
                 <span className="font-semibold">暂停原因：</span>
                 {selectedStep.pauseReason}
               </p>
@@ -2201,7 +2260,7 @@ export function VerticalMetroTimeline({
                 {selectedStep.attachments.map((att, idx) => (
                   <span
                     key={`${att.name}-${idx}`}
-                    className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#005596]"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-t-accent"
                   >
                     <FileText className="w-3 h-3 shrink-0" />
                     {att.name}
@@ -2212,7 +2271,7 @@ export function VerticalMetroTimeline({
             )}
 
             {selectedStep.preReview && (
-              <p className="text-[#7C3AED]">
+              <p className="text-t-accent">
                 <span className="font-semibold">预审：</span>
                 {selectedStep.preReview.note} · {selectedStep.preReview.byName}{' '}
                 {selectedStep.preReview.at}
@@ -2227,7 +2286,7 @@ export function VerticalMetroTimeline({
                     value={preReviewDraft}
                     onChange={(event) => setPreReviewDraft(event.target.value)}
                     rows={2}
-                    className="flex-1 resize-none rounded border border-[#D7E3EE] px-2 py-1 text-[11px] text-[#182230] outline-none focus:border-[#007BE5]"
+                    className="flex-1 resize-none rounded border border-t-border-strong bg-t-subtle px-2 py-1 text-xs text-t-text outline-none focus:border-t-accent"
                   />
                   <button
                     type="button"
@@ -2244,13 +2303,13 @@ export function VerticalMetroTimeline({
                         setSavingPreReview(false);
                       }
                     }}
-                    className="shrink-0 px-2.5 py-1 text-[11px] font-medium text-white bg-[#007BE5] hover:bg-[#0069C4] disabled:bg-[#C9D6E3] rounded cursor-pointer"
+                    className="shrink-0 px-2.5 py-1 text-[11px] font-medium text-white bg-t-cta hover:bg-t-cta-hover disabled:bg-t-border-strong rounded cursor-pointer"
                   >
                     预审
                   </button>
                 </div>
                 {preReviewError && (
-                  <p role="alert" className="text-[#C2410C]">
+                  <p role="alert" className="text-t-danger">
                     {preReviewError}
                   </p>
                 )}
@@ -2262,7 +2321,7 @@ export function VerticalMetroTimeline({
                 <button
                   type="button"
                   onClick={() => onOpenExternalStep(selectedStep)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#007BE5] bg-[#EBF5FF] hover:bg-[#D8EEFF] border border-[#B8E0FF] rounded cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-t-accent bg-t-accent-soft hover:bg-t-accent-soft border border-t-accent-border rounded cursor-pointer"
                 >
                   <ExternalLink className="w-3 h-3" />
                   {selectedStep.externalAction.label}
@@ -2272,7 +2331,7 @@ export function VerticalMetroTimeline({
                 <button
                   type="button"
                   onClick={() => onGuideToChat(selectedStep, getSuggestedRoleForStep(selectedStep))}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#4A4A4A] bg-white hover:bg-[#F5F5F5] border border-[#DCDCDC] rounded cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-normal text-t-text-2 bg-t-surface hover:bg-t-elevated border border-t-border-strong rounded cursor-pointer"
                 >
                   <MessageSquare className="w-3 h-3" />
                   {getGuideLabelForStep(selectedStep)}
@@ -2289,37 +2348,37 @@ export function VerticalMetroTimeline({
         <div
           role="tooltip"
           style={{ left: tooltipPos.left, top: tooltipPos.top }}
-          className="fixed z-50 w-[264px] pointer-events-none rounded-lg border border-[#D4DCE6] bg-white/98 shadow-lg px-3 py-2.5 text-left animate-panel-enter"
+          className="fixed z-50 w-[264px] pointer-events-none rounded-lg border border-t-border bg-t-surface/98 shadow-lg px-3 py-2.5 text-left animate-panel-enter"
         >
-          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#F0F0F0]">
-            <span className="inline-flex items-center gap-1.5 min-w-0 text-[11px] font-semibold text-[#1E1E1E]">
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-t-border">
+            <span className="inline-flex items-center gap-1.5 min-w-0 text-[11px] font-semibold text-t-text">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: hoveredConnector.color }}
               />
               <span className="truncate">{hoveredConnector.routeTitle}</span>
             </span>
-            <span className="text-[10px] font-medium text-[#6E6E6E] shrink-0 whitespace-nowrap">
+            <span className="text-[11px] font-medium text-t-muted shrink-0 whitespace-nowrap">
               {hoveredConnector.statusLabel}
             </span>
           </div>
 
           <div className="mt-1.5 space-y-1 text-[11px]">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#6E6E6E]">预计耗时</span>
-              <span className="font-mono tabular-nums font-semibold text-[#1E1E1E]">
+              <span className="text-t-muted">预计耗时</span>
+              <span className="font-mono tabular-nums font-semibold text-t-text">
                 {hoveredConnector.expectedText}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#6E6E6E]">已阻塞</span>
+              <span className="text-t-muted">已阻塞</span>
               <span
-                className={`font-mono tabular-nums font-bold ${
+                className={`font-mono tabular-nums font-semibold ${
                   hoveredConnector.blockedDays > 0
                     ? hoveredConnector.status === 'blocked'
-                      ? 'text-[#E53935]'
-                      : 'text-[#B56900]'
-                    : 'text-[#0E7A40]'
+                      ? 'text-t-danger'
+                      : 'text-t-warn'
+                    : 'text-t-ok'
                 }`}
               >
                 {hoveredConnector.blockedDays > 0

@@ -18,6 +18,8 @@ import {
   resetWorkbenchStore,
   persistDemoState,
   setStepPreReview,
+  addWorkflowMember,
+  removeWorkflowMember,
 } from './store';
 import { executeEngineTransition, simulateWorkflowStep } from './engine';
 import {
@@ -1183,6 +1185,41 @@ async function dispatchMockRequest<T>(input: RequestInfo | URL, init: RequestIni
     return json({
       cards: createdCards,
       overview: getWorkbenchOverview(),
+      detail: getWorkflowDetail(workflow.id),
+    } as T);
+  }
+
+  // Workflow members: add collaborator
+  const addMemberMatch = path.match(/^\/api\/workflows\/([^/]+)\/members$/);
+  if (method === 'POST' && addMemberMatch) {
+    const workflow = getWorkflowById(addMemberMatch[1]);
+    if (!workflow) return badRequest('未找到指定流程。');
+    try {
+      const member = addWorkflowMember(workflow.id, {
+        memberId: typeof body.memberId === 'string' ? body.memberId : undefined,
+        name: typeof body.name === 'string' ? body.name : undefined,
+        role: typeof body.role === 'string' ? body.role : undefined,
+        department: typeof body.department === 'string' ? body.department : undefined,
+      });
+      return json({
+        member,
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    } catch (error) {
+      return badRequest(error instanceof Error ? error.message : '添加流程成员失败。');
+    }
+  }
+
+  // Workflow members: remove added collaborator
+  const removeMemberMatch = path.match(/^\/api\/workflows\/([^/]+)\/members\/([^/]+)$/);
+  if (method === 'DELETE' && removeMemberMatch) {
+    const workflow = getWorkflowById(removeMemberMatch[1]);
+    if (!workflow) return badRequest('未找到指定流程。');
+    const removed = removeWorkflowMember(workflow.id, decodeURIComponent(removeMemberMatch[2]));
+    if (!removed) {
+      return badRequest('仅可移除协作加入的成员，流程节点负责人由流程节点配置决定。');
+    }
+    return json({
       detail: getWorkflowDetail(workflow.id),
     } as T);
   }

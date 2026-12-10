@@ -13,18 +13,32 @@ import type { CSSProperties } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BellRing,
   Bot,
+  ChevronDown,
   Eye,
+  Globe,
   Kanban,
   Loader2,
+  Maximize2,
   MessageCircle,
   MessageSquare,
+  Minimize2,
+  Moon,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Palette,
   Plus,
   RotateCcw,
   Scale,
   Search,
+  Sun,
   Upload,
   UserCheck,
+  UserPlus,
   X,
 } from 'lucide-react';
 import type {
@@ -45,6 +59,7 @@ import type {
 } from './types/workflow';
 import { AvatarWithFallback } from './components/AvatarWithFallback';
 import { BrandLockup } from './components/BrandLockup';
+import { WorkflowMembersDrawer } from './components/WorkflowMembersDrawer';
 import type { BatchActionType, KanbanQueryParams } from './components/KanbanView';
 const KanbanView = lazy(() =>
   import('./components/KanbanView').then((m) => ({ default: m.KanbanView }))
@@ -57,6 +72,8 @@ const SuperAgentWorkspace = lazy(() =>
 );
 import { VerticalMetroTimeline } from './components/VerticalMetroTimeline';
 import { ExternalSystemPanel } from './components/ExternalSystemPanel';
+import { RightWebPanel } from './components/RightWebPanel';
+import type { RightWebTab } from './components/RightWebPanel';
 const SupervisionCenterView = lazy(() =>
   import('./components/SupervisionCenterView').then((m) => ({ default: m.SupervisionCenterView }))
 );
@@ -66,6 +83,7 @@ const H5TaskGuide = lazy(() =>
 const LegalCockpitView = lazy(() => import('./components/LegalCockpitView'));
 
 import { useVirtualWindow } from './hooks/useVirtualWindow';
+import { PALETTE_OPTIONS, usePalette, useTheme } from './hooks/useTheme';
 import { apiFetchJson } from './utils/apiClient';
 
 type ActiveView = 'workspace' | 'kanban' | 'supervision' | 'legal' | 'h5';
@@ -79,6 +97,9 @@ const EMPTY_QUERY_RESULT: WorkflowQueryResponse = {
 };
 
 export default function App() {
+  const { isDark, toggleTheme } = useTheme();
+  const { palette, paletteOption, setPalette } = usePalette();
+  const [palettePreviewOpen, setPalettePreviewOpen] = useState(false);
   const [overview, setOverview] = useState<WorkbenchOverviewPayload | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<WorkflowDetailResponse | null>(null);
   const [queryResult, setQueryResult] = useState<WorkflowQueryResponse>(EMPTY_QUERY_RESULT);
@@ -124,9 +145,70 @@ export default function App() {
     nonce: number;
   } | null>(null);
 
-  // Left-1 Sidebar lightweight search/filter
+  // Left-1 user profile popover + Left-2 collapsible + Left-3 role dropdown + Right-1 pane mode & web tabs
+  const [userPopoverOpen, setUserPopoverOpen] = useState(false);
+  const userCardRef = useRef<HTMLDivElement>(null);
+  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const roleMenuRef = useRef<HTMLDivElement>(null);
+  const [leftQueueOpen, setLeftQueueOpen] = useState(true);
   const [sidebarQuery, setSidebarQuery] = useState('');
   const [sidebarOnlyBlocked, setSidebarOnlyBlocked] = useState(false);
+  const [membersDrawerOpen, setMembersDrawerOpen] = useState(false);
+
+  const [rightPaneMode, setRightPaneMode] = useState<'split' | 'maximized' | 'collapsed'>('split');
+  const [rightWebTabs, setRightWebTabs] = useState<RightWebTab[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('flowpulse_right_web_tabs');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter(
+            (item): item is RightWebTab =>
+              item &&
+              typeof item.id === 'string' &&
+              typeof item.title === 'string' &&
+              typeof item.url === 'string'
+          )
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const [activeRightTab, setActiveRightTab] = useState<'metro' | 'web-overview' | string>('metro');
+
+  useEffect(() => {
+    try {
+      const persisted = rightWebTabs.filter((t) => Boolean(t.url));
+      window.localStorage.setItem('flowpulse_right_web_tabs', JSON.stringify(persisted));
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [rightWebTabs]);
+
+  useEffect(() => {
+    if (!userPopoverOpen && !roleMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (userPopoverOpen && userCardRef.current && !userCardRef.current.contains(e.target as Node)) {
+        setUserPopoverOpen(false);
+      }
+      if (roleMenuOpen && roleMenuRef.current && !roleMenuRef.current.contains(e.target as Node)) {
+        setRoleMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setUserPopoverOpen(false);
+        setRoleMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [userPopoverOpen, roleMenuOpen]);
 
   // Kanban & Queue server-side query parameters (default 20/page)
   const [queryParams, setQueryParams] = useState<KanbanQueryParams>({
@@ -330,6 +412,7 @@ export default function App() {
     }
     setCreatingAgentId(agent.agentId);
     setDraftError(null);
+    setMembersDrawerOpen(false);
     try {
       const templateWorkflow =
         selectedDetail?.workflow.id === agent.templateWorkflowId
@@ -796,6 +879,7 @@ export default function App() {
       setSelectedWorkflowId('wf-0918');
       setDraftSession(null);
       setDraftError(null);
+      setMembersDrawerOpen(false);
       setHighlightedStepId(null);
       setRightExternalStepId(null);
       setGuidedAnchor(null);
@@ -818,6 +902,43 @@ export default function App() {
     } finally {
       setResetting(false);
     }
+  };
+
+  const handleAddWorkflowMember = async (payload: {
+    memberId?: string;
+    name?: string;
+    role?: string;
+    department?: string;
+  }) => {
+    const targetId = selectedDetail?.workflow.id;
+    if (!targetId) return;
+    const data = await apiFetchJson<{
+      detail: WorkflowDetailResponse;
+    }>(
+      `/api/workflows/${encodeURIComponent(targetId)}/members`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      '添加流程成员失败'
+    );
+    setSelectedDetail(data.detail);
+  };
+
+  const handleRemoveWorkflowMember = async (memberId: string) => {
+    const targetId = selectedDetail?.workflow.id;
+    if (!targetId) return;
+    const data = await apiFetchJson<{
+      detail: WorkflowDetailResponse;
+    }>(
+      `/api/workflows/${encodeURIComponent(targetId)}/members/${encodeURIComponent(memberId)}`,
+      {
+        method: 'DELETE',
+      },
+      '移除流程成员失败'
+    );
+    setSelectedDetail(data.detail);
   };
 
   const deferredQueryItems = useDeferredValue(queryResult.items);
@@ -942,14 +1063,27 @@ export default function App() {
     if (!step.externalAction) return;
     setHighlightedStepId(step.id);
     setRightExternalStepId(step.id);
+    setActiveRightTab('metro');
+    setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
   }, []);
+
+  const handleOpenNewWebTab = useCallback(() => {
+    const existingBlank = rightWebTabs.find((t) => !t.url);
+    const targetId = existingBlank ? existingBlank.id : `web-${Date.now()}`;
+    if (!existingBlank) {
+      setRightWebTabs((prev) => [...prev, { id: targetId, title: '新标签页', url: '' }]);
+    }
+    setRightExternalStepId(null);
+    setActiveRightTab(targetId);
+    setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
+  }, [rightWebTabs]);
 
   if (loadingInitial) {
     return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-5 p-6">
+      <div className="min-h-screen bg-t-shell flex flex-col items-center justify-center gap-5 p-6">
         <BrandLockup size="lg" />
-        <div className="flex items-center gap-2 text-[11px] text-[#8C8C8C]">
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0D99FF]" />
+        <div className="flex items-center gap-2 text-[11px] text-t-muted">
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-t-accent" />
           <span>正在载入工作台...</span>
         </div>
       </div>
@@ -959,23 +1093,23 @@ export default function App() {
   if (loadError || !overview || !selectedDetail) {
     const isAuthIssue = loadError?.includes('Cookie');
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center p-6">
-        <div className="max-w-md w-full p-6 bg-white border border-[#E6E6E6] rounded-lg space-y-4 text-center">
-          <AlertTriangle className="w-7 h-7 text-[#F24822] mx-auto" />
-          <div className="text-sm font-semibold text-[#1E1E1E]">工作台加载失败</div>
-          <p className="text-xs text-[#6E6E6E] leading-relaxed">{loadError || '未知错误'}</p>
+      <div className="min-h-screen bg-t-shell flex items-center justify-center p-6">
+        <div className="max-w-md w-full p-6 bg-t-surface border border-t-border rounded-xl space-y-4 text-center shadow-xs">
+          <AlertTriangle className="w-7 h-7 text-t-danger mx-auto" />
+          <div className="text-sm font-semibold text-t-text">工作台加载失败</div>
+          <p className="text-xs text-t-muted leading-relaxed">{loadError || '未知错误'}</p>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={() => loadInitialWorkspace(selectedWorkflowId)}
-              className="px-4 py-2 text-xs font-medium text-white bg-[#0D99FF] hover:bg-[#007BE5] rounded-md cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-white bg-t-cta hover:bg-t-cta-hover rounded-lg cursor-pointer"
             >
               重新加载
             </button>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-4 py-2 text-xs font-medium text-[#1E1E1E] bg-[#F5F5F5] hover:bg-[#EBEBEB] border border-[#DCDCDC] rounded-md cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-t-text bg-t-subtle hover:bg-t-elevated border border-t-border-strong rounded-lg cursor-pointer"
             >
               刷新页面
             </button>
@@ -987,7 +1121,7 @@ export default function App() {
                     `/__cookie_check.html?return_url=${encodeURIComponent(window.location.href)}`
                   );
                 }}
-                className="px-4 py-2 text-xs font-medium text-[#007BE5] bg-[#EBF5FF] hover:bg-[#D8EEFF] border border-[#B8E0FF] rounded-md cursor-pointer"
+                className="px-4 py-2 text-xs font-medium text-t-accent bg-t-accent-soft hover:opacity-90 border border-t-accent-border rounded-lg cursor-pointer"
               >
                 前往 Cookie 授权
               </button>
@@ -999,6 +1133,8 @@ export default function App() {
   }
 
   const selectedWorkflow = selectedDetail.workflow;
+  const workflowMembers = selectedDetail.members ?? [];
+  const availableMembers = selectedDetail.availableMembers ?? [];
 
   const handleSwitchRole = async (targetRole: WorkbenchRole, stay = false) => {
     if (targetRole === role) return;
@@ -1065,635 +1201,1318 @@ export default function App() {
     <div
       data-view={activeView}
       data-role={role}
+      data-theme={isDark ? 'dark' : 'light'}
+      data-palette={palette}
       data-user-id={overview.currentUser.id}
       data-workflow-id={selectedWorkflow.id}
-      className="min-h-screen lg:h-screen bg-white text-[#1E1E1E] flex flex-col lg:flex-row lg:overflow-hidden"
+      className="min-h-screen lg:h-screen bg-t-shell text-t-text flex flex-col lg:flex-row lg:overflow-hidden"
     >
-      {/* Left Sidebar: Navigation & Workflow Queue */}
+      {/* 左1：最左侧竖形图标切换轨（通体 #F4F6FA / dark #0B0F17，与顶栏无缝同色） */}
       <aside
-        aria-label="主导航与流程实例队列"
-        className="w-full lg:w-[264px] shrink-0 bg-[#FAFAFA] border-b lg:border-b-0 lg:border-r border-[#E6E6E6] flex flex-col lg:h-full"
+        aria-label="主功能导航"
+        className="relative z-40 w-full lg:w-[54px] shrink-0 bg-t-shell flex flex-row lg:flex-col items-center justify-between px-3 py-2 lg:px-0 lg:py-3 gap-2 lg:h-full select-none"
       >
-        {/* Brand + User */}
-        <div className="px-4 h-12 border-b border-[#E6E6E6] bg-white flex items-center shrink-0">
-          <BrandLockup />
-        </div>
-
-        {/* Navigation Links */}
-        <nav aria-label="视图切换" className="p-2 space-y-0.5 border-b border-[#E6E6E6]">
+        <div className="flex flex-row lg:flex-col items-center gap-2 lg:gap-3">
+          {/* Brand Orbit Mark */}
           <button
             type="button"
-            data-nav="workspace"
-            aria-current={activeView === 'workspace' ? 'page' : undefined}
             onClick={() => switchView('workspace')}
-            className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeView === 'workspace'
-                ? 'bg-[#EBF5FF] text-[#007BE5]'
-                : 'text-[#3C3C3C] hover:bg-[#EFEFEF]'
-            }`}
+            title="擎天智流 · 返回工作台"
+            aria-label="擎天智流 · 返回工作台"
+            className="group relative w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
           >
-            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-            <span>工作台</span>
+            <img
+              src="/src/assets/brand/logo-mark.svg"
+              alt=""
+              aria-hidden="true"
+              className="w-6 h-6"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+            >
+              擎天智流 · 工作台
+            </span>
           </button>
-          <button
-            type="button"
-            data-nav="kanban"
-            aria-current={activeView === 'kanban' ? 'page' : undefined}
-            onClick={() => switchView('kanban')}
-            className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeView === 'kanban'
-                ? 'bg-[#EBF5FF] text-[#007BE5]'
-                : 'text-[#3C3C3C] hover:bg-[#EFEFEF]'
-            }`}
-          >
-            <Kanban className="w-3.5 h-3.5 shrink-0" />
-            <span>状态看板</span>
-          </button>
-          <button
-            type="button"
-            data-nav="legal"
-            aria-current={activeView === 'legal' ? 'page' : undefined}
-            onClick={() => switchView('legal')}
-            className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeView === 'legal'
-                ? 'bg-[#EBF5FF] text-[#007BE5]'
-                : 'text-[#3C3C3C] hover:bg-[#EFEFEF]'
-            }`}
-          >
-            <Scale className="w-3.5 h-3.5 shrink-0" />
-            <span>法务驾驶舱</span>
-          </button>
-          <button
-            type="button"
-            data-nav="h5"
-            aria-current={activeView === 'h5' ? 'page' : undefined}
-            onClick={() => switchView('h5')}
-            className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeView === 'h5'
-                ? 'bg-[#EBF5FF] text-[#007BE5]'
-                : 'text-[#3C3C3C] hover:bg-[#EFEFEF]'
-            }`}
-          >
-            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-            <span>微信群</span>
-          </button>
-        </nav>
 
-        {/* Agent Instance Queue + Filter */}
-        <div className="p-2.5 flex-1 overflow-y-auto space-y-3">
-          <div className="flex items-center gap-1.5">
-            <div className="relative flex-1 min-w-0">
-              <Search className="w-3.5 h-3.5 text-[#8C8C8C] absolute left-2 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                aria-label="检索流程实例"
-                value={sidebarQuery}
-                onChange={(e) => setSidebarQuery(e.target.value)}
-                placeholder="检索编号或名称..."
-                className="w-full pl-7 pr-2 py-1 text-[11px] bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#0D99FF]"
-              />
-            </div>
+          {/* Primary Vertical View Icons */}
+          <nav
+            aria-label="视图切换"
+            className="flex flex-row lg:flex-col items-center gap-1 lg:gap-1.5"
+          >
             <button
               type="button"
-              aria-pressed={sidebarOnlyBlocked}
-              onClick={() => setSidebarOnlyBlocked((prev) => !prev)}
-              className={`px-2 py-1 text-[10.5px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                sidebarOnlyBlocked
-                  ? 'bg-[#FFF5F3] text-[#F24822] border-[#FFD3CA]'
-                  : 'bg-white text-[#6E6E6E] border-[#DCDCDC] hover:bg-[#F5F5F5]'
+              data-nav="workspace"
+              aria-current={activeView === 'workspace' ? 'page' : undefined}
+              aria-label="工作台"
+              onClick={() => switchView('workspace')}
+              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                activeView === 'workspace'
+                  ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
-              阻塞
+              <MessageSquare className="w-[18px] h-[18px]" />
+              <span className="sr-only">工作台</span>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+              >
+                工作台
+              </span>
             </button>
-          </div>
 
-          {overview.agents.map((agent) => {
-            const baseItems = sidebarSearchItems
-              ? sidebarSearchItems.filter((i) => i.agentId === agent.agentId).slice(0, 3)
-              : overview.pinnedByAgent[agent.agentId] || [];
-
-            return (
-              <div key={agent.agentId} data-agent-id={agent.agentId} className="space-y-1">
-                <div className="px-1.5 flex items-center justify-between gap-1 group">
-                  <button
-                    type="button"
-                    onClick={() => handleInspectAgentQueue(agent.agentId)}
-                    aria-label={`查看 ${agent.name} 看板队列`}
-                    className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-xs font-semibold text-[#1E1E1E] hover:text-[#0D99FF] transition-colors cursor-pointer py-0.5"
-                  >
-                    <Bot className="w-3.5 h-3.5 text-[#0D99FF] shrink-0" />
-                    <span className="truncate">{agent.name}</span>
-                    <ArrowRight className="w-3 h-3 text-[#8C8C8C] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`发起 ${agent.name} 临时流程对话`}
-                    title={`发起 ${agent.name} 临时引导对话`}
-                    disabled={creatingAgentId === agent.agentId}
-                    onClick={() => handleStartDraftSession(agent)}
-                    className={`p-1 rounded transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
-                      draftSession?.agentId === agent.agentId
-                        ? 'text-[#007BE5] bg-[#EBF5FF]'
-                        : 'text-[#8C8C8C] hover:text-[#0D99FF] hover:bg-[#EBF5FF]'
-                    }`}
-                  >
-                    {creatingAgentId === agent.agentId ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Plus className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </div>
-
-                <div className="space-y-0.5 pl-2 pr-0.5">
-                  {draftSession?.agentId === agent.agentId && (
-                    <div
-                      className={`group/draft relative flex items-start justify-between gap-1 px-2 py-1.5 rounded-md border transition-colors ${
-                        activeView === 'workspace'
-                          ? 'bg-[#EBF5FF] border-[#99D2FF] text-[#007BE5]'
-                          : 'bg-[#F5FAFF] border-[#CFE8FF] text-[#007BE5] hover:bg-[#EBF5FF]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => switchView('workspace')}
-                        className="flex-1 min-w-0 text-left cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between gap-1.5 text-[10px]">
-                          <span className="font-mono font-medium text-[#007BE5] truncate">
-                            临时发起
-                          </span>
-                          <span className="font-medium text-[#0D99FF] shrink-0">
-                            引导中
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-xs font-semibold text-[#1E1E1E] truncate">
-                          {draftSession.title || '新建流程草稿'}
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="取消临时发起对话"
-                        title="取消临时对话"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDraftSession(null);
-                          setDraftError(null);
-                          setRightExternalStepId(null);
-                        }}
-                        className="p-0.5 text-[#8C8C8C] hover:text-[#F24822] rounded cursor-pointer shrink-0"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  )}
-
-                  {baseItems.length === 0 ? (
-                    <div className="px-2 py-1.5 text-[11px] text-[#9A9A9A]">
-                      无匹配项
-                    </div>
-                  ) : (
-                    baseItems.map((wf) => {
-                      const isSelected = !draftSession && wf.id === selectedWorkflow.id;
-                      return (
-                        <button
-                          key={wf.id}
-                          type="button"
-                          data-workflow-id={wf.id}
-                          data-stage={wf.stage}
-                          onClick={() => handleSelectInstance(wf.id)}
-                          className={`w-full text-left px-2 py-1.5 rounded-md origin-center transition-[transform,background-color] duration-200 ease-out hover:scale-[1.015] active:scale-[0.985] cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#EBF5FF] text-[#007BE5] hover:bg-[#DFEEFF]'
-                              : 'bg-transparent text-[#3C3C3C] hover:bg-[#EAECEF]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1.5 text-[10px]">
-                            <span className="font-mono text-[#8C8C8C] truncate">
-                              {wf.code}
-                            </span>
-                            <span
-                              className={`font-medium shrink-0 ${
-                                wf.stage === 'blocked'
-                                  ? 'text-[#F24822]'
-                                  : wf.stage === 'pending_action'
-                                  ? 'text-[#0D99FF]'
-                                  : wf.stage === 'awaiting_approval'
-                                  ? 'text-[#B56900]'
-                                  : 'text-[#0E7A40]'
-                              }`}
-                            >
-                              {wf.stage === 'blocked'
-                                ? '阻塞'
-                                : wf.stage === 'pending_action'
-                                ? '待我'
-                                : wf.stage === 'awaiting_approval'
-                                ? '审批'
-                                : '归档'}
-                            </span>
-                          </div>
-                          <div
-                            className={`mt-0.5 text-xs truncate ${
-                              isSelected ? 'font-semibold text-[#1E1E1E]' : 'font-medium'
-                            }`}
-                          >
-                            {wf.title}
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div
-          aria-label="当前登录用户"
-          className="p-2.5 border-t border-[#E6E6E6] flex items-center gap-2 shrink-0"
-        >
-          <AvatarWithFallback
-            src={overview.currentUser.avatarUrl}
-            name={overview.currentUser.name}
-            sizeClass="w-7 h-7"
-          />
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-[#1E1E1E] truncate">
-              {overview.currentUser.name}
-            </div>
-            <div className="text-[10px] text-[#8C8C8C] truncate">
-              {overview.currentUser.role}
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Studio Viewport */}
-      <div className="flex-1 flex flex-col min-w-0 lg:h-full bg-white">
-        {/* Top Toolbar (single-row 48px) */}
-        <header className="px-5 h-12 bg-white border-b border-[#E6E6E6] flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-2 text-xs text-[#6E6E6E] min-w-0">
-            <span className="font-semibold text-[#1E1E1E] whitespace-nowrap">
-              {viewBreadcrumb}
-            </span>
-            {activeView === 'workspace' && (
-              <>
-                <span aria-hidden="true">/</span>
-                <span className="font-mono text-[#6E6E6E] truncate">
-                  {draftSession
-                    ? `临时发起 · ${draftSession.agentName}`
-                    : selectedWorkflow.code}
-                </span>
-              </>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={handleResetDemo}
-              disabled={resetting}
-              title="重置演示数据"
-              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#6E6E6E] hover:text-[#1E1E1E] hover:bg-[#F4F4F5] rounded-md transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+              data-nav="kanban"
+              aria-current={activeView === 'kanban' ? 'page' : undefined}
+              aria-label="状态看板"
+              onClick={() => switchView('kanban')}
+              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                activeView === 'kanban'
+                  ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
+              }`}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">重置数据</span>
+              <Kanban className="w-[18px] h-[18px]" />
+              <span className="sr-only">状态看板</span>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+              >
+                状态看板
+              </span>
             </button>
 
-            {activeView === 'workspace' ? (
-              <div className="flex items-center gap-2">
-                <div
-                  role="group"
-                  aria-label="左右栏宽度占比"
-                  className="hidden lg:inline-flex items-center p-0.5 bg-[#F4F4F5] border border-[#E6E6E6] rounded-md"
+            <button
+              type="button"
+              data-nav="legal"
+              aria-current={activeView === 'legal' ? 'page' : undefined}
+              aria-label="法务驾驶舱"
+              onClick={() => switchView('legal')}
+              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                activeView === 'legal'
+                  ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
+              }`}
+            >
+              <Scale className="w-[18px] h-[18px]" />
+              <span className="sr-only">法务驾驶舱</span>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+              >
+                法务驾驶舱
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-nav="h5"
+              aria-current={activeView === 'h5' ? 'page' : undefined}
+              aria-label="微信群"
+              onClick={() => switchView('h5')}
+              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                activeView === 'h5'
+                  ? 'bg-t-surface text-[#07C160] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
+              }`}
+            >
+              <MessageCircle className="w-[18px] h-[18px]" />
+              <span className="sr-only">微信群</span>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+              >
+                微信群
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-nav="supervision"
+              aria-current={activeView === 'supervision' ? 'page' : undefined}
+              aria-label="群督办"
+              onClick={() => switchView('supervision')}
+              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                activeView === 'supervision'
+                  ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
+              }`}
+            >
+              <BellRing className="w-[18px] h-[18px]" />
+              <span className="sr-only">群督办</span>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+              >
+                群督办
+              </span>
+            </button>
+          </nav>
+        </div>
+
+        {/* Bottom Utilities & User Avatar */}
+        <div className="flex flex-row lg:flex-col items-center gap-1.5 lg:gap-2">
+          <button
+            type="button"
+            data-palette-toggle="true"
+            onClick={() => setPalettePreviewOpen((prev) => !prev)}
+            aria-pressed={palettePreviewOpen}
+            aria-label="配色方案预览"
+            className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+              palettePreviewOpen
+                ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                : 'text-t-text-3 hover:text-t-accent hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+            }`}
+          >
+            <Palette className="w-[17px] h-[17px]" />
+            <span className="sr-only">配色方案预览</span>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+            >
+              配色预览 · {paletteOption.name}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-theme-toggle="true"
+            onClick={toggleTheme}
+            aria-pressed={isDark}
+            aria-label={isDark ? '切换浅色模式' : '切换深色模式'}
+            className="group relative w-9 h-9 rounded-xl flex items-center justify-center text-t-text-3 hover:text-t-accent hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+          >
+            {isDark ? (
+              <Sun className="w-[17px] h-[17px]" />
+            ) : (
+              <Moon className="w-[17px] h-[17px]" />
+            )}
+            <span className="sr-only">{isDark ? '浅色模式' : '深色模式'}</span>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+            >
+              {isDark ? '切换浅色模式' : '切换深色模式'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleResetDemo}
+            disabled={resetting}
+            aria-label="重置演示数据"
+            className="group relative w-9 h-9 rounded-xl flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RotateCcw className={`w-[17px] h-[17px] ${resetting ? 'animate-spin' : ''}`} />
+            <span className="sr-only">重置数据</span>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+            >
+              重置演示数据
+            </span>
+          </button>
+
+          <div ref={userCardRef} className="relative">
+            <button
+              type="button"
+              aria-label="当前登录用户"
+              aria-expanded={userPopoverOpen}
+              onClick={() => setUserPopoverOpen((prev) => !prev)}
+              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                userPopoverOpen
+                  ? 'bg-t-surface shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10'
+                  : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+              }`}
+            >
+              <AvatarWithFallback
+                src={overview.currentUser.avatarUrl}
+                name={overview.currentUser.name}
+                sizeClass="w-7 h-7 rounded-lg"
+              />
+              {!userPopoverOpen && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
                 >
-                  {(
-                    [
-                      { label: '6:4', pct: 58 },
-                      { label: '5:5', pct: 50 },
-                      { label: '4:6', pct: 40 },
-                    ] as const
-                  ).map((preset) => {
-                    const active = Math.abs(chatWidthPct - preset.pct) < 1.5;
-                    return (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => setChatWidthPct(preset.pct)}
-                        className={`px-2 py-1 text-[11px] font-mono tabular-nums font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
-                          active
-                            ? 'bg-white text-[#1E1E1E] shadow-2xs'
-                            : 'text-[#6E6E6E] hover:text-[#1E1E1E]'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                  <span className="px-1.5 text-[10px] font-mono tabular-nums text-[#8C8C8C] border-l border-[#E2E2E2] ml-0.5">
-                    {Math.round(chatWidthPct)}/{Math.round(100 - chatWidthPct)}
-                  </span>
+                  {overview.currentUser.name} · {overview.currentUser.role}
+                </span>
+              )}
+            </button>
+
+            {userPopoverOpen && (
+              <div
+                role="dialog"
+                aria-label="当前用户信息"
+                className="absolute right-0 top-full mt-2 lg:right-auto lg:top-auto lg:mt-0 lg:left-full lg:bottom-0 lg:ml-2 z-50 w-64 bg-t-surface rounded-2xl border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.5)] p-3.5 space-y-3 text-left animate-panel-enter"
+              >
+                <div className="flex items-center gap-2.5">
+                  <AvatarWithFallback
+                    src={overview.currentUser.avatarUrl}
+                    name={overview.currentUser.name}
+                    sizeClass="w-10 h-10 rounded-xl"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-sm font-semibold text-t-text truncate">
+                        {overview.currentUser.name}
+                      </span>
+                      <span className="text-[11px] font-mono text-t-muted shrink-0">
+                        {overview.currentUser.id}
+                      </span>
+                    </div>
+                    <div className="text-xs text-t-text-2 truncate">
+                      {overview.currentUser.role}
+                    </div>
+                    <div className="text-[11px] text-t-muted truncate">
+                      {overview.currentUser.department}
+                    </div>
+                  </div>
                 </div>
 
-                {!draftSession && (
-                  <div
-                    role="tablist"
-                    aria-label="工作台使用视角"
-                    className="inline-flex items-center p-0.5 bg-[#F4F4F5] border border-[#E6E6E6] rounded-md"
-                  >
+                <div className="grid grid-cols-2 gap-1.5 p-2 rounded-xl bg-t-input border border-t-border">
+                  <div>
+                    <div className="text-[11px] text-t-muted">待我处理</div>
+                    <div className="text-sm font-mono font-semibold text-t-accent tabular-nums">
+                      {overview.pendingCount}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-t-muted">我的流程</div>
+                    <div className="text-sm font-mono font-semibold text-t-text tabular-nums">
+                      {overview.myTotalCount}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-t-muted">
+                    切换演示身份
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
                     {(
                       [
-                        { id: 'manager', label: '管理者', Icon: Eye },
-                        { id: 'executor', label: '执行者', Icon: Upload },
-                        { id: 'approver', label: '审批人', Icon: UserCheck },
+                        { id: 'manager', label: '管理者' },
+                        { id: 'executor', label: '执行者' },
+                        { id: 'approver', label: '审批人' },
                       ] as const
-                    ).map(({ id, label, Icon }) => {
-                      const active = role === id;
+                    ).map((item) => {
+                      const active = role === item.id;
                       return (
                         <button
-                          key={id}
+                          key={item.id}
                           type="button"
-                          role="tab"
-                          data-role-tab={id}
-                          aria-selected={active}
                           onClick={() => {
-                            void handleSwitchRole(id);
+                            void handleSwitchRole(item.id);
                             setHighlightedStepId(null);
                             setGuidedAnchor(null);
+                            setUserPopoverOpen(false);
                           }}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          className={`py-1.5 text-xs rounded-lg border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-white text-[#1E1E1E] shadow-2xs'
-                              : 'text-[#6E6E6E] hover:text-[#1E1E1E]'
+                              ? 'bg-t-accent-soft text-t-accent border-t-accent-border font-semibold'
+                              : 'bg-t-elevated text-t-text-3 border-transparent font-normal hover:bg-t-elevated hover:text-t-text'
                           }`}
                         >
-                          <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#0D99FF]' : ''}`} />
-                          <span>{label}</span>
+                          {item.label}
                         </button>
                       );
                     })}
                   </div>
-                )}
-              </div>
-            ) : activeView === 'h5' ? (
-              <button
-                type="button"
-                onClick={() => switchView('workspace')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E1E1E] bg-white hover:bg-[#F5F5F5] border border-[#DCDCDC] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span>返回工作台</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => switchView('h5')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#07C160] hover:bg-[#06AD56] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>微信群卡片</span>
-              </button>
-            )}
-          </div>
-        </header>
-
-        {/* Seamless Content Area */}
-        {activeView === 'workspace' ? (
-          /* 三栏工作台核心视图：左2 与 右1 支持拖拽分隔条与比例预设调节 */
-          <main
-            ref={splitContainerRef}
-            key="workspace"
-            style={{ '--chat-pane-width': `${chatWidthPct}%` } as CSSProperties}
-            className={`animate-panel-enter flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden ${
-              isResizingSplit ? 'select-none' : ''
-            }`}
-          >
-            {/* 左2：按视角动态聚焦的对话与执行/审批主画布 */}
-            <section
-              aria-label="SuperAgent 视角工作台"
-              className={`w-full lg:w-[var(--chat-pane-width)] lg:shrink-0 min-h-[560px] lg:h-full min-w-0 ${
-                isResizingSplit ? 'pointer-events-none' : ''
-              }`}
-            >
-              <Suspense fallback={null}>
-              {draftSession ? (
-                <DraftGuideWorkspace
-                  draft={draftSession}
-                  sending={sendingDraftChat}
-                  launching={launchingDraft}
-                  draftError={draftError}
-                  onUpdateDraft={(updater) =>
-                    setDraftSession((prev) => (prev ? updater(prev) : prev))
-                  }
-                  onSendDraftMessage={handleSendDraftMessage}
-                  onLaunchWorkflow={() => handleLaunchDraftWorkflow()}
-                  onCancelDraft={() => {
-                    setDraftSession(null);
-                    setDraftError(null);
-                    setRightExternalStepId(null);
-                  }}
-                  onFocusStep={(stepId) => {
-                    setHighlightedStepId(stepId);
-                    setRightExternalStepId(null);
-                  }}
-                  onOpenExternalStep={handleOpenExternalStep}
-                />
-              ) : (
-                <SuperAgentWorkspace
-                  workflow={selectedWorkflow}
-                  messages={selectedDetail.messages}
-                  role={role}
-                  participants={selectedDetail.participants}
-                  sending={sendingChat}
-                  simulatingStep={simulatingStep}
-                  chatError={chatError}
-                  onSendMessage={handleSendChat}
-                  onCompleteStep={handleCompleteStepH5}
-                  onEngineTransition={handleEngineTransition}
-                  onSimulateStep={handleSimulateStep}
-                  onOpenH5={(id) => handleSelectInstance(id, 'h5')}
-                  onQuickSupervise={(id) => handleSelectInstance(id, 'supervision')}
-                  onFocusStep={(stepId) => {
-                    setHighlightedStepId(stepId);
-                    setRightExternalStepId(null);
-                  }}
-                  onOpenExternalStep={handleOpenExternalStep}
-                  onJumpToRoleSample={handleJumpToRoleSample}
-                  guidedAnchor={guidedAnchor}
-                  onClearGuidedAnchor={() => setGuidedAnchor(null)}
-                />
-              )}
-              </Suspense>
-            </section>
-
-            {/* 可拖拽分隔条 */}
-            <div
-              role="separator"
-              tabIndex={0}
-              aria-orientation="vertical"
-              aria-label="拖拽调整对话区与右侧面板宽度占比"
-              aria-valuemin={30}
-              aria-valuemax={75}
-              aria-valuenow={Math.round(chatWidthPct)}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                setIsResizingSplit(true);
-              }}
-              onDoubleClick={() => setChatWidthPct(58)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowLeft') {
-                  e.preventDefault();
-                  setChatWidthPct((p) => Math.max(30, Math.round((p - 2) * 10) / 10));
-                } else if (e.key === 'ArrowRight') {
-                  e.preventDefault();
-                  setChatWidthPct((p) => Math.min(75, Math.round((p + 2) * 10) / 10));
-                } else if (e.key === '0') {
-                  e.preventDefault();
-                  setChatWidthPct(58);
-                }
-              }}
-              title="拖拽调整左右宽度（双击恢复默认）"
-              className="hidden lg:flex relative z-30 w-2 -mx-1 shrink-0 items-center justify-center cursor-col-resize group focus:outline-none"
-            >
-              <div
-                className={`w-[1px] h-full transition-colors ${
-                  isResizingSplit
-                    ? 'bg-[#0D99FF]'
-                    : 'bg-[#E6E6E6] group-hover:bg-[#0D99FF]'
-                }`}
-              />
-              <div
-                className={`absolute w-1 h-8 rounded-full transition-colors ${
-                  isResizingSplit
-                    ? 'bg-[#0D99FF]'
-                    : 'bg-[#CBD5E1] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
-                }`}
-              />
-            </div>
-
-            {/* 右1：竖向流程地铁推进图 / 外部系统操作区 */}
-            <section
-              aria-label={activeExternalStep ? '外部系统操作页面' : '竖向流程地铁推进图'}
-              className={`w-full lg:flex-1 min-h-[560px] lg:h-full min-w-0 border-t lg:border-t-0 border-[#E6E6E6] ${
-                isResizingSplit ? 'pointer-events-none' : ''
-              }`}
-            >
-              {activeExternalStep && activeExternalStep.externalAction ? (
-                <ExternalSystemPanel
-                  step={activeExternalStep}
-                  externalAction={activeExternalStep.externalAction}
-                  isWidePane={chatWidthPct <= 45}
-                  onToggleWidePane={() =>
-                    setChatWidthPct((prev) => (prev <= 45 ? 58 : 40))
-                  }
-                  onBackToTimeline={() => setRightExternalStepId(null)}
-                />
-              ) : (
-                <VerticalMetroTimeline
-                  workflow={draftSession ? draftSession.templateWorkflow : selectedWorkflow}
-                  role={draftSession ? 'manager' : role}
-                  highlightedStepId={highlightedStepId}
-                  onHighlightStep={setHighlightedStepId}
-                  onGuideToChat={
-                    draftSession
-                      ? (step) => {
-                          setHighlightedStepId(step.id);
-                          void handleSendDraftMessage(
-                            `请介绍发起后第 ${step.index} 站「${step.title}」的办理要求与所需材料`
-                          );
-                        }
-                      : handleGuideToChat
-                  }
-                  onOpenExternalStep={handleOpenExternalStep}
-                  onPreReview={draftSession ? undefined : handlePreReview}
-                />
-              )}
-            </section>
-          </main>
-        ) : activeView === 'kanban' ? (
-          <main key="kanban" className="animate-panel-enter flex-1 overflow-y-auto">
-            <Suspense fallback={null}>
-              <KanbanView
-                overview={overview}
-                queryResult={queryResult}
-                queryParams={queryParams}
-                loadingQuery={loadingQuery}
-                selectedWorkflowId={selectedWorkflow.id}
-                onUpdateQuery={handleUpdateQuery}
-                onSelectWorkflow={(id) => handleSelectInstance(id, 'workspace')}
-                onOpenH5={(id) => handleSelectInstance(id, 'h5')}
-                onQuickSupervise={(id) => handleSelectInstance(id, 'supervision')}
-                onBatchAction={handleBatchAction}
-              />
-            </Suspense>
-          </main>
-        ) : activeView === 'supervision' ? (
-          <main key="supervision" className="animate-panel-enter flex-1 overflow-y-auto">
-            <Suspense fallback={null}>
-            <SupervisionCenterView
-              priorityWorkflows={priorityWorkflows}
-              groupMessages={overview.groupMessages}
-              initialWorkflowId={selectedWorkflow.id}
-              onDispatchCard={handleDispatchCard}
-              onOpenH5={(id) => handleSelectInstance(id, 'h5')}
-            />
-            </Suspense>
-          </main>
-        ) : activeView === 'legal' ? (
-          <main key="legal" className="animate-panel-enter flex-1 overflow-hidden">
-            <Suspense fallback={null}>
-              <LegalCockpitView
-                role={role}
-                onOpenCase={(id) => void handleSelectInstance(id, 'workspace')}
-                onSwitchRole={(next) => void handleSwitchRole(next, true)}
-              />
-            </Suspense>
-          </main>
-        ) : (
-          <main key="h5" className="animate-panel-enter flex-1 overflow-y-auto bg-[#FAFAFA] p-5 space-y-4">
-            <div className="max-w-3xl mx-auto flex items-center gap-2 bg-white border border-[#E6E6E6] rounded-lg p-1.5">
-              <div
-                ref={priorityVirtual.containerRef}
-                onScroll={priorityVirtual.onScroll}
-                className="flex-1 min-w-[240px] overflow-x-auto"
-              >
-                <div
-                  className="flex items-center gap-1"
-                  style={{
-                    paddingLeft: priorityVirtual.offsetBefore,
-                    paddingRight: priorityVirtual.offsetAfter,
-                  }}
-                >
-                  {visiblePriorityWorkflows.map((wf) => (
-                    <button
-                      key={wf.id}
-                      type="button"
-                      onClick={() => handleSelectInstance(wf.id, 'h5')}
-                      className={`w-[178px] shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors truncate whitespace-nowrap cursor-pointer ${
-                        wf.id === selectedWorkflow.id
-                          ? 'bg-[#07C160] text-white'
-                          : 'bg-transparent text-[#4A4A4A] hover:bg-[#F3F4F6]'
-                      }`}
-                    >
-                      {wf.code} · {wf.agentName}
-                    </button>
-                  ))}
                 </div>
               </div>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      {/* Right Shell: Unified Shell Top Bar + (Left-2 | Left-3 | Right-1) */}
+      <div className="flex-1 flex flex-col min-w-0 lg:h-full bg-t-shell">
+        {palettePreviewOpen && (
+          <div
+            role="region"
+            aria-label="配色方案实时预览"
+            className="px-3 py-1.5 bg-t-shell border-b border-t-border flex flex-wrap items-center justify-between gap-2 shrink-0"
+          >
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-t-text-2 pr-1 shrink-0">
+                <Palette className="w-3.5 h-3.5 text-t-accent" />
+                <span>配色预览</span>
+              </span>
+
+              <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="选择配色方案">
+                {PALETTE_OPTIONS.map((opt) => {
+                  const active = palette === opt.id;
+                  const sw = isDark ? opt.swatches.dark : opt.swatches.light;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      data-palette-option={opt.id}
+                      onClick={() => setPalette(opt.id)}
+                      title={`${opt.shortLabel} ${opt.name}：${opt.subtitle}`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] border transition-all cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-t-surface border-t-accent text-t-text font-semibold shadow-2xs ring-1 ring-t-accent/20'
+                          : 'bg-t-subtle/70 border-t-border text-t-text-3 hover:bg-t-surface hover:text-t-text font-normal'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex items-center -space-x-1 shrink-0"
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-black/15 dark:border-white/20"
+                          style={{ backgroundColor: sw.shell }}
+                        />
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-white/40"
+                          style={{ backgroundColor: sw.cta }}
+                        />
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-white/40"
+                          style={{ backgroundColor: sw.accent }}
+                        />
+                      </span>
+                      <span>
+                        {opt.shortLabel}·{opt.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="hidden xl:inline text-[11px] text-t-muted pl-1 truncate max-w-[260px]">
+                {paletteOption.subtitle}
+              </span>
             </div>
 
-            <Suspense fallback={null}>
-            <H5TaskGuide
-              workflow={selectedWorkflow}
-              role={role}
-              onCompleteStep={handleCompleteStepH5}
-              onApproveNext={handleApproveNext}
-              onBackToKanban={() => switchView('workspace')}
-            />
-            </Suspense>
-          </main>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] bg-t-surface border border-t-border text-t-text-2 hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {isDark ? <Sun className="w-3 h-3 text-t-warn" /> : <Moon className="w-3 h-3 text-t-accent" />}
+                <span>{isDark ? '浅色对比' : '深色对比'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPalettePreviewOpen(false)}
+                aria-label="收起配色预览栏"
+                title="收起配色预览栏（可从左下角调色板图标重新打开）"
+                className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-[11px] text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <X className="w-3 h-3" />
+                <span>收起</span>
+              </button>
+            </div>
+          </div>
+        )}
+        {activeView === 'workspace' ? (
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
+            {/* 左2：纯白流程实例队列栏（顶部 h-11 与左1、顶栏同色，下方纯白/深炭蓝队列体） */}
+            {leftQueueOpen && (
+              <aside
+                aria-label="流程实例队列"
+                className="w-full lg:w-[244px] shrink-0 bg-t-shell lg:border-r lg:border-t-border flex flex-col lg:h-full"
+              >
+                <div className="h-11 px-3 bg-t-shell flex items-center justify-between gap-2 shrink-0">
+                  <span className="font-display font-bold text-[13px] tracking-tight text-t-text whitespace-nowrap">
+                    擎天智流
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLeftQueueOpen(false)}
+                    aria-label="收起流程实例栏"
+                    title="收起流程实例栏"
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+                  >
+                    <PanelLeftClose className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 min-h-0 flex flex-col bg-t-subtle lg:rounded-tl-2xl border-t border-l border-t-border overflow-hidden">
+                  {/* Search & Underline Filter Tabs */}
+                  <div className="px-2.5 pt-2.5 pb-1.5 space-y-2 shrink-0">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-t-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        aria-label="检索流程实例"
+                        value={sidebarQuery}
+                        onChange={(e) => setSidebarQuery(e.target.value)}
+                        placeholder="检索编号或名称..."
+                        className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-t-elevated text-t-text border border-transparent rounded-xl placeholder:text-t-muted/80 focus:outline-none focus:bg-t-input focus:border-t-accent transition-colors"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-4 px-0.5 border-b border-t-border">
+                      <button
+                        type="button"
+                        onClick={() => setSidebarOnlyBlocked(false)}
+                        className={`relative pb-1.5 text-xs transition-colors cursor-pointer ${
+                          !sidebarOnlyBlocked
+                            ? 'font-semibold text-t-text'
+                            : 'font-normal text-t-muted hover:text-t-text'
+                        }`}
+                      >
+                        <span>全部</span>
+                        {!sidebarOnlyBlocked && (
+                          <span className="absolute left-0 right-0 -bottom-px h-[2px] rounded-full bg-t-accent" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={sidebarOnlyBlocked}
+                        onClick={() => setSidebarOnlyBlocked((prev) => !prev)}
+                        className={`relative pb-1.5 text-xs transition-colors cursor-pointer ${
+                          sidebarOnlyBlocked
+                            ? 'font-semibold text-t-danger'
+                            : 'font-normal text-t-muted hover:text-t-text'
+                        }`}
+                      >
+                        <span>阻塞</span>
+                        {sidebarOnlyBlocked && (
+                          <span className="absolute left-0 right-0 -bottom-px h-[2px] rounded-full bg-t-danger" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Agent Instance Groups */}
+                  <div className="flex-1 overflow-y-auto px-2 pb-2.5 space-y-2">
+                    {overview.agents.map((agent, agentIdx) => {
+                      const baseItems = sidebarSearchItems
+                        ? sidebarSearchItems.filter((i) => i.agentId === agent.agentId).slice(0, 3)
+                        : overview.pinnedByAgent[agent.agentId] || [];
+
+                      return (
+                        <div
+                          key={agent.agentId}
+                          data-agent-id={agent.agentId}
+                          className={`space-y-1 ${
+                            agentIdx > 0
+                              ? 'pt-2 border-t border-t-border/75'
+                              : ''
+                          }`}
+                        >
+                          <div className="px-1.5 flex items-center justify-between gap-1 group">
+                            <button
+                              type="button"
+                              onClick={() => handleInspectAgentQueue(agent.agentId)}
+                              aria-label={`查看 ${agent.name} 看板队列`}
+                              className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-xs font-semibold text-t-text-2 hover:text-t-text transition-colors cursor-pointer py-0.5"
+                            >
+                              <Bot className="w-3.5 h-3.5 text-t-accent shrink-0" />
+                              <span className="truncate">{agent.name}</span>
+                              <ArrowRight className="w-3 h-3 text-t-muted opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`发起 ${agent.name} 临时流程对话`}
+                              title={`发起 ${agent.name} 临时引导对话`}
+                              disabled={creatingAgentId === agent.agentId}
+                              onClick={() => handleStartDraftSession(agent)}
+                              className={`p-1 rounded-lg transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+                                draftSession?.agentId === agent.agentId
+                                  ? 'text-t-accent bg-t-accent-soft'
+                                  : 'text-t-muted hover:text-t-accent hover:bg-t-elevated'
+                              }`}
+                            >
+                              {creatingAgentId === agent.agentId ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Plus className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="space-y-0.5">
+                            {draftSession?.agentId === agent.agentId && (
+                              <div
+                                className={`group/draft relative flex items-start justify-between gap-1 px-2.5 py-1.5 rounded-lg transition-colors ${
+                                  activeView === 'workspace'
+                                    ? 'bg-t-accent-soft text-t-accent'
+                                    : 'bg-t-elevated text-t-accent hover:bg-t-accent-soft'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => switchView('workspace')}
+                                  className="flex-1 min-w-0 text-left cursor-pointer"
+                                >
+                                  <div className="flex items-center justify-between gap-1.5 text-[11px]">
+                                    <span className="font-mono font-medium text-t-accent truncate">
+                                      临时发起
+                                    </span>
+                                    <span className="font-normal text-t-accent shrink-0">
+                                      引导中
+                                    </span>
+                                  </div>
+                                  <div className="mt-0.5 text-[13px] leading-snug font-semibold text-t-text truncate">
+                                    {draftSession.title || '新建流程草稿'}
+                                  </div>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="取消临时发起对话"
+                                  title="取消临时对话"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDraftSession(null);
+                                    setDraftError(null);
+                                    setRightExternalStepId(null);
+                                  }}
+                                  className="p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer shrink-0"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
+
+                            {baseItems.length === 0 ? (
+                              <div className="px-2.5 py-1.5 text-xs text-t-muted">
+                                无匹配项
+                              </div>
+                            ) : (
+                              baseItems.map((wf) => {
+                                const isSelected = !draftSession && wf.id === selectedWorkflow.id;
+                                return (
+                                  <button
+                                    key={wf.id}
+                                    type="button"
+                                    data-workflow-id={wf.id}
+                                    data-stage={wf.stage}
+                                    onClick={() => handleSelectInstance(wf.id)}
+                                    className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-t-surface text-t-text shadow-2xs'
+                                        : 'bg-transparent text-t-text-2 hover:bg-t-surface/60'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                                      <span className="font-mono text-[10px] tracking-[0.02em] text-t-muted/95 truncate">
+                                        {wf.code}
+                                      </span>
+                                      <span
+                                        className={`font-normal shrink-0 ${
+                                          wf.stage === 'blocked'
+                                            ? 'text-t-danger'
+                                            : wf.stage === 'pending_action'
+                                            ? 'text-t-accent'
+                                            : wf.stage === 'awaiting_approval'
+                                            ? 'text-t-warn'
+                                            : 'text-t-ok'
+                                        }`}
+                                      >
+                                        {wf.stage === 'blocked'
+                                          ? '阻塞'
+                                          : wf.stage === 'pending_action'
+                                          ? '待我'
+                                          : wf.stage === 'awaiting_approval'
+                                          ? '审批'
+                                          : '归档'}
+                                      </span>
+                                    </div>
+                                    <div
+                                      className={`mt-0.5 text-[13px] leading-snug truncate ${
+                                        isSelected ? 'font-semibold text-t-text' : 'font-normal'
+                                      }`}
+                                    >
+                                      {wf.title}
+                                    </div>
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </aside>
+            )}
+
+            {/* 左3 + 右1：统一顶栏 + 统一 bg-t-subtle 双栏底色，浮起纯白卡片与气泡，中间以 1px 细线分隔 */}
+            <main
+              ref={splitContainerRef}
+              key="workspace"
+              style={{ '--chat-pane-width': `${chatWidthPct}%` } as CSSProperties}
+              className={`animate-panel-enter flex-1 min-w-0 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden bg-t-shell ${
+                isResizingSplit ? 'select-none' : ''
+              }`}
+            >
+              {/* 左3：对话与执行/审批主画布 */}
+              {rightPaneMode !== 'maximized' && (
+                <section
+                  aria-label="SuperAgent 视角工作台"
+                  className={`${
+                    rightPaneMode === 'collapsed'
+                      ? 'w-full lg:flex-1'
+                      : 'w-full lg:w-[var(--chat-pane-width)] lg:shrink-0'
+                  } min-h-[560px] lg:h-full min-w-0 bg-t-shell flex flex-col overflow-hidden ${
+                    isResizingSplit ? 'pointer-events-none' : ''
+                  }`}
+                >
+                  {/* 左3 标题栏 */}
+                  <div className="h-11 px-4 bg-t-shell flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {!leftQueueOpen && (
+                        <button
+                          type="button"
+                          onClick={() => setLeftQueueOpen(true)}
+                          aria-label="展开流程实例栏"
+                          title="展开流程实例栏"
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+                        >
+                          <PanelLeftOpen className="w-4 h-4" />
+                        </button>
+                      )}
+                      <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
+                      <span className="text-xs font-semibold text-t-text truncate">
+                        {draftSession
+                          ? `临时发起 · ${draftSession.agentName}`
+                          : `${selectedWorkflow.code} · ${selectedWorkflow.superAgent.name}`}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {/* 合同流程成员头像群组（点击打开侧边栏查看所有成员与添加人员） */}
+                      {!draftSession && (
+                        <button
+                          type="button"
+                          data-testid="workflow-members-trigger"
+                          aria-label={`查看合同流程成员（共 ${workflowMembers.length} 人）`}
+                          title="查看流程成员与添加人员"
+                          onClick={() => setMembersDrawerOpen(true)}
+                          className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-lg bg-t-surface/85 hover:bg-t-surface border border-black/[0.07] dark:border-white/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors cursor-pointer shrink-0"
+                        >
+                          <div className="flex items-center -space-x-1.5">
+                            {workflowMembers.slice(0, 4).map((member) => (
+                              <AvatarWithFallback
+                                key={member.id}
+                                src={member.avatarUrl}
+                                name={member.name}
+                                shape="circle"
+                                sizeClass="w-6 h-6"
+                                textSizeClass="text-[11px]"
+                                className="ring-2 ring-t-shell"
+                              />
+                            ))}
+                            {workflowMembers.length > 4 && (
+                              <span className="w-6 h-6 rounded-full bg-t-elevated text-t-text-2 text-[11px] font-mono font-semibold flex items-center justify-center ring-2 ring-t-shell shrink-0">
+                                +{workflowMembers.length - 4}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-xs font-normal text-t-text-2 tabular-nums whitespace-nowrap">
+                            {workflowMembers.length}人
+                          </span>
+                          <UserPlus className="w-3 h-3 text-t-accent" />
+                        </button>
+                      )}
+
+                      {/* 紧凑角色下拉切换（保留 data-role-tab 于 DOM 便于直达点击与测试） */}
+                      {!draftSession && (
+                        <div ref={roleMenuRef} className="relative">
+                          <button
+                            type="button"
+                            aria-haspopup="true"
+                            aria-expanded={roleMenuOpen}
+                            onClick={() => setRoleMenuOpen((v) => !v)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-normal text-t-text bg-t-surface hover:bg-t-subtle border border-black/[0.07] dark:border-white/[0.08] rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            {role === 'manager' ? (
+                              <Eye className="w-3.5 h-3.5 text-t-accent" />
+                            ) : role === 'executor' ? (
+                              <Upload className="w-3.5 h-3.5 text-t-accent" />
+                            ) : (
+                              <UserCheck className="w-3.5 h-3.5 text-t-accent" />
+                            )}
+                            <span>
+                              {role === 'manager'
+                                ? '管理者'
+                                : role === 'executor'
+                                ? '执行者'
+                                : '审批人'}
+                            </span>
+                            <ChevronDown className="w-3 h-3 text-t-muted" />
+                          </button>
+
+                          <div
+                            role="tablist"
+                            aria-label="工作台使用视角"
+                            className={`absolute right-0 top-full mt-1.5 z-50 w-44 bg-t-surface rounded-xl border border-t-border shadow-[0_10px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)] p-1 space-y-0.5 transition-all origin-top-right ${
+                              roleMenuOpen
+                                ? 'opacity-100 scale-100 pointer-events-auto'
+                                : 'opacity-0 scale-95 pointer-events-none'
+                            }`}
+                          >
+                            {(
+                              [
+                                { id: 'manager', label: '管理者', desc: '全局督办与调度', Icon: Eye },
+                                { id: 'executor', label: '执行者', desc: '提交办理材料', Icon: Upload },
+                                { id: 'approver', label: '审批人', desc: '风险研判与审批', Icon: UserCheck },
+                              ] as const
+                            ).map(({ id, label, desc, Icon }) => {
+                              const active = role === id;
+                              return (
+                                <button
+                                  key={id}
+                                  type="button"
+                                  role="tab"
+                                  data-role-tab={id}
+                                  aria-selected={active}
+                                  onClick={() => {
+                                    void handleSwitchRole(id);
+                                    setHighlightedStepId(null);
+                                    setGuidedAnchor(null);
+                                    setRoleMenuOpen(false);
+                                  }}
+                                  className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-lg transition-colors cursor-pointer ${
+                                    active
+                                      ? 'bg-t-accent-soft text-t-accent'
+                                      : 'text-t-text hover:bg-t-elevated'
+                                  }`}
+                                >
+                                  <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-t-accent' : 'text-t-muted'}`} />
+                                  <div className="min-w-0 flex-1">
+                                    <div className={`text-xs leading-tight ${active ? 'font-semibold' : 'font-normal'}`}>{label}</div>
+                                    <div className="text-[11px] text-t-muted leading-tight mt-0.5">{desc}</div>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 当右1收起时，在左3标题栏右侧提供新建网址标签页与图标化展开侧边面板入口 */}
+                      {rightPaneMode === 'collapsed' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handleOpenNewWebTab}
+                            title="新建网址标签页"
+                            aria-label="新建网址标签页"
+                            className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRightPaneMode('split')}
+                            title="展开侧边面板"
+                            aria-label="展开侧边面板"
+                            className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                          >
+                            <PanelRightOpen className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 左3 内容区 */}
+                  <div
+                    className={`flex-1 min-h-0 overflow-hidden bg-t-subtle border-t border-t-border ${
+                      !leftQueueOpen ? 'lg:rounded-tl-2xl border-l' : ''
+                    }`}
+                  >
+                    <Suspense fallback={null}>
+                    {draftSession ? (
+                      <DraftGuideWorkspace
+                        draft={draftSession}
+                        sending={sendingDraftChat}
+                        launching={launchingDraft}
+                        draftError={draftError}
+                        onUpdateDraft={(updater) =>
+                          setDraftSession((prev) => (prev ? updater(prev) : prev))
+                        }
+                        onSendDraftMessage={handleSendDraftMessage}
+                        onLaunchWorkflow={() => handleLaunchDraftWorkflow()}
+                        onCancelDraft={() => {
+                          setDraftSession(null);
+                          setDraftError(null);
+                          setRightExternalStepId(null);
+                        }}
+                        onFocusStep={(stepId) => {
+                          setHighlightedStepId(stepId);
+                          setRightExternalStepId(null);
+                          setActiveRightTab('metro');
+                          setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
+                        }}
+                        onOpenExternalStep={handleOpenExternalStep}
+                      />
+                    ) : (
+                      <SuperAgentWorkspace
+                        workflow={selectedWorkflow}
+                        messages={selectedDetail.messages}
+                        role={role}
+                        participants={selectedDetail.participants}
+                        sending={sendingChat}
+                        simulatingStep={simulatingStep}
+                        chatError={chatError}
+                        onSendMessage={handleSendChat}
+                        onCompleteStep={handleCompleteStepH5}
+                        onEngineTransition={handleEngineTransition}
+                        onSimulateStep={handleSimulateStep}
+                        onOpenH5={(id) => handleSelectInstance(id, 'h5')}
+                        onQuickSupervise={(id) => handleSelectInstance(id, 'supervision')}
+                        onFocusStep={(stepId) => {
+                          setHighlightedStepId(stepId);
+                          setRightExternalStepId(null);
+                          setActiveRightTab('metro');
+                          setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
+                        }}
+                        onOpenExternalStep={handleOpenExternalStep}
+                        onJumpToRoleSample={handleJumpToRoleSample}
+                        guidedAnchor={guidedAnchor}
+                        onClearGuidedAnchor={() => setGuidedAnchor(null)}
+                      />
+                    )}
+                    </Suspense>
+                  </div>
+                </section>
+              )}
+
+              {/* 左3 与 右1 之间的连续 1px 连接分隔线（贯穿标题栏与内容区，支持拖拽调宽） */}
+              {rightPaneMode === 'split' && (
+                <div
+                  role="separator"
+                  tabIndex={0}
+                  aria-orientation="vertical"
+                  aria-label="拖拽调整对话区与右侧面板宽度占比"
+                  aria-valuemin={30}
+                  aria-valuemax={75}
+                  aria-valuenow={Math.round(chatWidthPct)}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    setIsResizingSplit(true);
+                  }}
+                  onDoubleClick={() => setChatWidthPct(58)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      setChatWidthPct((p) => Math.max(30, Math.round((p - 2) * 10) / 10));
+                    } else if (e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      setChatWidthPct((p) => Math.min(75, Math.round((p + 2) * 10) / 10));
+                    } else if (e.key === '0') {
+                      e.preventDefault();
+                      setChatWidthPct(58);
+                    }
+                  }}
+                  title="拖拽调整左右宽度（双击恢复默认）"
+                  className="hidden lg:flex relative z-30 w-2 -mx-1 shrink-0 items-center justify-center cursor-col-resize group focus:outline-none"
+                >
+                  <div
+                    className={`w-[1px] h-full transition-colors ${
+                      isResizingSplit
+                        ? 'bg-t-accent'
+                        : 'bg-t-border group-hover:bg-t-accent'
+                    }`}
+                  />
+                  <div
+                    className={`absolute w-1 h-8 rounded-full transition-colors ${
+                      isResizingSplit
+                        ? 'bg-t-accent'
+                        : 'bg-t-border-strong opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+                    }`}
+                  />
+                </div>
+              )}
+
+              {/* 右1：竖向流程地铁推进图 / 外部系统 / 自定义网址面板 */}
+              {rightPaneMode !== 'collapsed' && (
+                <section
+                  aria-label={
+                    activeRightTab !== 'metro'
+                      ? '右侧网页浏览面板'
+                      : activeExternalStep
+                      ? '外部系统操作页面'
+                      : '竖向流程地铁推进图'
+                  }
+                  className={`w-full lg:flex-1 min-h-[560px] lg:h-full min-w-0 bg-t-shell border-t lg:border-t-0 border-t-border flex flex-col overflow-hidden ${
+                    isResizingSplit ? 'pointer-events-none' : ''
+                  }`}
+                >
+                  {/* 右1 标题栏 */}
+                  <div className="h-11 px-3 bg-t-shell flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-1 min-w-0 overflow-x-auto">
+                      {rightPaneMode === 'maximized' && !leftQueueOpen && (
+                        <button
+                          type="button"
+                          onClick={() => setLeftQueueOpen(true)}
+                          aria-label="展开流程实例栏"
+                          title="展开流程实例栏"
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0 mr-1"
+                        >
+                          <PanelLeftOpen className="w-4 h-4" />
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveRightTab('metro');
+                          setRightExternalStepId(null);
+                        }}
+                        className={`px-2.5 py-1 text-xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          activeRightTab === 'metro' && !activeExternalStep
+                            ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:ring-1 dark:ring-white/10'
+                            : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        流程地铁图
+                      </button>
+
+                      {activeExternalStep && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveRightTab('metro')}
+                          className={`px-2.5 py-1 text-xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            activeRightTab === 'metro'
+                              ? 'bg-t-surface text-t-accent font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:ring-1 dark:ring-white/10'
+                              : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          {activeExternalStep.externalAction?.systemName || activeExternalStep.title}
+                        </button>
+                      )}
+
+                      {rightWebTabs.map((tab) => {
+                        const isActive = activeRightTab === tab.id;
+                        const isBlank = !tab.url;
+                        return (
+                          <div
+                            key={tab.id}
+                            className={`group/tab inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 ${
+                              isActive
+                                ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:ring-1 dark:ring-white/10'
+                                : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setActiveRightTab(tab.id)}
+                              className="inline-flex items-center gap-1 max-w-[118px] cursor-pointer"
+                              title={tab.url || '新标签页'}
+                            >
+                              {isBlank ? (
+                                <Plus className="w-3 h-3 text-t-text-3 shrink-0" />
+                              ) : (
+                                <Globe className="w-3 h-3 text-t-accent shrink-0" />
+                              )}
+                              <span className="truncate">{tab.title}</span>
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`关闭网址 ${tab.title}`}
+                              onClick={() => {
+                                setRightWebTabs((prev) => prev.filter((t) => t.id !== tab.id));
+                                if (activeRightTab === tab.id) {
+                                  setActiveRightTab('metro');
+                                }
+                              }}
+                              className="p-0.5 rounded text-t-muted hover:text-t-danger cursor-pointer"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* 右上角动作组（+ / ... / ⤢ / [◫]） */}
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleOpenNewWebTab}
+                        aria-label="添加网址"
+                        title="新建网址标签页"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveRightTab((prev) =>
+                            prev === 'web-overview' ? 'metro' : 'web-overview'
+                          )
+                        }
+                        aria-label="管理已添加网址"
+                        title="已打开标签页总览"
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                          activeRightTab === 'web-overview'
+                            ? 'bg-t-surface text-t-text shadow-2xs dark:ring-1 dark:ring-white/10'
+                            : 'text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                        }`}
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRightPaneMode((prev) =>
+                            prev === 'maximized' ? 'split' : 'maximized'
+                          )
+                        }
+                        aria-label={
+                          rightPaneMode === 'maximized' ? '还原双栏布局' : '最大化侧边面板'
+                        }
+                        title={
+                          rightPaneMode === 'maximized' ? '还原双栏布局' : '最大化侧边面板'
+                        }
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                          rightPaneMode === 'maximized'
+                            ? 'bg-t-surface text-t-text shadow-2xs dark:ring-1 dark:ring-white/10'
+                            : 'text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                        }`}
+                      >
+                        {rightPaneMode === 'maximized' ? (
+                          <Minimize2 className="w-3.5 h-3.5" />
+                        ) : (
+                          <Maximize2 className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setRightPaneMode('collapsed')}
+                        aria-label="收起侧边面板"
+                        title="收起侧边面板"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                      >
+                        <PanelRightClose className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 右1 内容体 */}
+                  <div
+                    className={`flex-1 min-h-0 overflow-hidden bg-t-subtle border-t border-t-border ${
+                      rightPaneMode === 'maximized' && !leftQueueOpen
+                        ? 'lg:rounded-tl-2xl border-l'
+                        : ''
+                    }`}
+                  >
+                    {activeRightTab !== 'metro' ? (
+                      <RightWebPanel
+                        tabs={rightWebTabs}
+                        activeTabId={activeRightTab}
+                        onSelectTab={(tabId) => setActiveRightTab(tabId)}
+                        onUpdateTabUrl={(tabId, nextUrl, nextTitle) =>
+                          setRightWebTabs((prev) =>
+                            prev.map((t) =>
+                              t.id === tabId
+                                ? { ...t, url: nextUrl, title: nextTitle || t.title }
+                                : t
+                            )
+                          )
+                        }
+                        onRemoveTab={(tabId) => {
+                          setRightWebTabs((prev) => prev.filter((t) => t.id !== tabId));
+                          if (activeRightTab === tabId) {
+                            setActiveRightTab('metro');
+                          }
+                        }}
+                        onCreateNewTab={handleOpenNewWebTab}
+                        onBackToMetro={() => setActiveRightTab('metro')}
+                        onQuickAction={(targetView) => switchView(targetView)}
+                      />
+                    ) : activeExternalStep && activeExternalStep.externalAction ? (
+                      <ExternalSystemPanel
+                        step={activeExternalStep}
+                        externalAction={activeExternalStep.externalAction}
+                        isWidePane={chatWidthPct <= 45 || rightPaneMode === 'maximized'}
+                        onToggleWidePane={() =>
+                          setRightPaneMode((prev) =>
+                            prev === 'maximized' ? 'split' : 'maximized'
+                          )
+                        }
+                        onBackToTimeline={() => setRightExternalStepId(null)}
+                      />
+                    ) : (
+                      <VerticalMetroTimeline
+                        workflow={draftSession ? draftSession.templateWorkflow : selectedWorkflow}
+                        role={draftSession ? 'manager' : role}
+                        highlightedStepId={highlightedStepId}
+                        onHighlightStep={setHighlightedStepId}
+                        onGuideToChat={
+                          draftSession
+                            ? (step) => {
+                                setHighlightedStepId(step.id);
+                                void handleSendDraftMessage(
+                                  `请介绍发起后第 ${step.index} 站「${step.title}」的办理要求与所需材料`
+                                );
+                              }
+                            : handleGuideToChat
+                        }
+                        onOpenExternalStep={handleOpenExternalStep}
+                        onPreReview={draftSession ? undefined : handlePreReview}
+                      />
+                    )}
+                  </div>
+                </section>
+              )}
+            </main>
+          </div>
+        ) : (
+          /* 非工作台视图（状态看板 / 群督办 / 法务驾驶舱 / 微信群） */
+          <>
+            <header className="h-11 bg-t-shell flex items-center justify-between gap-2 shrink-0 pr-3 pl-2 lg:pl-0">
+              <div className="flex items-stretch h-full min-w-0 flex-1">
+                <div className="px-2 lg:px-3 flex items-center shrink-0">
+                  <span className="font-display font-bold text-[13px] tracking-tight text-t-text whitespace-nowrap">
+                    擎天智流
+                  </span>
+                </div>
+                <div className="flex items-end min-w-0 pt-1.5">
+                  <div className="relative z-20 -mb-[1px] h-[38px] px-3.5 rounded-t-xl border-t border-x border-t-border bg-t-surface flex items-center gap-2 text-xs min-w-0">
+                    <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
+                    <span className="font-semibold text-t-text truncate">{viewBreadcrumb}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {activeView === 'h5' ? (
+                  <button
+                    type="button"
+                    onClick={() => switchView('workspace')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-normal text-t-text bg-t-surface hover:bg-t-subtle border border-black/[0.06] dark:border-white/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.06)] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>返回工作台</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => switchView('h5')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#07C160] hover:bg-[#06AD56] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>微信群卡片</span>
+                  </button>
+                )}
+              </div>
+            </header>
+
+            <div className="flex-1 min-h-0 flex flex-col lg:overflow-hidden bg-t-surface lg:rounded-tl-2xl border-t border-l border-t-border overflow-hidden">
+              {activeView === 'kanban' ? (
+            <main key="kanban" className="animate-panel-enter flex-1 overflow-y-auto bg-t-surface">
+              <Suspense fallback={null}>
+                <KanbanView
+                  overview={overview}
+                  queryResult={queryResult}
+                  queryParams={queryParams}
+                  loadingQuery={loadingQuery}
+                  selectedWorkflowId={selectedWorkflow.id}
+                  onUpdateQuery={handleUpdateQuery}
+                  onSelectWorkflow={(id) => handleSelectInstance(id, 'workspace')}
+                  onOpenH5={(id) => handleSelectInstance(id, 'h5')}
+                  onQuickSupervise={(id) => handleSelectInstance(id, 'supervision')}
+                  onBatchAction={handleBatchAction}
+                />
+              </Suspense>
+            </main>
+          ) : activeView === 'supervision' ? (
+            <main key="supervision" className="animate-panel-enter flex-1 overflow-y-auto bg-t-surface">
+              <Suspense fallback={null}>
+              <SupervisionCenterView
+                priorityWorkflows={priorityWorkflows}
+                groupMessages={overview.groupMessages}
+                initialWorkflowId={selectedWorkflow.id}
+                onDispatchCard={handleDispatchCard}
+                onOpenH5={(id) => handleSelectInstance(id, 'h5')}
+              />
+              </Suspense>
+            </main>
+          ) : activeView === 'legal' ? (
+            <main key="legal" className="animate-panel-enter flex-1 overflow-hidden bg-t-surface">
+              <Suspense fallback={null}>
+                <LegalCockpitView
+                  role={role}
+                  onOpenCase={(id) => void handleSelectInstance(id, 'workspace')}
+                  onSwitchRole={(next) => void handleSwitchRole(next, true)}
+                />
+              </Suspense>
+            </main>
+          ) : (
+            <main key="h5" className="animate-panel-enter flex-1 overflow-y-auto bg-t-surface p-5 space-y-4">
+              <div className="max-w-3xl mx-auto flex items-center gap-2 bg-t-subtle border border-t-border rounded-lg p-1.5">
+                <div
+                  ref={priorityVirtual.containerRef}
+                  onScroll={priorityVirtual.onScroll}
+                  className="flex-1 min-w-[240px] overflow-x-auto"
+                >
+                  <div
+                    className="flex items-center gap-1"
+                    style={{
+                      paddingLeft: priorityVirtual.offsetBefore,
+                      paddingRight: priorityVirtual.offsetAfter,
+                    }}
+                  >
+                    {visiblePriorityWorkflows.map((wf) => (
+                      <button
+                        key={wf.id}
+                        type="button"
+                        onClick={() => handleSelectInstance(wf.id, 'h5')}
+                        className={`w-[178px] shrink-0 px-2.5 py-1.5 text-xs rounded-md transition-colors truncate whitespace-nowrap cursor-pointer ${
+                          wf.id === selectedWorkflow.id
+                            ? 'bg-[#07C160] text-white font-semibold'
+                            : 'bg-transparent text-t-text-3 font-normal hover:bg-t-elevated'
+                        }`}
+                      >
+                        {wf.code} · {wf.agentName}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <Suspense fallback={null}>
+              <H5TaskGuide
+                workflow={selectedWorkflow}
+                role={role}
+                onCompleteStep={handleCompleteStepH5}
+                onApproveNext={handleApproveNext}
+                onBackToKanban={() => switchView('workspace')}
+              />
+              </Suspense>
+            </main>
+          )}
+            </div>
+          </>
         )}
       </div>
+
+      {!draftSession && (
+        <WorkflowMembersDrawer
+          open={membersDrawerOpen}
+          onClose={() => setMembersDrawerOpen(false)}
+          workflow={selectedWorkflow}
+          members={workflowMembers}
+          availableMembers={availableMembers}
+          currentUserName={overview.currentUser.name}
+          onAddMember={handleAddWorkflowMember}
+          onRemoveMember={handleRemoveWorkflowMember}
+          onFocusStep={(stepId) => {
+            setHighlightedStepId(stepId);
+            setRightExternalStepId(null);
+            setActiveRightTab('metro');
+            setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
+          }}
+        />
+      )}
     </div>
   );
 }

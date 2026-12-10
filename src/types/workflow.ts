@@ -178,6 +178,7 @@ export interface WorkflowItem {
   h5SubmittedData?: Record<string, string>;
   uploadedFiles?: WorkflowAttachment[];
   autoReminderLog: string[];
+  addedMembers?: WorkflowMember[];
 }
 
 export type ChatCardKind = 'executor_task' | 'approver_decision' | 'manager_dispatch';
@@ -321,11 +322,34 @@ export interface ConversationParticipant {
   avatarUrl: string;
 }
 
+export interface WorkflowMemberStepRef {
+  stepId: string;
+  index: number;
+  title: string;
+  status: StepStatus;
+}
+
+export interface WorkflowMember {
+  id: string;
+  name: string;
+  role: string;
+  department?: string;
+  avatarUrl?: string;
+  source: 'step' | 'added';
+  steps?: WorkflowMemberStepRef[];
+  addedAt?: string;
+  addedBy?: string;
+}
+
 export interface WorkflowDetailResponse {
   workflow: WorkflowItem;
   messages: AgentMessage[];
   /** Everyone taking part in this case conversation, so the pane can name each speaker. */
   participants: ConversationParticipant[];
+  /** Deduplicated personnel participating in this workflow (from steps + added members). */
+  members: WorkflowMember[];
+  /** Organization directory candidates not yet added to this workflow. */
+  availableMembers: PersonProfile[];
 }
 
 export interface WorkflowDraftSession {
