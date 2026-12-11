@@ -131,7 +131,16 @@ it('accepts an evidence-sized PDF and keeps it in the sent turn', async () => {
   }
   expect(turn).toBeTruthy();
   expect(turn?.textContent).toContain('PDF');
-  expect(container.querySelector('[aria-label="对话文件汇总"]')?.textContent).toContain('1');
+  const summaryBar = container.querySelector('[aria-label="对话文件汇总"]');
+  expect(summaryBar?.textContent).toContain('1');
+  const vaultBtn = summaryBar?.querySelector('[data-testid="file-vault-toggle"]') as HTMLButtonElement | null;
+  expect(vaultBtn).not.toBeNull();
+  await act(async () => {
+    vaultBtn?.click();
+  });
+  const vaultDialog = container.querySelector('[aria-label="会话文件列表"]');
+  expect(vaultDialog).not.toBeNull();
+  expect(vaultDialog?.textContent).toContain('证据材料.pdf');
 
   await act(async () => {
     root.unmount();
@@ -224,6 +233,60 @@ it('keeps a pending attachment when a quick prompt sends the message', async () 
   }
   expect(turn).toBeTruthy();
   expect(turn?.textContent).toContain('证据清单.csv');
+
+  await act(async () => {
+    root.unmount();
+  });
+  await settle(60);
+  container.remove();
+});
+
+it('tucks image/file triggers under + menu, renders attachments inside the form, and supports expanding', async () => {
+  const { container, root } = await mountWorkspace();
+  const composer = composerOf(container);
+  const form = composer.querySelector('form') as HTMLFormElement;
+  expect(form).toBeTruthy();
+
+  // Image and file triggers are tucked inside the + popover until opened
+  expect(composer.querySelector('[data-testid="composer-upload-image"]')).toBeNull();
+  expect(composer.querySelector('[data-testid="composer-upload-file"]')).toBeNull();
+
+  const plusBtn = composer.querySelector('[data-testid="composer-attach-trigger"]') as HTMLButtonElement;
+  expect(plusBtn).toBeTruthy();
+  await act(async () => {
+    plusBtn.click();
+  });
+  expect(composer.querySelector('[data-testid="composer-upload-image"]')).not.toBeNull();
+  expect(composer.querySelector('[data-testid="composer-upload-file"]')).not.toBeNull();
+
+  // Close menu and upload a file: attachment renders inside the composer form itself
+  await act(async () => {
+    plusBtn.click();
+  });
+  const input = container.querySelector('input[type="file"][accept*=".csv"]') as HTMLInputElement;
+  const file = new File(['客户,金额\n丁公司,50000'], '回执.csv', { type: 'text/csv' });
+  Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+  await act(async () => {
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  for (let i = 0; i < 40 && !form.textContent?.includes('回执.csv'); i += 1) await settle();
+  const attachmentsStrip = form.querySelector('[data-testid="composer-attachments"]');
+  expect(attachmentsStrip).not.toBeNull();
+  expect(attachmentsStrip?.textContent).toContain('回执.csv');
+
+  // Expand / collapse composer mode
+  const expandBtn = form.querySelector('[data-testid="composer-expand-toggle"]') as HTMLButtonElement;
+  expect(expandBtn.getAttribute('aria-pressed')).toBe('false');
+  await act(async () => {
+    expandBtn.click();
+  });
+  expect(expandBtn.getAttribute('aria-pressed')).toBe('true');
+  expect(form.querySelector('textarea')).toBeTruthy();
+
+  await act(async () => {
+    expandBtn.click();
+  });
+  expect(expandBtn.getAttribute('aria-pressed')).toBe('false');
 
   await act(async () => {
     root.unmount();

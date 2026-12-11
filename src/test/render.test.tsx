@@ -118,32 +118,53 @@ it('mounts the workspace with both panes after data loads', async () => {
   await act(async () => {
     firstStep?.click();
   });
-  expect(container.querySelector('[aria-label="节点详情"]')).not.toBeNull();
+  const detailSection = container.querySelector('[aria-label="节点详情"]');
+  expect(detailSection).not.toBeNull();
+  expect(firstStep?.parentElement?.contains(detailSection)).toBe(true);
 
+  const tablist = container.querySelector('[aria-label="右栏视图切换"]');
+  const ganttTab = Array.from(tablist?.querySelectorAll('[role="tab"]') ?? []).find((b) =>
+    (b.textContent ?? '').includes('工期甘特图')
+  ) as HTMLElement | undefined;
+  const flowTab = Array.from(tablist?.querySelectorAll('[role="tab"]') ?? []).find((b) =>
+    (b.textContent ?? '').includes('轨道图')
+  ) as HTMLElement | undefined;
+  expect(ganttTab).toBeDefined();
+  expect(flowTab).toBeDefined();
+
+  await act(async () => {
+    ganttTab?.click();
+  });
   const gantt = container.querySelector('[aria-label="流程工期甘特图"]') as HTMLElement | null;
   expect(gantt).not.toBeNull();
   expect(gantt?.textContent).toContain('预计工期');
+
   const ganttRow = gantt?.querySelector('[role="button"]') as HTMLElement | null;
   expect(ganttRow).not.toBeNull();
   await act(async () => {
     ganttRow?.click();
   });
+  expect(flowTab?.getAttribute('aria-selected')).toBe('true');
   expect(container.querySelector('[aria-label="节点详情"]')).not.toBeNull();
 
-  const collapse = Array.from(gantt?.querySelectorAll('button') ?? []).find((b) =>
-    (b.textContent ?? '').includes('收起')
-  );
   await act(async () => {
-    collapse?.click();
+    ganttTab?.click();
   });
-  expect(gantt?.textContent).not.toContain('预计工期');
-  const expand = Array.from(gantt?.querySelectorAll('button') ?? []).find((b) =>
-    (b.textContent ?? '').includes('展开')
-  );
+  expect(container.querySelector('[aria-label="流程工期甘特图"]')).not.toBeNull();
   await act(async () => {
-    expand?.click();
+    flowTab?.click();
   });
-  expect(gantt?.textContent).toContain('预计工期');
+  expect(container.querySelector('[aria-label="流程工期甘特图"]')).toBeNull();
+  expect(flowTab?.getAttribute('aria-selected')).toBe('true');
+
+  const legendBtn = container.querySelector('button[aria-label="轨道图图例"]') as HTMLButtonElement | null;
+  expect(legendBtn).not.toBeNull();
+  expect(legendBtn?.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => {
+    legendBtn?.click();
+  });
+  expect(legendBtn?.getAttribute('aria-expanded')).toBe('true');
+  expect(container.textContent).toContain('运行中焦点');
 
   await act(async () => root.unmount());
   container.remove();

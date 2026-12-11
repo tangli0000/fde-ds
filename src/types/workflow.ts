@@ -335,6 +335,8 @@ export interface WorkflowMember {
   role: string;
   department?: string;
   avatarUrl?: string;
+  kind?: 'human' | 'agent';
+  agentId?: string;
   source: 'step' | 'added';
   steps?: WorkflowMemberStepRef[];
   addedAt?: string;

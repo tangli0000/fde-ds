@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+import { expect, it } from 'vitest';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from '../App';
+
+if (!window.requestAnimationFrame) {
+  window.requestAnimationFrame = (cb: FrameRequestCallback) =>
+    window.setTimeout(() => cb(Date.now()), 16);
+  window.cancelAnimationFrame = (id: number) => window.clearTimeout(id);
+}
+if (!HTMLElement.prototype.scrollIntoView) {
+  HTMLElement.prototype.scrollIntoView = () => {};
+}
+if (!('ResizeObserver' in window)) {
+  class NoopResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.defineProperty(window, 'ResizeObserver', {
+    writable: true,
+    value: NoopResizeObserver,
+  });
+}
+
+async function flushTicks(ms = 25) {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+}
+
+it('groups Left-2 by collapsible Agent sections in All view and flattens blocked items in Blocked view', async () => {
+  window.localStorage.clear();
+  window.history.replaceState({}, '', '/');
+
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(<App />);
+  });
+
+  for (
+    let i = 0;
+    i < 40 &&
+    (!container.querySelector('[data-agent-id="agent-famai"]') ||
+      !container.querySelector('[aria-label="竖向流程地铁推进图"]'));
+    i += 1
+  ) {
+    await flushTicks(25);
+  }
+
+  const sidebar = container.querySelector('aside[aria-label="流程实例队列"]') as HTMLElement | null;
+  expect(sidebar).not.toBeNull();
+
+  // All view: Agent groups are present and collapsible
+  const famaiGroup = sidebar?.querySelector('[data-agent-id="agent-famai"]') as HTMLElement | null;
+  expect(famaiGroup).not.toBeNull();
+  expect(famaiGroup?.querySelectorAll('[data-workflow-id]').length).toBeGreaterThan(0);
+
+  // Selected workflow item uses borderless subtle tinted surface
+  const selectedItem = sidebar?.querySelector('[data-workflow-id="wf-0918"]') as HTMLButtonElement | null;
+  expect(selectedItem?.getAttribute('aria-current')).toBe('true');
+  expect(selectedItem?.className).not.toContain('ring-');
+
+  const collapseBtn = famaiGroup?.querySelector('button[aria-expanded]') as HTMLButtonElement | null;
+  expect(collapseBtn?.getAttribute('aria-expanded')).toBe('true');
+  await act(async () => {
+    collapseBtn?.click();
+  });
+  expect(collapseBtn?.getAttribute('aria-expanded')).toBe('false');
+  expect(famaiGroup?.querySelectorAll('[data-workflow-id]').length).toBe(0);
+
+  // Blocked view: flat urgency list with zero empty agent groups
+  const blockedTab = Array.from(sidebar?.querySelectorAll('button') ?? []).find((btn) =>
+    (btn.textContent ?? '').includes('阻塞')
+  ) as HTMLButtonElement | undefined;
+  expect(blockedTab).toBeDefined();
+
+  await act(async () => {
+    blockedTab?.click();
+  });
+
+  for (
+    let i = 0;
+    i < 40 &&
+    (sidebar?.querySelector('[data-agent-id]') !== null ||
+      (sidebar?.querySelectorAll('[data-workflow-id]').length ?? 0) === 0);
+    i += 1
+  ) {
+    await flushTicks(25);
+  }
+
+  expect(sidebar?.querySelector('[data-agent-id]')).toBeNull();
+  expect(sidebar?.textContent).not.toContain('无匹配项');
+  const blockedRows = Array.from(sidebar?.querySelectorAll('[data-workflow-id]') ?? []);
+  expect(blockedRows.length).toBeGreaterThan(0);
+  expect(blockedRows.every((el) => el.getAttribute('data-stage') === 'blocked')).toBe(true);
+
+  await act(async () => root.unmount());
+  container.remove();
+});

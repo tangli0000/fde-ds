@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
-  Bot,
   CheckCircle2,
   ChevronLeft,
   Loader2,
@@ -13,6 +12,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import type { WorkbenchRole, WorkflowItem } from '../types/workflow';
+import { AgentBotAvatar } from './AgentBotAvatar';
 
 interface H5TaskGuideProps {
   workflow: WorkflowItem;
@@ -153,8 +153,14 @@ export function H5TaskGuide({
 
           {/* Bot Message Row with WeChat Group Advance Card */}
           <div className="flex items-start gap-2.5">
-            <div className="w-9 h-9 rounded-md bg-[#07C160] text-white flex items-center justify-center shrink-0 shadow-2xs">
-              <Bot className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-md bg-[#1B2232] flex items-center justify-center shrink-0 shadow-2xs">
+              <AgentBotAvatar
+                agentId={workflow.superAgent.agentId}
+                agentName={workflow.superAgent.name}
+                size={30}
+                forceTheme="dark"
+                thinking={submitting}
+              />
             </div>
 
             <div className="flex-1 min-w-0 space-y-1">
@@ -406,8 +412,13 @@ export function H5TaskGuide({
 
           {submittedSuccess && (
             <div className="flex items-start gap-2.5 animate-message-enter">
-              <div className="w-9 h-9 rounded-md bg-[#07C160] text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Bot className="w-5 h-5" />
+              <div className="w-9 h-9 rounded-md bg-[#1B2232] flex items-center justify-center shrink-0 shadow-2xs">
+                <AgentBotAvatar
+                  agentId={workflow.superAgent.agentId}
+                  agentName={workflow.superAgent.name}
+                  size={30}
+                  forceTheme="dark"
+                />
               </div>
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="text-[11px] text-[#7A7A7A]">

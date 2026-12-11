@@ -4,7 +4,6 @@ import {
   ArrowRight,
   BarChart3,
   BellRing,
-  Bot,
   CheckCircle2,
   CheckSquare,
   ChevronLeft,
@@ -36,6 +35,7 @@ import type {
   WorkflowQueryResponse,
   WorkflowSummaryItem,
 } from '../types/workflow';
+import { AgentBotAvatar } from './AgentBotAvatar';
 import { AvatarWithFallback } from './AvatarWithFallback';
 import { useVirtualWindow } from '../hooks/useVirtualWindow';
 import { useActivePalette, useIsDark } from '../hooks/useTheme';
@@ -391,8 +391,8 @@ function VirtualizedKanbanColumn({
 
                   {/* Footer */}
                   <div className="pt-2 border-t border-t-border flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-1 text-[11px] text-t-muted truncate">
-                      <Bot className="w-3 h-3 text-t-accent shrink-0" />
+                    <div className="inline-flex items-center gap-1.5 text-[11px] text-t-muted truncate">
+                      <AgentBotAvatar agentId={wf.agentId} agentName={wf.agentName} size={20} />
                       <span className="truncate">{wf.agentName}</span>
                     </div>
 
@@ -1084,7 +1084,10 @@ export function KanbanView({
                             </div>
                           </td>
                           <td className="py-2 px-3 whitespace-nowrap text-t-text-2">
-                            {wf.agentName}
+                            <span className="inline-flex items-center gap-1.5">
+                              <AgentBotAvatar agentId={wf.agentId} agentName={wf.agentName} size={18} />
+                              <span>{wf.agentName}</span>
+                            </span>
                           </td>
                           <td className="py-2 px-3">
                             <div className="flex items-center gap-2">

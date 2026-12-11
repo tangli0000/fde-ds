@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import {
   AlertTriangle,
   BellRing,
-  Bot,
   CheckCircle2,
   ExternalLink,
   Loader2,
@@ -15,6 +14,7 @@ import type {
   SupervisionCardMessage,
   WorkflowSummaryItem,
 } from '../types/workflow';
+import { AgentBotAvatar } from './AgentBotAvatar';
 
 interface SupervisionCenterViewProps {
   priorityWorkflows: WorkflowSummaryItem[];
@@ -265,7 +265,13 @@ export function SupervisionCenterView({
                 <div key={card.id} className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] text-t-muted px-0.5">
                     <div className="flex items-center gap-1.5">
-                      <Bot className="w-3.5 h-3.5 text-t-accent" />
+                      <AgentBotAvatar
+                        agentId={
+                          priorityWorkflows.find((w) => w.id === card.workflowId)?.agentId
+                        }
+                        agentName={card.senderAgentName}
+                        size={20}
+                      />
                       <span className="font-medium text-t-text-2">{card.senderAgentName}</span>
                       <span aria-hidden="true">·</span>
                       <span>{isDing ? '钉钉项目群' : '企业微信群'}</span>

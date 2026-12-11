@@ -3,21 +3,17 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
-  Bot,
   Check,
   CheckCircle2,
   Download,
   ExternalLink,
   Eye,
   FileText,
-  ImagePlus,
   Loader2,
   MessageSquareShare,
-  Paperclip,
   Pause,
   Play,
   RotateCcw,
-  Send,
   Smartphone,
   StepForward,
   Upload,
@@ -54,6 +50,9 @@ import {
   MentionedText,
 } from './AttachmentBits';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';
+import { AgentBotAvatar } from './AgentBotAvatar';
+import { AvatarWithFallback } from './AvatarWithFallback';
+import { ChatComposer } from './ChatComposer';
 
 interface AttachmentDraft {
   name: string;
@@ -203,6 +202,7 @@ export function SuperAgentWorkspace({
   const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
   const [processingUpload, setProcessingUpload] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [composerExpanded, setComposerExpanded] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
     useState<PreviewableAttachment | null>(null);
@@ -217,6 +217,7 @@ export function SuperAgentWorkspace({
   const [rollbackTargetId, setRollbackTargetId] = useState<string>('');
   const [signerName, setSignerName] = useState('');
   const [busyCardAction, setBusyCardAction] = useState<string | null>(null);
+  const [aiCheckHovered, setAiCheckHovered] = useState(false);
 
   const seenMsgIdsRef = useRef<Set<string>>(new Set());
   const lastWorkflowIdRef = useRef<string>(workflow.id);
@@ -231,6 +232,7 @@ export function SuperAgentWorkspace({
     setAttachments([]);
     setPendingAttachments([]);
     setUploadNotice(null);
+    setComposerExpanded(false);
     setApprovalComment('');
     setApproverPanelMode(null);
     setSignerName('');
@@ -630,17 +632,13 @@ export function SuperAgentWorkspace({
     const outgoingAttachments = pendingAttachments;
     setInput('');
     setPendingAttachments([]);
+    setComposerExpanded(false);
     // 不在这里清掉上传提示：如果附件因超限/读取失败被拒，用户发送后仍要看到原因。
     await onSendMessage(
       workflow.id,
       outgoingText,
       outgoingAttachments.length > 0 ? outgoingAttachments : undefined
     );
-  };
-
-  const handleSubmitChat = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await submitChatMessage();
   };
 
   // 快捷问题/快捷入口也走同一套发送逻辑，已上传的附件不能被丢掉。
@@ -736,7 +734,7 @@ export function SuperAgentWorkspace({
     const targetStep = myActionableStep;
 
     return (
-      <div className="mt-1.5 w-full max-w-[560px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
+      <div className="mt-1.5 w-full max-w-[560px] @[720px]/chat:max-w-[880px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
         <div className="px-3.5 py-2.5 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-xs font-semibold text-t-text truncate">
@@ -941,7 +939,7 @@ export function SuperAgentWorkspace({
   const renderApproverCard = (standalone = false) => {
     if (!approvalTargetStep) {
       return (
-        <div className="mt-1.5 w-full max-w-[580px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
+        <div className="mt-1.5 w-full max-w-[580px] @[720px]/chat:max-w-[880px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
           <div className="px-3.5 py-2.5 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-t-text">暂无待审批节点</span>
             <div className="flex items-center gap-2 shrink-0">
@@ -966,7 +964,7 @@ export function SuperAgentWorkspace({
     const isCompleted = approvalTargetStep.status === 'completed';
 
     return (
-      <div className="mt-1.5 w-full max-w-[580px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
+      <div className="mt-1.5 w-full max-w-[580px] @[720px]/chat:max-w-[880px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
         <div className="px-3.5 py-2.5 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-xs font-semibold text-t-text truncate">
@@ -1284,7 +1282,7 @@ export function SuperAgentWorkspace({
     const isDone = workflow.stage === 'completed';
 
     return (
-      <div className="mt-1.5 w-full max-w-[560px] rounded-lg border border-t-border bg-t-surface overflow-hidden animate-panel-enter">
+      <div className="mt-1.5 w-full max-w-[560px] @[720px]/chat:max-w-[880px] rounded-lg border border-t-border bg-t-surface overflow-hidden animate-panel-enter">
         <div className="px-3.5 py-2 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-t-text truncate">
             {isDone
@@ -1419,7 +1417,7 @@ export function SuperAgentWorkspace({
 
   return (
     <div
-      className="flex flex-col h-full bg-t-subtle relative"
+      className="@container/chat flex flex-col h-full bg-t-subtle relative"
       onDragOver={(e) => {
         if (e.dataTransfer?.types?.includes('Files')) {
           e.preventDefault();
@@ -1474,7 +1472,8 @@ export function SuperAgentWorkspace({
         className="hidden"
       />
       {/* Compact Unified Workspace Header */}
-      <div className="px-5 py-2.5 border-b border-t-border shrink-0 space-y-1.5 bg-t-subtle">
+      <div className="px-5 py-2.5 border-b border-t-border shrink-0 bg-t-subtle">
+        <div className="mx-auto w-full max-w-[1080px] space-y-1.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h1 className="text-[15px] font-semibold text-t-text leading-snug truncate">
@@ -1554,6 +1553,8 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 disabled={sending}
+                onMouseEnter={() => setAiCheckHovered(true)}
+                onMouseLeave={() => setAiCheckHovered(false)}
                 onClick={() => {
                   const target = approvalTargetStep ?? currentStation;
                   void submitPrompt(
@@ -1562,7 +1563,13 @@ export function SuperAgentWorkspace({
                 }}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-t-accent bg-t-accent-soft hover:bg-t-accent-soft border border-t-accent-border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
-                <Bot className="w-3.5 h-3.5 text-t-accent" />
+                <AgentBotAvatar
+                  agentId={workflow.superAgent.agentId}
+                  agentName={workflow.superAgent.name}
+                  size={18}
+                  hovered={aiCheckHovered}
+                  thinking={sending}
+                />
                 <span>AI 研判</span>
               </button>
             )}
@@ -1596,14 +1603,16 @@ export function SuperAgentWorkspace({
             <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-75" />
           </button>
         )}
+        </div>
       </div>
 
       {/* Collapsible 0 → N Step Simulation Strip (opened from header toggle or while running) */}
       {onSimulateStep && totalSteps > 0 && role === 'manager' && (showSimulationBar || autoSimulating) && (
         <div
           aria-label="0 至 N 步流程推演控制条"
-          className="px-5 py-1.5 border-b border-t-border bg-t-subtle flex items-center justify-between gap-3 shrink-0 animate-panel-enter"
+          className="px-5 py-1.5 border-b border-t-border bg-t-subtle shrink-0 animate-panel-enter"
         >
+          <div className="mx-auto w-full max-w-[1080px] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <span className="text-[11px] font-mono font-semibold tabular-nums text-t-text shrink-0">
               {String(completedStepCount).padStart(2, '0')}/{String(totalSteps).padStart(2, '0')}
@@ -1711,13 +1720,21 @@ export function SuperAgentWorkspace({
               )}
             </button>
           </div>
+          </div>
         </div>
       )}
 
       <ConversationFileSummary files={conversationFiles} onPreview={setPreviewAttachment} />
 
       {/* Conversational Feed */}
-      <div className="flex-1 overflow-y-auto px-5 py-3 space-y-2.5 bg-t-subtle">
+      <div
+        className={
+          composerExpanded
+            ? 'hidden'
+            : 'flex-1 overflow-y-auto px-5 py-4 bg-t-subtle'
+        }
+      >
+        <div className="mx-auto w-full max-w-[1080px] space-y-4">
         {visibleMessages.length === 0 && (
           <div className="animate-message-enter">
             {renderCardByKind(activeCardKind, true, 'empty')}
@@ -1732,45 +1749,245 @@ export function SuperAgentWorkspace({
           const shouldTypewrite = !isUser && animatedMsgIds.has(msg.id);
           const receiptAction = msg.actionReceipt?.action;
 
+          if (isMine) {
+            const attachments = msg.attachments ?? [];
+            const hasAttachments = attachments.length > 0;
+            const imageAtts = attachments.filter((a) => a.kind === 'image' && a.dataUrl);
+            const fileAtts = attachments.filter((a) => a.kind === 'file' || !a.dataUrl);
+            const hasHeaderBody = Boolean(msg.stepSimulation || msg.content);
+
+            return (
+              <div
+                key={msg.id}
+                data-message-id={msg.id}
+                data-author-role={msg.ownerRole}
+                className="flex flex-col items-end animate-message-enter"
+              >
+                <div className="flex items-center gap-1.5 mb-1 text-[11px] text-t-muted">
+                  <span>我</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">{msg.timestamp}</span>
+                </div>
+                <div
+                  className={`max-w-[min(86%,540px)] @[720px]/chat:max-w-[min(80%,800px)] rounded-2xl rounded-tr-sm text-[13px] leading-relaxed transition-all duration-300 ${
+                    hasAttachments
+                      ? 'overflow-hidden border shadow-[0_2px_10px_-3px_rgba(15,23,42,0.10)]'
+                      : 'px-3.5 py-2.5 bg-t-cta text-white shadow-[0_1px_3px_rgba(15,23,42,0.12)]'
+                  }`}
+                  style={
+                    hasAttachments
+                      ? {
+                          borderColor: 'color-mix(in srgb, var(--t-accent) 18%, var(--t-border))',
+                        }
+                      : undefined
+                  }
+                >
+                  {(hasHeaderBody || hasAttachments) && (
+                    <div className={hasAttachments ? 'px-3.5 py-2.5 bg-t-cta text-white' : ''}>
+                      {msg.stepSimulation && (() => {
+                        const simStepObj = msg.stepSimulation.stepId
+                          ? workflow.steps.find((s) => s.id === msg.stepSimulation?.stepId)
+                          : undefined;
+                        return (
+                          <div className="pb-1.5 mb-1.5 border-b border-white/20 flex items-center justify-between gap-3 text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (msg.stepSimulation?.stepId) {
+                                  onFocusStep?.(msg.stepSimulation.stepId);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 font-semibold text-white hover:underline min-w-0 cursor-pointer"
+                            >
+                              <span className="font-mono tabular-nums shrink-0">
+                                {String(msg.stepSimulation.stepIndex).padStart(2, '0')}/
+                                {String(msg.stepSimulation.totalSteps).padStart(2, '0')}
+                              </span>
+                              <span className="truncate">{msg.stepSimulation.stepTitle}</span>
+                            </button>
+                            {simStepObj?.externalAction && onOpenExternalStep && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenExternalStep(simStepObj)}
+                                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-white/90 hover:underline whitespace-nowrap cursor-pointer"
+                              >
+                                <ExternalLink className="w-2.5 h-2.5" />
+                                <span>{simStepObj.externalAction.label}</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {msg.content ? (
+                        <div className="whitespace-pre-wrap">
+                          <MentionedText
+                            text={msg.content}
+                            onPreview={setPreviewAttachment}
+                            seed={msg.id}
+                          />
+                        </div>
+                      ) : hasAttachments ? (
+                        <div className="text-[12px] font-medium text-white/90">
+                          已发送 {attachments.length} 份材料
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+
+                  {hasAttachments && (
+                    <div
+                      className="p-2.5 space-y-2 border-t text-t-text"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(180deg, color-mix(in srgb, var(--t-accent-soft) 52%, var(--t-surface)) 0%, var(--t-surface) 100%)',
+                        borderTopColor: 'color-mix(in srgb, var(--t-accent) 14%, var(--t-border))',
+                      }}
+                    >
+                      {imageAtts.length > 0 && (
+                        <div
+                          className={
+                            imageAtts.length === 1
+                              ? 'flex flex-wrap gap-2'
+                              : 'grid grid-cols-2 @[640px]/chat:grid-cols-3 gap-2'
+                          }
+                        >
+                          {imageAtts.map((att) => (
+                            <button
+                              key={att.id}
+                              type="button"
+                              onClick={() => setPreviewAttachment(att)}
+                              className={`group relative overflow-hidden rounded-xl border border-t-border bg-t-surface text-left hover:border-t-accent transition-all cursor-pointer shadow-2xs ${
+                                imageAtts.length === 1 ? 'w-48' : 'w-full'
+                              }`}
+                              title={`点击查看大图：${att.name}`}
+                            >
+                              <div className="relative aspect-[16/10] w-full bg-t-elevated overflow-hidden">
+                                <img
+                                  src={att.dataUrl}
+                                  alt={att.name}
+                                  className="w-full h-full object-cover block transition-transform duration-200 group-hover:scale-[1.03]"
+                                />
+                                <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                                  <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-[11px] text-t-text-2 bg-t-surface border-t border-t-border/75">
+                                <span className="truncate font-medium">{att.name}</span>
+                                <Eye className="w-3 h-3 shrink-0 text-t-muted group-hover:text-t-accent transition-colors" />
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {fileAtts.length > 0 && (
+                        <div
+                          className={
+                            fileAtts.length >= 2
+                              ? 'grid grid-cols-1 sm:grid-cols-2 gap-1.5'
+                              : 'flex flex-wrap gap-1.5'
+                          }
+                        >
+                          {fileAtts.map((att) => (
+                            <div
+                              key={att.id}
+                              className={`group/file flex items-center justify-between gap-1 rounded-lg border border-t-border/90 bg-t-surface/95 text-t-text hover:border-t-accent hover:bg-t-accent-soft/30 text-xs max-w-full transition-colors shadow-2xs ${
+                                fileAtts.length >= 2 ? 'w-full min-w-0' : 'inline-flex'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setPreviewAttachment(att)}
+                                className="flex flex-1 items-center gap-1.5 px-2.5 py-1.5 min-w-0 cursor-pointer text-left"
+                                title="点击查看附件预览"
+                              >
+                                <AttachmentTypeIcon
+                                  name={att.name}
+                                  mimeType={att.mimeType}
+                                  className="w-3.5 h-3.5"
+                                />
+                                <span className="truncate font-medium text-t-text">
+                                  {att.name}
+                                </span>
+                                <AttachmentFormatTag name={att.name} mimeType={att.mimeType} />
+                                <span className="ml-auto pl-1 text-[11px] font-mono shrink-0 text-t-muted">
+                                  {att.sizeLabel}
+                                </span>
+                                <Eye className="w-3 h-3 shrink-0 text-t-muted group-hover/file:text-t-accent transition-colors" />
+                              </button>
+                              {att.dataUrl && (
+                                <a
+                                  href={att.dataUrl}
+                                  download={att.name}
+                                  className="mr-1 p-1 rounded-md transition-colors shrink-0 text-t-muted hover:text-t-accent hover:bg-t-elevated"
+                                  title={`下载 ${att.name}`}
+                                  aria-label={`下载 ${att.name}`}
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          }
+
           return (
             <div
               key={msg.id}
               data-message-id={msg.id}
               data-author-role={msg.ownerRole}
-              className={`flex flex-col animate-message-enter ${
-                isMine ? 'items-end' : 'items-start'
-              }`}
+              className="flex items-start gap-2.5 animate-message-enter"
             >
-              <div className="flex items-center gap-1.5 mb-0.5 text-[11px] text-t-muted">
-                {isUser && !isMine && author && (
-                  <img
-                    src={author.avatarUrl}
-                    alt=""
-                    className="w-3.5 h-3.5 rounded-full object-cover"
-                  />
-                )}
-                {!isUser && <Bot className="w-3 h-3 text-t-accent" />}
-                <span>
-                  {isUser
-                    ? isMine
-                      ? '我'
-                      : `${author?.name ?? '同事'}${author ? ` · ${author.roleLabel}` : ''}`
-                    : workflow.superAgent.name}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">{msg.timestamp}</span>
-              </div>
-              <div
-                className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed transition-all duration-300 ${
-                  isMine
-                    ? 'bg-t-cta text-white shadow-[0_1px_3px_rgba(15,23,42,0.12)]'
-                    : isUser
-                    ? 'bg-t-subtle border border-black/[0.06] dark:border-white/[0.08] text-t-text shadow-2xs'
-                    : isLatestAgentMsg && anchorPulseActive
-                    ? 'bg-t-surface border border-t-accent ring-2 ring-t-accent/25 text-t-text shadow-sm'
-                    : 'bg-t-surface border border-black/[0.07] dark:border-white/[0.09] text-t-text shadow-2xs'
-                }`}
-              >
+              {isUser ? (
+                <AvatarWithFallback
+                  src={author?.avatarUrl}
+                  name={author?.name ?? '同事'}
+                  shape="circle"
+                  sizeClass="w-8 h-8"
+                  textSizeClass="text-xs"
+                  className="mt-0.5"
+                />
+              ) : (
+                <AgentBotAvatar
+                  agentId={workflow.superAgent.agentId}
+                  agentName={workflow.superAgent.name}
+                  size={32}
+                  thinking={isLatestAgentMsg && autoSimulating}
+                  slotClassName="mt-0.5"
+                />
+              )}
+
+              <div className="min-w-0 flex-1 flex flex-col items-start">
+                <div className="flex items-baseline gap-2 mb-1 min-w-0 max-w-full">
+                  <span className="text-xs font-semibold text-t-text shrink-0">
+                    {isUser ? author?.name ?? '同事' : workflow.superAgent.name}
+                  </span>
+                  {isUser && author?.roleLabel && (
+                    <span className="text-[11px] text-t-muted truncate">
+                      {author.roleLabel}
+                    </span>
+                  )}
+                  <span className="text-[11px] font-mono tabular-nums text-t-muted shrink-0">
+                    {msg.timestamp}
+                  </span>
+                </div>
+
+                <div
+                  className={`max-w-[min(94%,600px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[13px] leading-relaxed transition-all duration-300 ${
+                    isUser
+                      ? 'bg-t-elevated/90 dark:bg-t-elevated border border-t-border/70 text-t-text'
+                      : isLatestAgentMsg && anchorPulseActive
+                      ? 'bg-t-surface border border-t-accent ring-2 ring-t-accent/25 text-t-text shadow-sm'
+                      : 'bg-t-surface border border-black/[0.07] dark:border-white/[0.09] text-t-text shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+                  }`}
+                >
                 {msg.stepSimulation && (() => {
                   const simStepObj = msg.stepSimulation.stepId
                     ? workflow.steps.find((s) => s.id === msg.stepSimulation?.stepId)
@@ -1994,21 +2211,22 @@ export function SuperAgentWorkspace({
                 )}
 
               </div>
+              </div>
             </div>
           );
         })}
 
         {visibleMessages.length > 0 && showTrailingCard && (
-          <div data-slot="turn-action-card" className="animate-message-enter">
+          <div data-slot="turn-action-card" className="pl-[42px] animate-message-enter">
             {renderCardByKind(activeCardKind, true, 'trailing')}
           </div>
         )}
 
         {/* Guided Historical / Pending Station Context Card when user anchors a non-current station */}
         {isGuidedHistoricalOrPending && guidedStep && (
-          <div className="flex flex-col items-start animate-message-enter">
+          <div className="pl-[42px] flex flex-col items-start animate-message-enter">
             <div
-              className={`max-w-[95%] w-full rounded-lg px-3.5 py-2.5 bg-t-surface border transition-all duration-300 space-y-2 ${
+              className={`max-w-[min(95%,600px)] @[720px]/chat:max-w-[880px] w-full rounded-lg px-3.5 py-2.5 bg-t-surface border transition-all duration-300 space-y-2 ${
                 anchorPulseActive
                   ? 'border-t-accent ring-2 ring-t-accent/25'
                   : 'border-t-border-strong'
@@ -2054,7 +2272,13 @@ export function SuperAgentWorkspace({
 
         {sending && (
           <div className="flex items-start gap-2.5 animate-message-enter">
-            <div className="px-3 py-2 rounded-lg bg-t-accent-soft border border-t-accent-border flex items-center gap-2.5 text-xs text-t-text">
+            <AgentBotAvatar
+              agentId={workflow.superAgent.agentId}
+              agentName={workflow.superAgent.name}
+              size={32}
+              thinking
+            />
+            <div className="px-3 py-2 rounded-2xl rounded-tl-sm bg-t-accent-soft border border-t-accent-border flex items-center gap-2.5 text-xs text-t-text">
               <div className="flex items-end gap-0.5 h-3.5" aria-hidden="true">
                 <span className="w-1 h-3 rounded-full bg-t-accent animate-ai-eq-1" />
                 <span className="w-1 h-3.5 rounded-full bg-t-accent animate-ai-eq-2" />
@@ -2084,198 +2308,45 @@ export function SuperAgentWorkspace({
         )}
 
         <div ref={messagesEndRef} />
+        </div>
       </div>
 
       {/* Bottom Conversational Composer */}
-      <div className="px-5 pt-1.5 pb-3 bg-t-subtle space-y-1.5 shrink-0">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {quickPromptsForRole.map((prompt) => (
-            <button
-              key={prompt}
-              type="button"
-              disabled={sending || processingUpload}
-              onClick={() => submitPrompt(prompt)}
-              className="px-2.5 py-1 text-xs font-normal text-t-text-2 bg-t-surface hover:bg-t-accent-soft hover:text-t-accent border border-black/[0.06] dark:border-white/[0.08] shadow-2xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-            >
-              {prompt}
-            </button>
-          ))}
-        </div>
-
-        {(pendingAttachments.length > 0 || uploadNotice) && (
-          <div className="space-y-1.5">
-            {uploadNotice && (
-              <div
-                role="alert"
-                aria-live="assertive"
-                className="px-2.5 py-1 rounded bg-t-warn-soft border border-t-warn-border text-xs text-t-warn flex items-center justify-between gap-2"
-              >
-                <span>{uploadNotice}</span>
-                <button
-                  type="button"
-                  onClick={() => setUploadNotice(null)}
-                  className="text-t-warn hover:text-t-text cursor-pointer"
-                  aria-label="关闭上传提示"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            )}
-
-            {pendingAttachments.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 p-2 rounded-md bg-t-surface border border-t-border">
-                {pendingAttachments.map((att) =>
-                  att.kind === 'image' && att.dataUrl ? (
-                    <div
-                      key={att.id}
-                      className="relative group flex items-center gap-2 pr-6 pl-1 py-1 rounded-md border border-t-accent-border bg-t-accent-soft"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setPreviewAttachment(att)}
-                        className="flex items-center gap-2 text-left cursor-pointer"
-                        title={`预览图片 ${att.name}`}
-                      >
-                        <img
-                          src={att.dataUrl}
-                          alt={att.name}
-                          className="w-9 h-9 rounded object-cover border border-t-border-strong shrink-0"
-                        />
-                        <div className="min-w-0 max-w-[115px]">
-                          <div className="text-[11px] font-medium text-t-text truncate">
-                            {att.name}
-                          </div>
-                          <div className="flex items-center gap-1 text-[11px] font-mono text-t-muted">
-                            <span>{att.sizeLabel}</span>
-                            <AttachmentFormatTag name={att.name} mimeType={att.mimeType} />
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
-                        }
-                        className="absolute top-1 right-1 p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer"
-                        aria-label={`移除 ${att.name}`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div
-                      key={att.id}
-                      className="relative flex items-center pl-2 pr-6 py-1 rounded-md border border-t-border hover:border-t-accent bg-t-elevated text-xs transition-colors"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setPreviewAttachment(att)}
-                        className="flex items-center gap-1.5 py-0.5 text-left cursor-pointer"
-                        title={`预览摘要 ${att.name}`}
-                      >
-                        <AttachmentTypeIcon name={att.name} mimeType={att.mimeType} className="w-3.5 h-3.5" />
-                        <span className="font-medium text-t-text truncate max-w-[130px] hover:underline">
-                          {att.name}
-                        </span>
-                        <AttachmentFormatTag name={att.name} mimeType={att.mimeType} />
-                        <span className="text-[11px] font-mono text-t-muted shrink-0">
-                          {att.sizeLabel}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
-                        }
-                        className="absolute top-1/2 -translate-y-1/2 right-1.5 p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer"
-                        aria-label={`移除 ${att.name}`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  )
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        <form
-          onSubmit={handleSubmitChat}
-          className="bg-t-surface border border-black/[0.08] dark:border-white/[0.12] focus-within:border-t-accent rounded-2xl px-3.5 py-2.5 space-y-2 shadow-sm transition-all"
-        >
-          <textarea
-            rows={2}
-            aria-label="对话输入框"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onPaste={handleComposerPaste}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                submitChatMessage();
-              }
-            }}
-            disabled={sending}
-            placeholder={
-              role === 'executor'
-                ? '咨询要求或上传交付材料...'
-                : role === 'approver'
-                ? '追问风险或上传补充材料...'
-                : '询问进展、下发指令或上传附件...'
-            }
-            className="w-full resize-none text-[13px] text-t-text placeholder:text-t-muted/80 bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed"
-          />
-
-          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/[0.05] dark:border-white/[0.08]">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                type="button"
-                disabled={sending || processingUpload}
-                onClick={() => chatImageInputRef.current?.click()}
-                aria-label="上传图片"
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal text-t-text-2 hover:text-t-accent bg-t-subtle hover:bg-t-accent-soft rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <ImagePlus className="w-3.5 h-3.5 text-t-accent" />
-                <span>图片</span>
-              </button>
-              <button
-                type="button"
-                disabled={sending || processingUpload}
-                onClick={() => chatFileInputRef.current?.click()}
-                aria-label="上传文件"
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal text-t-text-2 hover:text-t-accent bg-t-subtle hover:bg-t-accent-soft rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <Paperclip className="w-3.5 h-3.5 text-t-accent" />
-                <span>文件</span>
-              </button>
-              {processingUpload && (
-                <span className="text-xs text-t-accent inline-flex items-center gap-1">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  <span>解析中...</span>
-                </span>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={
-                sending ||
-                processingUpload ||
-                (!input.trim() && pendingAttachments.length === 0)
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>发送</span>
-            </button>
-          </div>
-        </form>
-      </div>
+      <ChatComposer
+        input={input}
+        onInputChange={setInput}
+        ariaLabel="对话输入框"
+        placeholder={
+          role === 'executor'
+            ? '咨询要求或上传交付材料...'
+            : role === 'approver'
+            ? '追问风险或上传补充材料...'
+            : '询问进展、下发指令或上传附件...'
+        }
+        disabled={sending}
+        processingUpload={processingUpload}
+        quickPrompts={quickPromptsForRole}
+        pendingAttachments={pendingAttachments}
+        uploadNotice={uploadNotice}
+        expanded={composerExpanded}
+        onToggleExpanded={() => setComposerExpanded((prev) => !prev)}
+        onDismissNotice={() => setUploadNotice(null)}
+        onRemoveAttachment={(id) =>
+          setPendingAttachments((prev) => prev.filter((p) => p.id !== id))
+        }
+        onPreviewAttachment={setPreviewAttachment}
+        onPickImages={() => chatImageInputRef.current?.click()}
+        onPickFiles={() => chatFileInputRef.current?.click()}
+        onPaste={handleComposerPaste}
+        onSubmit={submitChatMessage}
+        onQuickPrompt={submitPrompt}
+      />
 
       <AttachmentPreviewModal
         attachment={previewAttachment}
         allAttachments={conversationFiles}
+        agentId={workflow.superAgent.agentId}
+        agentName={workflow.superAgent.name}
         workflowContext={{
           workflowCode: workflow.code,
           workflowTitle: workflow.title,

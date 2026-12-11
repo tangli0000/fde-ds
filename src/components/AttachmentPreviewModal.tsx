@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Bot,
   Download,
   FileCheck2,
   FileText,
@@ -29,11 +28,14 @@ import {
   type PreviewWorkflowContext,
   type PreviewableAttachment,
 } from '../utils/chatAttachments';
+import { AgentBotAvatar } from './AgentBotAvatar';
 import { AttachmentFormatTag, AttachmentTypeIcon } from './AttachmentBits';
 
 interface AttachmentPreviewModalProps {
   attachment: PreviewableAttachment | null;
   allAttachments?: PreviewableAttachment[];
+  agentId?: string;
+  agentName?: string;
   workflowContext?: PreviewWorkflowContext;
   onClose: () => void;
   onSelectAttachment?: (att: PreviewableAttachment) => void;
@@ -76,6 +78,8 @@ export function getAttachmentPreviewKey(att: PreviewableAttachment): string {
 export function AttachmentPreviewModal({
   attachment,
   allAttachments = [],
+  agentId,
+  agentName,
   workflowContext,
   onClose,
   onSelectAttachment,
@@ -419,7 +423,12 @@ export function AttachmentPreviewModal({
             >
               <div className="px-3.5 py-2.5 border-b border-t-border bg-t-surface flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-t-text min-w-0">
-                  <Bot className="w-3.5 h-3.5 text-t-accent shrink-0" />
+                  <AgentBotAvatar
+                    agentId={agentId}
+                    agentName={agentName}
+                    size={18}
+                    thinking={classifying}
+                  />
                   <span className="truncate">AI 类型分组</span>
                   <span className="text-[11px] font-mono tabular-nums font-normal text-t-muted">
                     · {uniqueAttachments.length}

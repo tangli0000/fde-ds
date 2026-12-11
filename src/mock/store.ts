@@ -177,8 +177,17 @@ function findDirectoryPersonByName(name: string): PersonProfile | undefined {
 
 export function getWorkflowMembers(workflow: WorkflowItem): WorkflowMember[] {
   const byId = new Map<string, WorkflowMember>();
+  const agentSteps: WorkflowMember['steps'] = [];
 
   for (const step of workflow.steps) {
+    if (step.nodeType === 'AI' || step.nodeType === 'AI_HUMAN') {
+      agentSteps.push({
+        stepId: step.id,
+        index: step.index,
+        title: step.title,
+        status: step.status,
+      });
+    }
     const names = extractStepHumanNames(step);
     for (const rawName of names) {
       const dir = findDirectoryPersonByName(rawName);
@@ -204,6 +213,7 @@ export function getWorkflowMembers(workflow: WorkflowItem): WorkflowMember[] {
           role: dir?.role ?? step.assigneeRole,
           department: dir?.department,
           avatarUrl: dir?.avatarUrl || step.assigneeAvatar || undefined,
+          kind: 'human',
           source: 'step',
           steps: [stepRef],
         });
@@ -213,11 +223,22 @@ export function getWorkflowMembers(workflow: WorkflowItem): WorkflowMember[] {
 
   for (const added of workflow.addedMembers ?? []) {
     if (!byId.has(added.id)) {
-      byId.set(added.id, { ...added, source: 'added' });
+      byId.set(added.id, { ...added, kind: added.kind ?? 'human', source: 'added' });
     }
   }
 
-  return Array.from(byId.values());
+  const agentMember: WorkflowMember = {
+    id: workflow.superAgent.agentId,
+    name: workflow.superAgent.name,
+    role: workflow.superAgent.title,
+    department: `${workflow.superAgent.processType} · AI 智能体`,
+    kind: 'agent',
+    agentId: workflow.superAgent.agentId,
+    source: 'step',
+    steps: agentSteps,
+  };
+
+  return [agentMember, ...Array.from(byId.values())];
 }
 
 export function getAvailableWorkflowMembers(workflow: WorkflowItem): PersonProfile[] {
@@ -257,6 +278,7 @@ export function addWorkflowMember(
     role: payload.role?.trim() || dirMatch?.role || '协同成员',
     department: payload.department?.trim() || dirMatch?.department || '协作团队',
     avatarUrl: dirMatch?.avatarUrl || undefined,
+    kind: 'human',
     source: 'added',
     addedAt: `今天 ${nowStr}`,
     addedBy: getCurrentUser().name,

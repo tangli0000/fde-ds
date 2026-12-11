@@ -50,9 +50,11 @@ it('displays contract workflow member avatars in Left-3 top bar and lets users o
     '[data-testid="workflow-members-trigger"]'
   ) as HTMLButtonElement | null;
   expect(trigger).not.toBeNull();
-  expect(trigger?.textContent).toContain('人');
+  expect(trigger?.textContent).toContain('6人');
+  expect(trigger?.textContent).not.toContain('Agent');
+  expect(trigger?.querySelector('[data-group-agent-id]')).not.toBeNull();
 
-  // Switch to another contract in Left-2 (wf-1203 only has 李昶) and check avatar group updates
+  // Switch to another contract in Left-2 (wf-1203 has 法脉 Agent + 李昶 = 2人 total) and check avatar group updates
   const targetWfBtn = container.querySelector(
     '[data-workflow-id="wf-1203"]'
   ) as HTMLButtonElement | null;
@@ -65,14 +67,14 @@ it('displays contract workflow member avatars in Left-3 top bar and lets users o
     i < 40 &&
     !container
       .querySelector('[data-testid="workflow-members-trigger"]')
-      ?.textContent?.includes('1人');
+      ?.textContent?.includes('2人');
     i += 1
   ) {
     await flushTicks(25);
   }
-  expect(
-    container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
-  ).toContain('1人');
+  const updatedTriggerText = container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent;
+  expect(updatedTriggerText).toContain('2人');
+  expect(updatedTriggerText).not.toContain('Agent');
 
   // Open the members sidebar
   await act(async () => {
@@ -83,7 +85,15 @@ it('displays contract workflow member avatars in Left-3 top bar and lets users o
 
   const drawer = container.querySelector('[aria-label="合同流程成员侧边栏"]') as HTMLElement | null;
   expect(drawer).not.toBeNull();
-  expect(drawer?.textContent).toContain('李昶');
+  expect(drawer?.textContent).toContain('1 真人 · 1 Agent');
+  const agentSection = drawer?.querySelector('[aria-label="群组 Agent 成员"]');
+  const humanSection = drawer?.querySelector('[aria-label="群组真人成员"]');
+  expect(agentSection).not.toBeNull();
+  expect(agentSection?.textContent).toContain('法脉');
+  expect(agentSection?.textContent).toContain('Agent');
+  expect(humanSection).not.toBeNull();
+  expect(humanSection?.textContent).toContain('李昶');
+  expect(humanSection?.textContent).toContain('真人');
 
   // Open Add Member panel and add a directory member
   const toggleAddBtn = drawer?.querySelector(
@@ -108,7 +118,7 @@ it('displays contract workflow member avatars in Left-3 top bar and lets users o
   expect(drawer?.querySelector('[data-member-id="emp-shen"]')).not.toBeNull();
   expect(
     container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
-  ).toContain('2人');
+  ).toContain('3人');
 
   // Remove the added collaborator cleanly
   const removeShenBtn = drawer?.querySelector(
@@ -124,7 +134,7 @@ it('displays contract workflow member avatars in Left-3 top bar and lets users o
   expect(drawer?.querySelector('[data-member-id="emp-shen"]')).toBeNull();
   expect(
     container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
-  ).toContain('1人');
+  ).toContain('2人');
 
   await act(async () => root.unmount());
   container.remove();

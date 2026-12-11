@@ -3,16 +3,12 @@ import type { ChangeEvent, ClipboardEvent, FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
-  Bot,
   Check,
   Download,
   ExternalLink,
   Eye,
   FileText,
-  ImagePlus,
   Loader2,
-  Paperclip,
-  Send,
   Upload,
   X,
   ZoomIn,
@@ -29,7 +25,9 @@ import {
   MAX_CHAT_FILE_BYTES,
   type PreviewableAttachment,
 } from '../utils/chatAttachments';
+import { AgentBotAvatar } from './AgentBotAvatar';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';
+import { ChatComposer } from './ChatComposer';
 
 interface DraftGuideWorkspaceProps {
   draft: WorkflowDraftSession;
@@ -141,6 +139,7 @@ export function DraftGuideWorkspace({
   const [localCardPreviews, setLocalCardPreviews] = useState<
     Record<string, PreviewableAttachment>
   >({});
+  const [composerExpanded, setComposerExpanded] = useState(false);
 
   const seenMsgIdsRef = useRef<Set<string>>(new Set(draft.messages.map((m) => m.id)));
   const lastDraftIdRef = useRef<string>(draft.draftId);
@@ -158,6 +157,7 @@ export function DraftGuideWorkspace({
       setPendingAttachments([]);
       setLocalCardPreviews({});
       setUploadNotice(null);
+      setComposerExpanded(false);
       return;
     }
 
@@ -307,16 +307,12 @@ export function DraftGuideWorkspace({
     const outgoingAttachments = pendingAttachments;
     setInput('');
     setPendingAttachments([]);
+    setComposerExpanded(false);
     // 附件被拒或读取失败时，原因保留到用户关闭提示或重新选文件。
     await onSendDraftMessage(
       outgoingText,
       outgoingAttachments.length > 0 ? outgoingAttachments : undefined
     );
-  };
-
-  const handleSubmitChat = async (e: FormEvent) => {
-    e.preventDefault();
-    await submitDraftChat();
   };
 
   // 快捷开场白也要带上已选附件，不能静默丢弃。
@@ -414,7 +410,7 @@ export function DraftGuideWorkspace({
 
   return (
     <div
-      className="flex flex-col h-full bg-t-subtle relative"
+      className="@container/chat flex flex-col h-full bg-t-subtle relative"
       onDragOver={(e) => {
         if (e.dataTransfer?.types?.includes('Files')) {
           e.preventDefault();
@@ -471,7 +467,8 @@ export function DraftGuideWorkspace({
       />
 
       {/* Draft Header */}
-      <div className="px-6 py-3 border-b border-t-border shrink-0 space-y-1.5 bg-t-subtle">
+      <div className="px-5 py-3 border-b border-t-border shrink-0 bg-t-subtle">
+        <div className="mx-auto w-full max-w-[1080px] space-y-1.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h1 className="text-[15px] font-semibold text-t-text leading-snug truncate">
@@ -520,41 +517,185 @@ export function DraftGuideWorkspace({
             </button>
           </div>
         </div>
+        </div>
       </div>
 
       {/* Conversational Feed + Guided Launch Card */}
-      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 bg-t-subtle">
+      <div
+        className={
+          composerExpanded
+            ? 'hidden'
+            : 'flex-1 overflow-y-auto px-5 py-4 bg-t-subtle'
+        }
+      >
+        <div className="mx-auto w-full max-w-[1080px] space-y-4">
         {draft.messages.map((msg) => {
           const isUser = msg.role === 'user';
           const shouldTypewrite = !isUser && animatedMsgIds.has(msg.id);
+
+          if (isUser) {
+            const attachments = msg.attachments ?? [];
+            const hasAttachments = attachments.length > 0;
+            const imageAtts = attachments.filter((a) => a.kind === 'image' && a.dataUrl);
+            const fileAtts = attachments.filter((a) => a.kind === 'file' || !a.dataUrl);
+
+            return (
+              <div
+                key={msg.id}
+                className="flex flex-col items-end animate-message-enter"
+              >
+                <div className="flex items-center gap-1.5 mb-1 text-[11px] text-t-muted">
+                  <span>我</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">{msg.timestamp}</span>
+                </div>
+                <div
+                  className={`max-w-[min(86%,540px)] @[720px]/chat:max-w-[min(80%,800px)] rounded-2xl rounded-tr-sm text-[13px] leading-relaxed ${
+                    hasAttachments
+                      ? 'overflow-hidden border shadow-[0_2px_10px_-3px_rgba(15,23,42,0.10)]'
+                      : 'px-3.5 py-2.5 bg-t-cta text-white shadow-[0_1px_2px_rgba(15,23,42,0.14)]'
+                  }`}
+                  style={
+                    hasAttachments
+                      ? {
+                          borderColor: 'color-mix(in srgb, var(--t-accent) 18%, var(--t-border))',
+                        }
+                      : undefined
+                  }
+                >
+                  {(msg.content || hasAttachments) && (
+                    <div className={hasAttachments ? 'px-3.5 py-2.5 bg-t-cta text-white' : ''}>
+                      {msg.content ? (
+                        <div className="whitespace-pre-wrap">{msg.content}</div>
+                      ) : hasAttachments ? (
+                        <div className="text-[12px] font-medium text-white/90">
+                          已发送 {attachments.length} 份材料
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+                  {hasAttachments && (
+                    <div
+                      className="p-2.5 space-y-2 border-t text-t-text"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(180deg, color-mix(in srgb, var(--t-accent-soft) 52%, var(--t-surface)) 0%, var(--t-surface) 100%)',
+                        borderTopColor: 'color-mix(in srgb, var(--t-accent) 14%, var(--t-border))',
+                      }}
+                    >
+                      {imageAtts.length > 0 && (
+                        <div
+                          className={
+                            imageAtts.length === 1
+                              ? 'flex flex-wrap gap-2'
+                              : 'grid grid-cols-2 @[640px]/chat:grid-cols-3 gap-2'
+                          }
+                        >
+                          {imageAtts.map((att) => (
+                            <button
+                              key={att.id}
+                              type="button"
+                              onClick={() => setPreviewAttachment(att)}
+                              className={`group relative overflow-hidden rounded-xl border border-t-border bg-t-surface text-left hover:border-t-accent transition-all cursor-pointer shadow-2xs ${
+                                imageAtts.length === 1 ? 'w-48' : 'w-full'
+                              }`}
+                              title={`点击查看大图：${att.name}`}
+                            >
+                              <div className="relative aspect-[16/10] w-full bg-t-elevated overflow-hidden">
+                                <img
+                                  src={att.dataUrl}
+                                  alt={att.name}
+                                  className="w-full h-full object-cover block transition-transform duration-200 group-hover:scale-[1.03]"
+                                />
+                                <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                                  <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-[11px] text-t-text-2 bg-t-surface border-t border-t-border/75">
+                                <span className="truncate font-medium">{att.name}</span>
+                                <Eye className="w-3 h-3 shrink-0 text-t-muted group-hover:text-t-accent transition-colors" />
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {fileAtts.length > 0 && (
+                        <div
+                          className={
+                            fileAtts.length >= 2
+                              ? 'grid grid-cols-1 sm:grid-cols-2 gap-1.5'
+                              : 'flex flex-wrap gap-1.5'
+                          }
+                        >
+                          {fileAtts.map((att) => (
+                            <div
+                              key={att.id}
+                              className={`group/file flex items-center justify-between gap-1 rounded-lg border border-t-border/90 bg-t-surface/95 text-t-text hover:border-t-accent hover:bg-t-accent-soft/30 text-[11px] max-w-full transition-colors shadow-2xs ${
+                                fileAtts.length >= 2 ? 'w-full min-w-0' : 'inline-flex'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setPreviewAttachment(att)}
+                                className="flex flex-1 items-center gap-1.5 px-2.5 py-1.5 min-w-0 cursor-pointer text-left"
+                                title="点击查看附件摘要"
+                              >
+                                <FileText className="w-3.5 h-3.5 shrink-0 text-t-accent" />
+                                <span className="truncate font-medium">
+                                  {att.name}
+                                </span>
+                                <span className="ml-auto pl-1 text-[11px] font-mono shrink-0 text-t-muted">
+                                  {att.sizeLabel}
+                                </span>
+                                <Eye className="w-3 h-3 shrink-0 text-t-muted group-hover/file:text-t-accent transition-colors" />
+                              </button>
+                              {att.dataUrl && (
+                                <a
+                                  href={att.dataUrl}
+                                  download={att.name}
+                                  className="mr-1 p-1 rounded-md transition-colors shrink-0 text-t-muted hover:text-t-accent hover:bg-t-elevated"
+                                  title={`下载 ${att.name}`}
+                                  aria-label={`下载 ${att.name}`}
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          }
+
           return (
             <div
               key={msg.id}
-              className={`flex flex-col animate-message-enter ${
-                isUser ? 'items-end' : 'items-start'
-              }`}
+              className="flex items-start gap-2.5 animate-message-enter"
             >
-              <div className="flex items-center gap-1.5 mb-1 text-[11px] text-t-muted">
-                {!isUser && <Bot className="w-3 h-3 text-t-accent" />}
-                <span>{isUser ? '我' : draft.agentName}</span>
-                <span aria-hidden="true">·</span>
-                <span className="text-t-accent">发起引导</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">{msg.timestamp}</span>
-              </div>
+              <AgentBotAvatar
+                agentId={draft.agentId}
+                agentName={draft.agentName}
+                size={32}
+                slotClassName="mt-0.5"
+              />
 
-              <div
-                className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
-                  isUser
-                    ? 'bg-t-cta text-white shadow-[0_1px_2px_rgba(15,23,42,0.14)]'
-                    : 'bg-t-subtle border border-t-border text-t-text'
-                }`}
-              >
-                {isUser ? (
-                  <div className="whitespace-pre-wrap">{msg.content}</div>
-                ) : (
+              <div className="min-w-0 flex-1 flex flex-col items-start">
+                <div className="flex items-baseline gap-2 mb-1">
+                  <span className="text-xs font-semibold text-t-text">
+                    {draft.agentName}
+                  </span>
+                  <span className="text-[11px] text-t-accent">发起引导</span>
+                  <span className="text-[11px] font-mono tabular-nums text-t-muted">
+                    {msg.timestamp}
+                  </span>
+                </div>
+
+                <div className="max-w-[min(94%,600px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[13px] leading-relaxed bg-t-surface border border-black/[0.07] dark:border-white/[0.09] text-t-text shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                   <ProgressiveDraftText text={msg.content} animate={shouldTypewrite} />
-                )}
 
                 {msg.attachments && msg.attachments.length > 0 && (
                   <div className="mt-2.5 space-y-2">
@@ -656,12 +797,14 @@ export function DraftGuideWorkspace({
                   </div>
                 )}
               </div>
+              </div>
             </div>
           );
         })}
 
         {/* Inline Guided Workflow Initiation Card */}
-        <div className="w-full max-w-[600px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
+        <div className="pl-[42px]">
+        <div className="w-full max-w-[600px] @[720px]/chat:max-w-[880px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
           <div className="px-3.5 py-2.5 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-t-text truncate">
               发起引导卡 · {firstStep ? `第 1 站 ${firstStep.title}` : draft.templateWorkflow.category}
@@ -910,10 +1053,17 @@ export function DraftGuideWorkspace({
             </div>
           </form>
         </div>
+        </div>
 
         {sending && (
           <div className="flex items-start gap-2.5 animate-message-enter">
-            <div className="px-3 py-2 rounded-lg bg-t-accent-soft border border-t-accent-border flex items-center gap-2.5 text-xs text-t-text">
+            <AgentBotAvatar
+              agentId={draft.agentId}
+              agentName={draft.agentName}
+              size={32}
+              thinking
+            />
+            <div className="px-3 py-2 rounded-2xl rounded-tl-sm bg-t-accent-soft border border-t-accent-border flex items-center gap-2.5 text-xs text-t-text">
               <div className="flex items-end gap-0.5 h-3.5" aria-hidden="true">
                 <span className="w-1 h-3 rounded-full bg-t-accent animate-ai-eq-1" />
                 <span className="w-1 h-3.5 rounded-full bg-t-accent animate-ai-eq-2" />
@@ -934,187 +1084,39 @@ export function DraftGuideWorkspace({
         )}
 
         <div ref={messagesEndRef} />
+        </div>
       </div>
 
       {/* Bottom Conversational Composer */}
-      <div className="px-5 pt-2 pb-4 bg-t-subtle space-y-2 shrink-0">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {starterPrompts.map((prompt) => (
-            <button
-              key={prompt}
-              type="button"
-              disabled={sending || launching}
-              onClick={() => void submitDraftPrompt(prompt)}
-              className="px-2.5 py-1 text-[11px] font-normal text-t-text-2 bg-t-surface hover:bg-t-accent-soft hover:text-t-accent border border-black/[0.06] dark:border-white/[0.08] shadow-2xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-            >
-              {prompt}
-            </button>
-          ))}
-        </div>
-
-        {(pendingAttachments.length > 0 || uploadNotice) && (
-          <div className="space-y-1.5">
-            {uploadNotice && (
-              <div className="px-2.5 py-1 rounded bg-t-warn-soft border border-t-warn-border text-[11px] text-t-warn flex items-center justify-between gap-2">
-                <span>{uploadNotice}</span>
-                <button
-                  type="button"
-                  onClick={() => setUploadNotice(null)}
-                  className="text-t-warn hover:text-t-text cursor-pointer"
-                  aria-label="关闭上传提示"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            )}
-
-            {pendingAttachments.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 p-2 rounded-md bg-t-surface border border-t-border">
-                {pendingAttachments.map((att) =>
-                  att.kind === 'image' && att.dataUrl ? (
-                    <div
-                      key={att.id}
-                      className="relative group flex items-center gap-2 pr-6 pl-1 py-1 rounded-md border border-t-accent-border bg-t-accent-soft"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setPreviewAttachment(att)}
-                        className="flex items-center gap-2 text-left cursor-pointer"
-                        title={`预览图片 ${att.name}`}
-                      >
-                        <img
-                          src={att.dataUrl}
-                          alt={att.name}
-                          className="w-9 h-9 rounded object-cover border border-t-border-strong shrink-0"
-                        />
-                        <div className="min-w-0 max-w-[115px]">
-                          <div className="text-[11px] font-medium text-t-text truncate">
-                            {att.name}
-                          </div>
-                          <div className="text-[11px] font-mono text-t-muted">
-                            {att.sizeLabel}
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
-                        }
-                        className="absolute top-1 right-1 p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer"
-                        aria-label={`移除 ${att.name}`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div
-                      key={att.id}
-                      className="relative flex items-center pl-2 pr-6 py-1 rounded-md border border-t-border hover:border-t-accent bg-t-elevated text-[11px] transition-colors"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setPreviewAttachment(att)}
-                        className="flex items-center gap-1.5 py-0.5 text-left cursor-pointer"
-                        title={`预览摘要 ${att.name}`}
-                      >
-                        <FileText className="w-3.5 h-3.5 text-t-accent shrink-0" />
-                        <span className="font-medium text-t-text truncate max-w-[130px] hover:underline">
-                          {att.name}
-                        </span>
-                        <span className="text-[11px] font-mono text-t-muted shrink-0">
-                          {att.sizeLabel}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingAttachments((prev) => prev.filter((p) => p.id !== att.id))
-                        }
-                        className="absolute top-1/2 -translate-y-1/2 right-1.5 p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer"
-                        aria-label={`移除 ${att.name}`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  )
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        <form
-          onSubmit={handleSubmitChat}
-          className="bg-t-surface border border-t-border-strong focus-within:border-t-accent rounded-2xl px-3.5 py-2.5 space-y-2 shadow-[0_2px_6px_rgba(15,23,42,0.04)] transition-all"
-        >
-          <textarea
-            rows={2}
-            aria-label="临时引导对话输入框"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onPaste={handleComposerPaste}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void submitDraftChat();
-              }
-            }}
-            disabled={sending || launching}
-            placeholder={`向 ${draft.agentName} 描述要发起的${draft.templateWorkflow.category}事项，或上传合同/账单自动提取字段...`}
-            className="w-full resize-none text-[13px] text-t-text placeholder:text-t-muted/80 bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed"
-          />
-
-          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/[0.06] dark:border-white/[0.08]">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                type="button"
-                disabled={sending || launching || processingUpload}
-                onClick={() => chatImageInputRef.current?.click()}
-                aria-label="上传图片"
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-t-text-2 hover:text-t-accent bg-t-surface hover:bg-t-accent-soft border border-black/[0.07] dark:border-white/[0.08] rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <ImagePlus className="w-3.5 h-3.5 text-t-accent" />
-                <span>图片</span>
-              </button>
-              <button
-                type="button"
-                disabled={sending || launching || processingUpload}
-                onClick={() => chatFileInputRef.current?.click()}
-                aria-label="上传文件"
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-t-text-2 hover:text-t-accent bg-t-surface hover:bg-t-accent-soft border border-black/[0.07] dark:border-white/[0.08] rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <Paperclip className="w-3.5 h-3.5 text-t-accent" />
-                <span>文件</span>
-              </button>
-              {processingUpload && (
-                <span className="text-[11px] text-t-accent inline-flex items-center gap-1">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  <span>解析中...</span>
-                </span>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={
-                sending ||
-                launching ||
-                processingUpload ||
-                (!input.trim() && pendingAttachments.length === 0)
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-t-cta hover:bg-t-cta-hover rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>发送</span>
-            </button>
-          </div>
-        </form>
-      </div>
+      <ChatComposer
+        input={input}
+        onInputChange={setInput}
+        ariaLabel="临时引导对话输入框"
+        placeholder={`向 ${draft.agentName} 描述要发起的${draft.templateWorkflow.category}事项，或上传合同/账单自动提取字段...`}
+        disabled={sending || launching}
+        processingUpload={processingUpload}
+        quickPrompts={starterPrompts}
+        pendingAttachments={pendingAttachments}
+        uploadNotice={uploadNotice}
+        expanded={composerExpanded}
+        onToggleExpanded={() => setComposerExpanded((prev) => !prev)}
+        onDismissNotice={() => setUploadNotice(null)}
+        onRemoveAttachment={(id) =>
+          setPendingAttachments((prev) => prev.filter((p) => p.id !== id))
+        }
+        onPreviewAttachment={setPreviewAttachment}
+        onPickImages={() => chatImageInputRef.current?.click()}
+        onPickFiles={() => chatFileInputRef.current?.click()}
+        onPaste={handleComposerPaste}
+        onSubmit={submitDraftChat}
+        onQuickPrompt={submitDraftPrompt}
+      />
 
       <AttachmentPreviewModal
         attachment={previewAttachment}
         allAttachments={allDraftAttachments}
+        agentId={draft.agentId}
+        agentName={draft.agentName}
         workflowContext={{
           workflowTitle: draft.title || draft.templateWorkflow.title,
           workflowCategory: draft.templateWorkflow.category,

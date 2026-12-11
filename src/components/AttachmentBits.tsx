@@ -1,12 +1,16 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  ChevronDown,
   Eye,
   FileArchive,
   FileImage,
   FileJson,
   FileSpreadsheet,
   FileText,
+  LayoutGrid,
   Paperclip,
+  X,
+  ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
 import type { AttachmentFormat, PreviewableAttachment } from '../utils/chatAttachments';
@@ -158,7 +162,7 @@ function formatCounts(files: PreviewableAttachment[]) {
     }));
 }
 
-/** 对话顶部的文件汇总栏：总览格式分布，横向列出会话内全部附件与提及文档。 */
+/** 对话顶部的文件汇总栏：紧凑无滚动条预览 + 点击展开网格面板浏览与筛选全部图片与文件。 */
 export function ConversationFileSummary({
   files,
   onPreview,
@@ -166,55 +170,274 @@ export function ConversationFileSummary({
   files: PreviewableAttachment[];
   onPreview: (att: PreviewableAttachment) => void;
 }) {
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [filterFormat, setFilterFormat] = useState<'all' | AttachmentFormat>('all');
+  const rootRef = useRef<HTMLDivElement>(null);
   const counts = formatCounts(files);
+
+  useEffect(() => {
+    if (files.length === 0) {
+      setVaultOpen(false);
+    }
+  }, [files.length]);
+
+  useEffect(() => {
+    if (!vaultOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setVaultOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setVaultOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [vaultOpen]);
+
+  const inlinePreviewFiles = files.slice(0, 3);
+  const hiddenCount = Math.max(0, files.length - 2);
+  const filteredFiles =
+    filterFormat === 'all'
+      ? files
+      : files.filter((f) => getAttachmentFormat(f.name, f.mimeType) === filterFormat);
+  const imageItems = filteredFiles.filter(
+    (f) => getAttachmentFormat(f.name, f.mimeType) === 'image' && Boolean(f.dataUrl)
+  );
+  const docItems = filteredFiles.filter(
+    (f) => !(getAttachmentFormat(f.name, f.mimeType) === 'image' && Boolean(f.dataUrl))
+  );
+
   return (
     <div
+      ref={rootRef}
       aria-label="对话文件汇总"
-      className="flex shrink-0 items-center gap-3 overflow-hidden border-b border-t-border bg-t-subtle px-6 py-1.5"
+      className="relative z-20 shrink-0 border-b border-t-border bg-t-subtle px-5 py-1.5"
     >
-      <div className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-t-text">
-        <Paperclip className="h-3.5 w-3.5 text-t-accent" />
-        <span>文件</span>
-        <span className="font-mono tabular-nums text-t-accent">{files.length}</span>
-      </div>
-      {counts.length > 0 && (
-        <div className="hidden shrink-0 items-center gap-1 sm:flex">
-          {counts.map(({ format, label, count }) => (
-            <span
-              key={format}
-              className={`inline-flex items-center gap-0.5 rounded border px-1 py-[1px] text-[11px] font-medium leading-[14px] ${TAG_TONE[format]}`}
-            >
-              {label}
-              <span className="font-mono tabular-nums opacity-75">{count}</span>
-            </span>
-          ))}
+      <div className="mx-auto flex w-full max-w-[1080px] items-center gap-2.5">
+        <div className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-t-text">
+          <Paperclip className="h-3.5 w-3.5 text-t-accent" />
+          <span>文件</span>
+          <span className="font-mono tabular-nums text-t-accent">{files.length}</span>
         </div>
-      )}
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-        {files.length === 0 ? (
-          <span className="truncate text-[11px] text-t-muted">
-            对话中暂无文件，上传附件或在正文提及文件名后自动归集
-          </span>
-        ) : (
-          files.map((file) => (
-            <button
-              key={`${file.name}-${file.sizeLabel}-${file.origin || ''}`}
-              type="button"
-              onClick={() => onPreview(file)}
-              title={`预览 ${file.name}`}
-              className="group/file inline-flex max-w-[240px] shrink-0 items-center gap-1.5 rounded-md border border-t-border bg-t-input px-1.5 py-1 text-[11px] text-t-text transition-colors hover:border-t-accent hover:bg-t-accent-soft cursor-pointer"
-            >
-              <AttachmentTypeIcon name={file.name} mimeType={file.mimeType} className="h-3 w-3" />
-              <span className="truncate font-medium">{file.name}</span>
-              <AttachmentFormatTag name={file.name} mimeType={file.mimeType} />
-              {file.origin === 'mention' && (
-                <span className="shrink-0 text-[11px] text-t-muted">提及</span>
-              )}
-              <Eye className="h-3 w-3 shrink-0 text-t-accent opacity-0 transition-opacity group-hover/file:opacity-100" />
-            </button>
-          ))
+
+        {counts.length > 0 && (
+          <div className="hidden shrink-0 items-center gap-1 sm:flex">
+            {counts.map(({ format, label, count }) => {
+              const isActiveFilter = vaultOpen && filterFormat === format;
+              return (
+                <button
+                  key={format}
+                  type="button"
+                  onClick={() => {
+                    if (vaultOpen && filterFormat === format) {
+                      setVaultOpen(false);
+                    } else {
+                      setFilterFormat(format);
+                      setVaultOpen(true);
+                    }
+                  }}
+                  title={`筛选查看${label} (${count})`}
+                  className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-[1px] text-[11px] font-medium leading-[14px] cursor-pointer transition-all ${
+                    TAG_TONE[format]
+                  } ${isActiveFilter ? 'ring-1 ring-t-accent' : 'hover:brightness-95'}`}
+                >
+                  {label}
+                  <span className="font-mono tabular-nums opacity-75">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+          {files.length === 0 ? (
+            <span className="truncate text-[11px] text-t-muted">
+              对话中暂无文件，上传附件或在正文提及文件名后自动归集
+            </span>
+          ) : (
+            inlinePreviewFiles.map((file, idx) => {
+              const isImageWithData =
+                getAttachmentFormat(file.name, file.mimeType) === 'image' && Boolean(file.dataUrl);
+              return (
+                <button
+                  key={`${file.name}-${file.sizeLabel}-${file.origin || ''}`}
+                  type="button"
+                  onClick={() => onPreview(file)}
+                  title={`预览 ${file.name}`}
+                  className={`group/file min-w-0 max-w-[200px] items-center gap-1.5 rounded-md border border-t-border bg-t-input px-1.5 py-0.5 text-[11px] text-t-text transition-colors hover:border-t-accent hover:bg-t-accent-soft cursor-pointer ${
+                    idx === 2 ? 'hidden @[720px]/chat:inline-flex' : 'inline-flex'
+                  }`}
+                >
+                  {isImageWithData ? (
+                    <img
+                      src={file.dataUrl}
+                      alt=""
+                      className="h-4 w-4 shrink-0 rounded-[3px] object-cover border border-black/10 dark:border-white/10"
+                    />
+                  ) : (
+                    <AttachmentTypeIcon name={file.name} mimeType={file.mimeType} className="h-3.5 w-3.5" />
+                  )}
+                  <span className="truncate font-medium">{file.name}</span>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {files.length > 0 && (
+          <button
+            type="button"
+            data-testid="file-vault-toggle"
+            aria-expanded={vaultOpen}
+            onClick={() => {
+              if (vaultOpen) {
+                setVaultOpen(false);
+              } else {
+                setFilterFormat('all');
+                setVaultOpen(true);
+              }
+            }}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              vaultOpen
+                ? 'border-t-accent bg-t-accent-soft text-t-accent'
+                : 'border-t-border-strong/80 bg-t-surface text-t-text-2 hover:border-t-accent hover:text-t-accent'
+            }`}
+          >
+            <LayoutGrid className="h-3 w-3 shrink-0" />
+            <span>{hiddenCount > 0 ? `全部 (${files.length})` : '视图'}</span>
+            <ChevronDown
+              className={`h-3 w-3 shrink-0 transition-transform duration-150 ${
+                vaultOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
         )}
       </div>
+
+      {/* Anchored Grid File & Image Vault Popover */}
+      {vaultOpen && files.length > 0 && (
+        <div
+          role="dialog"
+          aria-label="会话文件列表"
+          className="absolute inset-x-5 top-full mt-1.5 z-40 animate-panel-enter"
+        >
+          <div className="mx-auto w-full max-w-[1080px] rounded-xl border border-t-border-strong bg-t-surface shadow-[0_14px_38px_-10px_rgba(15,23,42,0.18)] dark:shadow-[0_18px_42px_-10px_rgba(0,0,0,0.55)] overflow-hidden">
+            <div className="px-3.5 py-2 border-b border-t-border bg-t-subtle/85 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setFilterFormat('all')}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                    filterFormat === 'all'
+                      ? 'bg-t-cta text-white'
+                      : 'text-t-text-2 hover:bg-t-elevated'
+                  }`}
+                >
+                  全部 {files.length}
+                </button>
+                {counts.map(({ format, label, count }) => (
+                  <button
+                    key={format}
+                    type="button"
+                    onClick={() => setFilterFormat(format)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                      filterFormat === format
+                        ? 'bg-t-cta text-white'
+                        : 'text-t-text-2 hover:bg-t-elevated'
+                    }`}
+                  >
+                    {label} {count}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                aria-label="关闭文件列表"
+                onClick={() => setVaultOpen(false)}
+                className="p-1 rounded-md text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="max-h-[320px] overflow-y-auto p-3 space-y-3">
+              {imageItems.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
+                  {imageItems.map((file) => (
+                    <button
+                      key={`grid-${file.name}-${file.sizeLabel}-${file.origin || ''}`}
+                      type="button"
+                      onClick={() => {
+                        setVaultOpen(false);
+                        onPreview(file);
+                      }}
+                      className="group relative rounded-lg border border-t-border bg-t-subtle overflow-hidden text-left hover:border-t-accent transition-all cursor-pointer"
+                    >
+                      <div className="relative aspect-[4/3] w-full bg-t-elevated overflow-hidden">
+                        <img
+                          src={file.dataUrl}
+                          alt={file.name}
+                          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                        />
+                        <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+                          <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                        </span>
+                      </div>
+                      <div className="px-2 py-1.5 flex items-center justify-between gap-1.5 bg-t-surface">
+                        <span className="truncate text-[11px] font-medium text-t-text">
+                          {file.name}
+                        </span>
+                        <span className="text-[10px] font-mono text-t-muted shrink-0">
+                          {file.sizeLabel}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {docItems.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {docItems.map((file) => (
+                    <button
+                      key={`doc-${file.name}-${file.sizeLabel}-${file.origin || ''}`}
+                      type="button"
+                      onClick={() => {
+                        setVaultOpen(false);
+                        onPreview(file);
+                      }}
+                      className="group flex items-center justify-between gap-2.5 rounded-lg border border-t-border bg-t-subtle/60 hover:bg-t-accent-soft/50 hover:border-t-accent px-2.5 py-2 text-left transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="w-7 h-7 rounded-md bg-t-surface border border-t-border flex items-center justify-center shrink-0">
+                          <AttachmentTypeIcon name={file.name} mimeType={file.mimeType} className="w-4 h-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-medium text-t-text">
+                            {file.name}
+                          </span>
+                          <span className="flex items-center gap-1.5 text-[10.5px] text-t-muted font-mono tabular-nums">
+                            <span>{file.sizeLabel}</span>
+                            {file.origin === 'mention' && <span>· 正文提及</span>}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        <Eye className="w-3.5 h-3.5 text-t-accent opacity-0 group-hover:opacity-100 transition-opacity" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

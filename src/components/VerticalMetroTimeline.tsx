@@ -5,14 +5,23 @@ import {
   ArrowUpRight,
   BellRing,
   CalendarRange,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Clock,
+  Cpu,
   ExternalLink,
   FileText,
+  GitBranch,
   Hourglass,
   MessageSquare,
   Pause,
   RotateCcw,
+  Sparkles,
   TrainFront,
+  User,
   X,
 } from 'lucide-react';
 import type {
@@ -24,7 +33,10 @@ import type {
   WorkflowStep,
 } from '../types/workflow';
 import { isApproverStation, isLitigationLine } from '../utils/roleScope';
-import { WorkflowGanttPanel } from './WorkflowGanttPanel';
+import {
+  WorkflowGanttPanel,
+  computeWorkflowDurationSummary,
+} from './WorkflowGanttPanel';
 import { useActivePalette, useIsDark, type PaletteOption } from '../hooks/useTheme';
 
 interface VerticalMetroTimelineProps {
@@ -117,6 +129,15 @@ function buildTimelineSegments(steps: WorkflowStep[]): TimelineSegment[] {
     }
   }
   return segments;
+}
+
+function groupParallelLanes(branches: WorkflowStep[]): Array<[number, WorkflowStep[]]> {
+  const lanes = new Map<number, WorkflowStep[]>();
+  for (const branch of branches) {
+    const lane = branch.lane ?? 0;
+    lanes.set(lane, [...(lanes.get(lane) ?? []), branch]);
+  }
+  return [...lanes.entries()].sort((a, b) => a[0] - b[0]);
 }
 
 /**
@@ -360,6 +381,59 @@ function buildNodeToNodeBezierPath(
 }
 
 /**
+ * Clean bus-style rounded elbow when parallel branches stack vertically in narrow split view.
+ */
+function buildStackedBranchForkPath(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): string {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  if (Math.abs(dx) < 2) {
+    return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+  const r = Math.min(13, Math.max(4, Math.abs(dx) * 0.5), Math.max(4, Math.abs(dy) * 0.45));
+  if (dy <= r + 4) {
+    const midY = (y1 + y2) / 2;
+    return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+  const dirX = dx >= 0 ? 1 : -1;
+  return [
+    `M ${x1.toFixed(1)} ${y1.toFixed(1)}`,
+    `L ${x1.toFixed(1)} ${(y2 - r).toFixed(1)}`,
+    `Q ${x1.toFixed(1)} ${y2.toFixed(1)}, ${(x1 + dirX * r).toFixed(1)} ${y2.toFixed(1)}`,
+    `L ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+  ].join(' ');
+}
+
+function buildStackedBranchMergePath(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): string {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  if (Math.abs(dx) < 2) {
+    return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+  const r = Math.min(13, Math.max(4, Math.abs(dx) * 0.5), Math.max(4, Math.abs(dy) * 0.45));
+  if (dy <= r + 4) {
+    const midY = (y1 + y2) / 2;
+    return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+  const dirX = dx >= 0 ? 1 : -1;
+  return [
+    `M ${x1.toFixed(1)} ${y1.toFixed(1)}`,
+    `L ${(x2 - dirX * r).toFixed(1)} ${y1.toFixed(1)}`,
+    `Q ${x2.toFixed(1)} ${y1.toFixed(1)}, ${x2.toFixed(1)} ${(y1 + r).toFixed(1)}`,
+    `L ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+  ].join(' ');
+}
+
+/**
  * Node-to-node smooth Bezier rollback return corridor along dedicated non-overlapping left outer lane.
  */
 function buildNodeToNodeRollbackPath(
@@ -467,6 +541,16 @@ function getMetroLineIdentity(
   };
 }
 
+function isBrightHex(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.64;
+}
+
 function getNodeTypeMeta(nodeType: NodeType): {
   label: string;
   textClass: string;
@@ -526,10 +610,10 @@ function getEngineBannerMeta(workflow: WorkflowItem): {
   textClass: string;
 } {
   const state = workflow.engineState || 'running';
-  if (state === 'completed') {
+  if (workflow.stage === 'completed' || state === 'completed') {
     return { label: '正点抵终', textClass: 'text-t-ok' };
   }
-  if (state === 'blocked') {
+  if (workflow.stage === 'blocked' || state === 'blocked') {
     return { label: '区间红灯', textClass: 'text-t-danger' };
   }
   if (state === 'paused') {
@@ -570,14 +654,11 @@ function getRailStroke(
   if (status === 'completed') {
     return {
       color: lineColor,
-      casingColor: `${lineColor}2A`,
-      flowOverlayColor: isDark ? '#F1F5F999' : '#FFFFFFB8',
-      animated: true,
+      casingColor: `${lineColor}24`,
+      animated: false,
       dashed: false,
-      dasharray: '10 14',
-      flowClass: 'animate-rail-flow-gentle',
-      showParticle: true,
-      particleDur: '2.8s',
+      showParticle: false,
+      particleDur: '0s',
       direction: 'down',
       isPaused: false,
     };
@@ -585,13 +666,13 @@ function getRailStroke(
   if (status === 'blocked') {
     return {
       color: dangerCol,
-      casingColor: isDark ? 'rgba(239, 68, 68, 0.24)' : '#FEE2E2',
+      casingColor: isDark ? 'rgba(239, 68, 68, 0.22)' : '#FEE2E2',
       animated: true,
       dashed: true,
       dasharray: '4 4',
       flowClass: 'animate-rail-blocked',
       showParticle: true,
-      particleDur: '1.1s',
+      particleDur: '1.15s',
       direction: 'down',
       isPaused: false,
     };
@@ -599,13 +680,13 @@ function getRailStroke(
   if (status === 'stalled') {
     return {
       color: warnCol,
-      casingColor: isDark ? 'rgba(245, 158, 11, 0.24)' : '#FEF3C7',
+      casingColor: isDark ? 'rgba(245, 158, 11, 0.22)' : '#FEF3C7',
       animated: true,
       dashed: true,
-      dasharray: '8 4 2 4',
+      dasharray: '7 4 2 4',
       flowClass: 'animate-rail-stalled',
       showParticle: true,
-      particleDur: '2.5s',
+      particleDur: '2.4s',
       direction: 'down',
       isPaused: false,
     };
@@ -616,7 +697,7 @@ function getRailStroke(
       casingColor: elevatedCol,
       animated: false,
       dashed: true,
-      dasharray: '5 4',
+      dasharray: '4 4',
       flowClass: undefined,
       showParticle: false,
       particleDur: '0s',
@@ -627,7 +708,7 @@ function getRailStroke(
   if (status === 'rolled_back') {
     return {
       color: accentCol,
-      casingColor: `${accentCol}30`,
+      casingColor: `${accentCol}26`,
       animated: true,
       dashed: true,
       dasharray: '4 4',
@@ -648,19 +729,19 @@ function getRailStroke(
             ? 'rgba(245, 158, 11, 0.24)'
             : '#FEF3C7'
           : `${lineColor}2E`,
-      flowOverlayColor: isDark ? '#F1F5F9BF' : '#FFFFFFCC',
+      flowOverlayColor: isDark ? '#FFFFFFD9' : '#FFFFFFBF',
       animated: true,
       dashed: false,
-      dasharray: '6 8',
+      dasharray: '5 9',
       flowClass: 'animate-rail-flow',
       showParticle: true,
-      particleDur: '1.25s',
+      particleDur: '1.2s',
       direction: 'down',
       isPaused: false,
     };
   }
   return {
-    color: isDark ? '#3B4254' : '#CBD5E1',
+    color: isDark ? 'rgba(148, 163, 184, 0.30)' : '#CBD5E1',
     casingColor: borderCol,
     animated: false,
     dashed: false,
@@ -671,51 +752,6 @@ function getRailStroke(
     direction: 'down',
     isPaused: false,
   };
-}
-
-/**
- * Transit Map Interchange Transfer Icon (换乘站 ⇄ 标识)
- */
-function TransferHubGlyph({
-  size = 24,
-  borderColor = '#0F172A',
-  isDark = false,
-  surfaceColor,
-}: {
-  size?: number;
-  borderColor?: string;
-  isDark?: boolean;
-  surfaceColor?: string;
-}) {
-  const arrowStroke = isDark ? '#F1F5F9' : '#0F172A';
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <circle
-        cx="12"
-        cy="12"
-        r="10.2"
-        fill={surfaceColor ?? (isDark ? '#131926' : '#FFFFFF')}
-        stroke={borderColor}
-        strokeWidth="2.2"
-      />
-      <path
-        d="M 7.5 9.5 L 16 9.5 L 13.8 7.3"
-        fill="none"
-        stroke={arrowStroke}
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M 16.5 14.5 L 8 14.5 L 10.2 16.7"
-        fill="none"
-        stroke={arrowStroke}
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 export function VerticalMetroTimeline({
@@ -737,7 +773,13 @@ export function VerticalMetroTimeline({
   const [hoveredStepId, setHoveredStepId] = useState<string | null>(null);
   const [rollbackPreviewTargetId, setRollbackPreviewTargetId] = useState<string | null>(null);
   const [showLegend, setShowLegend] = useState(false);
-  const [showGantt, setShowGantt] = useState(true);
+  const [legendPopoverLayout, setLegendPopoverLayout] = useState<{
+    left: number;
+    width: number;
+    placeBelow: boolean;
+  } | null>(null);
+  const [activeRightView, setActiveRightView] = useState<'flow' | 'gantt'>('flow');
+  const [isWideStage, setIsWideStage] = useState(false);
   const [hoveredConnector, setHoveredConnector] = useState<ConnectorHoverInfo | null>(null);
   const [transitionPulses, setTransitionPulses] = useState<
     Record<string, { origin: 'blocked' | 'awaiting_approval'; nonce: number }>
@@ -748,9 +790,47 @@ export function VerticalMetroTimeline({
     statusById: Record<string, StepStatus>;
   } | null>(null);
   const pulseTimersRef = useRef<Record<string, number>>({});
+  const stageRootRef = useRef<HTMLDivElement | null>(null);
+  const flowCanvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const legendTriggerRef = useRef<HTMLButtonElement | null>(null);
   const stationRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const plateBoxRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const roundelRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const canvasInnerRef = useRef<HTMLDivElement | null>(null);
+
+  const updateLegendPosition = useCallback(() => {
+    const trigger = legendTriggerRef.current;
+    const flowWrap = flowCanvasWrapRef.current;
+    if (!trigger || !flowWrap) {
+      setLegendPopoverLayout(null);
+      return;
+    }
+    const triggerRect = trigger.getBoundingClientRect();
+    const flowRect = flowWrap.getBoundingClientRect();
+    if (triggerRect.width === 0 || flowRect.width === 0) {
+      setLegendPopoverLayout(null);
+      return;
+    }
+    const margin = 12;
+    const width = Math.min(260, Math.max(196, flowRect.width - margin * 2));
+    const minLeft = flowRect.left + margin - triggerRect.left;
+    const maxLeft = flowRect.right - margin - width - triggerRect.left;
+    const preferredLeft = triggerRect.width - width;
+    const left = Math.max(minLeft, Math.min(preferredLeft, maxLeft));
+    const spaceAbove = triggerRect.top - flowRect.top;
+    const spaceBelow = flowRect.bottom - triggerRect.bottom;
+    const placeBelow = spaceAbove < 168 && spaceBelow >= 168;
+    setLegendPopoverLayout({ left, width, placeBelow });
+  }, []);
+
+  useEffect(() => {
+    if (!showLegend) return;
+    updateLegendPosition();
+    window.addEventListener('resize', updateLegendPosition);
+    return () => {
+      window.removeEventListener('resize', updateLegendPosition);
+    };
+  }, [showLegend, updateLegendPosition]);
 
   const [crossPulseId, setCrossPulseId] = useState<string | null>(null);
   const [canvasBox, setCanvasBox] = useState<{ width: number; height: number }>({
@@ -765,12 +845,40 @@ export function VerticalMetroTimeline({
   }, [workflow.id, role]);
 
   useEffect(() => {
+    if (activeRightView === 'gantt') {
+      setShowLegend(false);
+      setHoveredConnector(null);
+    }
+  }, [activeRightView]);
+
+  useEffect(() => {
+    const el = stageRootRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const syncStageWidth = () => {
+      const next = el.getBoundingClientRect().width >= 760;
+      setIsWideStage((prev) => (prev === next ? prev : next));
+    };
+    syncStageWidth();
+    const ro = new ResizeObserver(syncStageWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
     if (!highlightedStepId) return;
+    setActiveRightView('flow');
     setExpandedStepId(highlightedStepId);
     setCrossPulseId(highlightedStepId);
     const el = stationRefs.current[highlightedStepId];
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      window.requestAnimationFrame(() => {
+        stationRefs.current[highlightedStepId]?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'nearest',
+        });
+      });
     }
     const timer = window.setTimeout(() => {
       setCrossPulseId((curr) => (curr === highlightedStepId ? null : curr));
@@ -875,6 +983,27 @@ export function VerticalMetroTimeline({
     return map;
   }, [displaySteps]);
 
+  const stepTrackColorById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const seg of segments) {
+      if (seg.kind === 'single') {
+        map.set(seg.step.id, lineIdentity.color);
+      } else {
+        const laneGroups = groupParallelLanes(seg.branches);
+        laneGroups.forEach(([, laneSteps], laneIdx) => {
+          const laneColor =
+            lineIdentity.extraBranchColors[
+              laneIdx % lineIdentity.extraBranchColors.length
+            ];
+          for (const br of laneSteps) {
+            map.set(br.id, laneColor);
+          }
+        });
+      }
+    }
+    return map;
+  }, [segments, lineIdentity]);
+
   const completedCount = displaySteps.filter((s) => s.status === 'completed').length;
   const progressPercent =
     displaySteps.length > 0
@@ -894,14 +1023,9 @@ export function VerticalMetroTimeline({
     : undefined;
   const terminalStation = displaySteps[displaySteps.length - 1];
   const selectedStep = expandedStepId ? stepById.get(expandedStepId) : undefined;
-  // The approver may pre-read an approval station that has not reached her yet.
-  const canPreReview = Boolean(
-    onPreReview &&
-      role === 'approver' &&
-      selectedStep &&
-      selectedStep.status !== 'completed' &&
-      selectedStep.status !== 'awaiting_approval' &&
-      isApproverStation(selectedStep)
+  const durationSummary = useMemo(
+    () => computeWorkflowDurationSummary(workflow, displaySteps),
+    [workflow, displaySteps]
   );
 
   useEffect(() => {
@@ -924,7 +1048,7 @@ export function VerticalMetroTimeline({
 
   const railGutterWidth = useMemo(() => {
     if (allocatedRollbacks.maxChannels <= 0) return 38;
-    return Math.min(72, 38 + allocatedRollbacks.maxChannels * 10);
+    return Math.min(72, 42 + allocatedRollbacks.maxChannels * 9);
   }, [allocatedRollbacks.maxChannels]);
 
   // Measure real DOM center coordinates of every visible station circle & card bounds inside canvasInnerRef
@@ -945,7 +1069,7 @@ export function VerticalMetroTimeline({
           radius: Math.max(10, Math.min(nRect.width, nRect.height) / 2),
         };
       }
-      const cardEl = stationRefs.current[step.id];
+      const cardEl = plateBoxRefs.current[step.id] || stationRefs.current[step.id];
       if (cardEl) {
         const bRect = cardEl.getBoundingClientRect();
         nextBoxes[step.id] = {
@@ -1018,9 +1142,10 @@ export function VerticalMetroTimeline({
       window.cancelAnimationFrame(raf);
       window.clearTimeout(timer);
     };
-  }, [measureAllNodes, expandedStepId, showLegend, showGantt, workflow.id, role]);
+  }, [measureAllNodes, expandedStepId, showLegend, activeRightView, isWideStage, workflow.id, role]);
 
   useEffect(() => {
+    if (activeRightView !== 'flow') return;
     const container = canvasInnerRef.current;
     if (!container || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
@@ -1028,11 +1153,40 @@ export function VerticalMetroTimeline({
     });
     ro.observe(container);
     return () => ro.disconnect();
-  }, [measureAllNodes]);
+  }, [measureAllNodes, activeRightView]);
 
   // Build unified 1:1 node-to-node SVG paths across the entire canvas
   const routedTracks = useMemo<RoutedTrackSegment[]>(() => {
     const tracks: RoutedTrackSegment[] = [];
+
+    // Connect sequential steps inside each parallel lane
+    for (const seg of segments) {
+      if (seg.kind !== 'parallel_group') continue;
+      const laneGroups = groupParallelLanes(seg.branches);
+      laneGroups.forEach(([, laneSteps], laneIdx) => {
+        const laneColor =
+          lineIdentity.extraBranchColors[laneIdx % lineIdentity.extraBranchColors.length];
+        for (let k = 0; k < laneSteps.length - 1; k++) {
+          const cur = laneSteps[k];
+          const nxt = laneSteps[k + 1];
+          const a = nodeCoords[cur.id];
+          const b = nodeCoords[nxt.id];
+          if (!a || !b) continue;
+          tracks.push({
+            id: `lane-${cur.id}-${nxt.id}`,
+            kind: 'trunk',
+            fromStep: cur,
+            toStep: nxt,
+            pathD: buildNodeToNodeBezierPath(a.x, a.y, b.x, b.y, 'trunk'),
+            rail: getRailStroke(cur.status || 'pending', laneColor, isDark, pt),
+            strokeWidth: 2.75,
+            routeTitle: `${cur.branchLabel || `支线 ${laneIdx + 1}`}：${String(cur.index).padStart(2, '0')} → ${String(nxt.index).padStart(2, '0')} ${nxt.title}`,
+            timingStep: cur,
+            timingTarget: nxt,
+          });
+        }
+      });
+    }
 
     for (let idx = 0; idx < segments.length - 1; idx++) {
       const seg = segments[idx];
@@ -1049,7 +1203,7 @@ export function VerticalMetroTimeline({
           toStep: nextSeg.step,
           pathD: buildNodeToNodeBezierPath(a.x, a.y, b.x, b.y, 'trunk'),
           rail: getRailStroke(seg.step.status, lineIdentity.color, isDark, pt),
-          strokeWidth: 5,
+          strokeWidth: 3.1,
           routeTitle: `${String(seg.step.index).padStart(2, '0')} ${seg.step.title} → ${String(nextSeg.step.index).padStart(2, '0')} ${nextSeg.step.title}`,
           timingStep: seg.step,
           timingTarget: nextSeg.step,
@@ -1057,34 +1211,32 @@ export function VerticalMetroTimeline({
       } else if (seg.kind === 'single' && nextSeg.kind === 'parallel_group') {
         const a = nodeCoords[seg.step.id];
         if (!a) continue;
+        const laneGroups = groupParallelLanes(nextSeg.branches);
+        const laneFirsts = laneGroups.map(([, laneSteps]) => laneSteps[0]).filter(Boolean);
+        const firstCoords = laneFirsts.map((br) => nodeCoords[br.id]).filter(Boolean);
+        const isStacked =
+          firstCoords.length > 1 &&
+          firstCoords.every((c) => Math.abs(c.x - firstCoords[0].x) < 12);
+
         const forkCard = cardBoxes[seg.step.id];
-        const topRowTop = nextSeg.branches.reduce((minT, br) => {
+        const topRowTop = laneFirsts.reduce((minT, br) => {
           const box = cardBoxes[br.id];
           return box ? Math.min(minT, box.top) : minT;
         }, Infinity);
         const gapTop = (forkCard ? forkCard.bottom : a.y + 18) + 3;
         const gapBottom = (Number.isFinite(topRowTop) ? topRowTop : a.y + 52) - 3;
 
-        const branchCount = nextSeg.branches.length;
-        const ranked = nextSeg.branches
-          .map((br, bIdx) => {
+        const ranked = laneFirsts
+          .map((br) => {
             const b = nodeCoords[br.id];
-            return {
-              br,
-              bIdx,
-              b,
-              dx: b ? Math.abs(b.x - a.x) : 0,
-            };
+            return { br, dx: b ? Math.abs(b.x - a.x) : 0 };
           })
           .sort((u, v) => v.dx - u.dx);
 
-        nextSeg.branches.forEach((br, bIdx) => {
+        laneFirsts.forEach((br, laneIdx) => {
           const b = nodeCoords[br.id];
           if (!b) return;
-          const rank = Math.max(
-            0,
-            ranked.findIndex((r) => r.br.id === br.id)
-          );
+          const rank = Math.max(0, ranked.findIndex((r) => r.br.id === br.id));
           const offAxis = Math.abs(b.x - a.x) >= 2;
           const maxSafeStem = forkCard ? forkCard.left - 8 : a.x + 14;
           const stemX = offAxis
@@ -1092,23 +1244,25 @@ export function VerticalMetroTimeline({
             : a.x;
 
           const brColor =
-            lineIdentity.extraBranchColors[
-              bIdx % lineIdentity.extraBranchColors.length
-            ];
+            lineIdentity.extraBranchColors[laneIdx % lineIdentity.extraBranchColors.length];
+          const pathD = isStacked
+            ? buildStackedBranchForkPath(a.x, a.y, b.x, b.y)
+            : buildNodeToNodeBezierPath(a.x, a.y, b.x, b.y, 'fork', {
+                laneRank: rank,
+                gapTop,
+                gapBottom,
+                stemX,
+              });
+
           tracks.push({
             id: `fork-${seg.step.id}-${br.id}`,
             kind: 'fork',
             fromStep: seg.step,
             toStep: br,
-            pathD: buildNodeToNodeBezierPath(a.x, a.y, b.x, b.y, 'fork', {
-              laneRank: rank,
-              gapTop,
-              gapBottom,
-              stemX,
-            }),
+            pathD,
             rail: getRailStroke(br.status || 'pending', brColor, isDark, pt),
-            strokeWidth: branchCount >= 3 ? 3.8 : 4.6,
-            routeTitle: `${br.branchLabel || `支线 ${bIdx + 1}`}：${String(seg.step.index).padStart(2, '0')} → ${String(br.index).padStart(2, '0')} ${br.title}`,
+            strokeWidth: laneFirsts.length >= 3 ? 2.6 : 2.85,
+            routeTitle: `${br.branchLabel || `支线 ${laneIdx + 1}`}：${String(seg.step.index).padStart(2, '0')} → ${String(br.index).padStart(2, '0')} ${br.title}`,
             timingStep: br,
             timingTarget: br,
           });
@@ -1116,6 +1270,15 @@ export function VerticalMetroTimeline({
       } else if (seg.kind === 'parallel_group' && nextSeg.kind === 'single') {
         const b = nodeCoords[nextSeg.step.id];
         if (!b) continue;
+        const laneGroups = groupParallelLanes(seg.branches);
+        const laneLasts = laneGroups
+          .map(([, laneSteps]) => laneSteps[laneSteps.length - 1])
+          .filter(Boolean);
+        const lastCoords = laneLasts.map((br) => nodeCoords[br.id]).filter(Boolean);
+        const isStacked =
+          lastCoords.length > 1 &&
+          lastCoords.every((c) => Math.abs(c.x - lastCoords[0].x) < 12);
+
         const mergeCard = cardBoxes[nextSeg.step.id];
         const parallelBottom = seg.branches.reduce((maxB, br) => {
           const box = cardBoxes[br.id];
@@ -1124,24 +1287,17 @@ export function VerticalMetroTimeline({
         const gapTop = (parallelBottom > 0 ? parallelBottom : b.y - 44) + 3;
         const gapBottom = (mergeCard ? mergeCard.top : b.y - 16) - 3;
 
-        const branchCount = seg.branches.length;
-        const ranked = seg.branches
+        const ranked = laneLasts
           .map((br) => {
             const a = nodeCoords[br.id];
-            return {
-              br,
-              dx: a ? Math.abs(b.x - a.x) : 0,
-            };
+            return { br, dx: a ? Math.abs(b.x - a.x) : 0 };
           })
           .sort((u, v) => v.dx - u.dx);
 
-        seg.branches.forEach((br, bIdx) => {
+        laneLasts.forEach((br, laneIdx) => {
           const a = nodeCoords[br.id];
           if (!a) return;
-          const rank = Math.max(
-            0,
-            ranked.findIndex((r) => r.br.id === br.id)
-          );
+          const rank = Math.max(0, ranked.findIndex((r) => r.br.id === br.id));
           const offAxis = Math.abs(b.x - a.x) >= 2;
           const maxSafeStem = mergeCard ? mergeCard.left - 8 : b.x + 14;
           const stemX = offAxis
@@ -1149,48 +1305,52 @@ export function VerticalMetroTimeline({
             : b.x;
 
           const brColor =
-            lineIdentity.extraBranchColors[
-              bIdx % lineIdentity.extraBranchColors.length
-            ];
+            lineIdentity.extraBranchColors[laneIdx % lineIdentity.extraBranchColors.length];
+          const pathD = isStacked
+            ? buildStackedBranchMergePath(a.x, a.y, b.x, b.y)
+            : buildNodeToNodeBezierPath(a.x, a.y, b.x, b.y, 'merge', {
+                laneRank: rank,
+                gapTop,
+                gapBottom,
+                stemX,
+              });
+
           tracks.push({
             id: `merge-${br.id}-${nextSeg.step.id}`,
             kind: 'merge',
             fromStep: br,
             toStep: nextSeg.step,
-            pathD: buildNodeToNodeBezierPath(a.x, a.y, b.x, b.y, 'merge', {
-              laneRank: rank,
-              gapTop,
-              gapBottom,
-              stemX,
-            }),
+            pathD,
             rail: getRailStroke(br.status || 'pending', brColor, isDark, pt),
-            strokeWidth: branchCount >= 3 ? 3.8 : 4.6,
-            routeTitle: `${br.branchLabel || `支线 ${bIdx + 1}`} 并轨 → ${String(nextSeg.step.index).padStart(2, '0')} ${nextSeg.step.title}`,
+            strokeWidth: laneLasts.length >= 3 ? 2.6 : 2.85,
+            routeTitle: `${br.branchLabel || `支线 ${laneIdx + 1}`} 并轨 → ${String(nextSeg.step.index).padStart(2, '0')} ${nextSeg.step.title}`,
             timingStep: br,
             timingTarget: nextSeg.step,
           });
         });
       } else if (seg.kind === 'parallel_group' && nextSeg.kind === 'parallel_group') {
-        seg.branches.forEach((br, bIdx) => {
-          const nextBr =
-            nextSeg.branches[Math.min(bIdx, nextSeg.branches.length - 1)];
-          const a = nodeCoords[br.id];
-          const b = nextBr ? nodeCoords[nextBr.id] : undefined;
-          if (!a || !b || !nextBr) return;
+        const curLanes = groupParallelLanes(seg.branches);
+        const nxtLanes = groupParallelLanes(nextSeg.branches);
+        curLanes.forEach(([, curSteps], laneIdx) => {
+          const cur = curSteps[curSteps.length - 1];
+          const nxtSteps = nxtLanes[Math.min(laneIdx, nxtLanes.length - 1)]?.[1];
+          const nextBr = nxtSteps?.[0];
+          if (!cur || !nextBr) return;
+          const a = nodeCoords[cur.id];
+          const b = nodeCoords[nextBr.id];
+          if (!a || !b) return;
           const brColor =
-            lineIdentity.extraBranchColors[
-              bIdx % lineIdentity.extraBranchColors.length
-            ];
+            lineIdentity.extraBranchColors[laneIdx % lineIdentity.extraBranchColors.length];
           tracks.push({
-            id: `trunk-${br.id}-${nextBr.id}`,
+            id: `trunk-${cur.id}-${nextBr.id}`,
             kind: 'trunk',
-            fromStep: br,
+            fromStep: cur,
             toStep: nextBr,
             pathD: buildNodeToNodeBezierPath(a.x, a.y, b.x, b.y, 'trunk'),
-            rail: getRailStroke(br.status || 'pending', brColor, isDark, pt),
-            strokeWidth: 4.4,
-            routeTitle: `${String(br.index).padStart(2, '0')} ${br.title} → ${String(nextBr.index).padStart(2, '0')} ${nextBr.title}`,
-            timingStep: br,
+            rail: getRailStroke(cur.status || 'pending', brColor, isDark, pt),
+            strokeWidth: 2.75,
+            routeTitle: `${String(cur.index).padStart(2, '0')} ${cur.title} → ${String(nextBr.index).padStart(2, '0')} ${nextBr.title}`,
+            timingStep: cur,
             timingTarget: nextBr,
           });
         });
@@ -1203,7 +1363,7 @@ export function VerticalMetroTimeline({
       const toCoord = nodeCoords[loop.toStep.id];
       if (!fromCoord || !toCoord) continue;
       const baseLeft = Math.min(fromCoord.x, toCoord.x);
-      const laneX = Math.max(6, baseLeft - 24 - loop.channel * 10);
+      const laneX = Math.max(6, baseLeft - 24 - loop.channel * 8);
       const { pathD, arrowPoints } = buildNodeToNodeRollbackPath(
         fromCoord,
         toCoord,
@@ -1218,17 +1378,17 @@ export function VerticalMetroTimeline({
         arrowPoints,
         rail: {
           color: pt.accent,
-          casingColor: `${pt.accent}30`,
+          casingColor: `${pt.accent}24`,
           animated: true,
           dashed: true,
-          dasharray: '4 3',
+          dasharray: '3 3.5',
           flowClass: 'animate-rollback-flow',
           showParticle: false,
           particleDur: '1.4s',
           direction: 'up',
           isPaused: false,
         },
-        strokeWidth: 2.2,
+        strokeWidth: 1.75,
         routeTitle: `折返联络线：${String(loop.fromStep.index).padStart(2, '0')} ${loop.fromStep.title} ↩ ${String(loop.toStep.index).padStart(2, '0')} ${loop.toStep.title}`,
         timingStep: loop.fromStep,
         timingTarget: loop.toStep,
@@ -1256,10 +1416,10 @@ export function VerticalMetroTimeline({
 
   const renderStationRoundel = (
     step: WorkflowStep,
-    isTerminal: boolean,
-    isStart: boolean,
+    _isTerminal: boolean,
+    _isStart: boolean,
     trackColor = lineIdentity.color,
-    boxWidth = 36
+    boxWidth = 38
   ) => {
     const isCompleted = step.status === 'completed';
     const isBlocked = step.status === 'blocked';
@@ -1268,12 +1428,12 @@ export function VerticalMetroTimeline({
     const isRolledBack = step.status === 'rolled_back';
     const isActive = step.status === 'active';
     const isAwaiting = step.status === 'awaiting_approval';
-    const isInterchange =
-      step.routeKind === 'parallel_fork' || step.routeKind === 'merge_join';
+    const isFrontier = isActive || isBlocked || isAwaiting || isStalled || isRolledBack;
     const nodePulse = transitionPulses[step.id];
-    const paddingLeft = Math.max(0, boxWidth - 36);
+    const paddingLeft = Math.max(0, boxWidth - 38);
+    const stepNo = String(step.index).padStart(2, '0');
 
-    const ringColor = isBlocked
+    const focalColor = isBlocked
       ? pt.danger
       : isStalled || isAwaiting
       ? pt.warn
@@ -1283,45 +1443,41 @@ export function VerticalMetroTimeline({
       ? pt.accent
       : isCompleted
       ? trackColor
-      : pt.muted;
+      : 'var(--t-border-strong)';
 
-    const circleBg = isBlocked
-      ? 'var(--t-danger-soft)'
-      : isActive || isRolledBack
-      ? pt.softBg
-      : isAwaiting || isStalled
-      ? 'var(--t-warn-soft)'
-      : pt.surface;
+    const isSelected = expandedStepId === step.id || highlightedStepId === step.id;
 
-    const ledDotClass = isActive
-      ? 'w-2.5 h-2.5 bg-t-accent animate-led-breathe-blue'
-      : isBlocked
-      ? 'w-2.5 h-2.5 bg-t-danger animate-led-blink-red'
-      : isAwaiting || isStalled
-      ? 'w-2 h-2 bg-t-warn animate-led-pulse-amber'
-      : isRolledBack
-      ? 'w-2 h-2 bg-t-accent'
-      : isPaused
-      ? 'w-2 h-2 bg-t-muted'
+    const dialTextColor = isFrontier
+      ? isBrightHex(focalColor)
+        ? '#09090B'
+        : '#FFFFFF'
       : isCompleted
-      ? 'w-2 h-2'
-      : 'w-1.5 h-1.5 bg-t-border-strong';
+      ? isDark
+        ? focalColor
+        : `color-mix(in srgb, ${focalColor} 88%, #09090B)`
+      : undefined;
 
-    const ledTitle = isActive
-      ? '运行中指示灯（呼吸态蓝色）'
-      : isBlocked
-      ? '阻塞告警指示灯（闪烁红色）'
-      : isAwaiting
-      ? '待审批指示灯'
-      : isStalled
-      ? '缓行滞站指示灯'
+    const dialBackground = isFrontier
+      ? `linear-gradient(145deg, color-mix(in srgb, ${focalColor} 92%, white), ${focalColor})`
       : isCompleted
-      ? '已过站指示灯'
-      : '未达站待机指示灯';
+      ? `radial-gradient(circle at 30% 25%, color-mix(in srgb, ${focalColor} ${isDark ? '24%' : '14%'}, var(--t-surface)), color-mix(in srgb, ${focalColor} ${isDark ? '12%' : '6%'}, var(--t-surface)))`
+      : undefined;
+
+    const selectedHalo = isSelected
+      ? `0 0 0 3.5px color-mix(in srgb, ${focalColor} ${isDark ? '26%' : '16%'}, transparent), 0 0 14px -1px color-mix(in srgb, ${focalColor} ${isDark ? '52%' : '36%'}, transparent)`
+      : undefined;
+
+    const beaconShadow = isSelected
+      ? selectedHalo
+      : isFrontier
+      ? `0 4px 14px -3px color-mix(in srgb, ${focalColor} ${isDark ? '50%' : '38%'}, transparent)`
+      : isCompleted
+      ? `0 1px 4px -1px color-mix(in srgb, ${trackColor} 22%, transparent)`
+      : undefined;
 
     return (
       <div
-        className="relative z-20 flex items-center justify-center h-8 overflow-visible shrink-0"
+        className="relative z-20 flex items-center justify-center pt-1.5 overflow-visible shrink-0"
         style={{ width: boxWidth, paddingLeft }}
       >
         {nodePulse && (
@@ -1331,8 +1487,8 @@ export function VerticalMetroTimeline({
             style={{ paddingLeft }}
             aria-hidden="true"
           >
-            <span className="w-7 h-7 rounded-full border-2 border-t-accent bg-t-accent/20 animate-node-outward-pulse-1" />
-            <span className="absolute w-7 h-7 rounded-full border-2 border-t-cta animate-node-outward-pulse-2" />
+            <span className="w-9 h-9 rounded-full border-2 border-t-accent bg-t-accent/15 animate-node-outward-pulse-1" />
+            <span className="absolute w-9 h-9 rounded-full border-2 border-t-cta animate-node-outward-pulse-2" />
           </span>
         )}
 
@@ -1340,62 +1496,658 @@ export function VerticalMetroTimeline({
           ref={(el) => {
             roundelRefs.current[step.id] = el;
           }}
-          title={ledTitle}
+          title={getStatusText(step)}
           className="relative z-10 flex items-center justify-center"
         >
-          {/* Real subway circular station roundel */}
           <div
-            className={`relative flex items-center justify-center rounded-full transition-all duration-200 ring-2 ring-t-surface shadow-2xs ${
-              isStart || isTerminal || isInterchange ? 'w-[30px] h-[30px]' : 'w-[26px] h-[26px]'
-            } ${isPaused ? 'border-dashed' : 'border-solid'} ${
-              isActive
+            className={`relative flex items-center justify-center rounded-full transition-all duration-200 font-mono tabular-nums leading-none ring-[3.5px] ring-t-shell ${
+              isFrontier
+                ? 'w-8 h-8 text-[11px] font-bold border-0'
+                : isCompleted
+                ? 'w-7 h-7 text-[10.5px] font-bold border-[1.75px]'
+                : isPaused
+                ? 'w-7 h-7 text-[10px] font-semibold bg-t-elevated/85 text-t-muted border-[1.5px] border-dashed border-t-border-strong'
+                : 'w-7 h-7 text-[10px] font-semibold bg-t-surface text-t-text-3 border-[1.5px]'
+            } ${isSelected ? 'scale-[1.08]' : ''} ${
+              !isSelected && isActive
                 ? 'animate-active-halo'
-                : isStalled
+                : !isSelected && isBlocked
+                ? 'animate-led-blink-red'
+                : !isSelected && isStalled
                 ? 'animate-stall-halo'
                 : ''
             }`}
             style={{
-              backgroundColor: circleBg,
-              borderWidth: isInterchange ? 3 : 3,
-              borderColor: ringColor,
+              backgroundColor: !isFrontier && !isCompleted && !isPaused ? 'var(--t-surface)' : undefined,
+              backgroundImage: dialBackground,
+              borderColor: !isFrontier && !isPaused ? focalColor : undefined,
+              color: dialTextColor,
+              boxShadow: beaconShadow,
             }}
           >
-            {/* Outer concentric ring collar for interchange / start / terminal subway stations */}
-            {(isInterchange || isStart || isTerminal) && (
-              <span
-                className="pointer-events-none absolute -inset-[4.5px] rounded-full border-[1.5px]"
-                style={{
-                  borderColor: isInterchange
-                    ? isCompleted || isActive
-                      ? ringColor
-                      : pt.muted
-                    : `${ringColor}66`,
-                }}
-                aria-hidden="true"
-              />
-            )}
-
-            {/* Internal micro status indicator light (LED) inside every station */}
-            {isInterchange ? (
-              <TransferHubGlyph
-                size={24}
-                borderColor={isCompleted || isActive ? ringColor : pt.muted}
-                isDark={isDark}
-                surfaceColor={pt.surface}
-              />
-            ) : (
-              <span
-                className={`relative z-10 rounded-full transition-all duration-200 flex items-center justify-center ${ledDotClass}`}
-                style={isCompleted ? { backgroundColor: trackColor } : undefined}
-              >
-                {(isActive || isBlocked) && (
-                  <span className="w-[3px] h-[3px] rounded-full bg-white/85 -translate-x-[1px] -translate-y-[1px]" />
-                )}
-              </span>
-            )}
+            <span>{stepNo}</span>
           </div>
         </div>
       </div>
+    );
+  };
+
+  const renderNodeDetailPanel = (
+    step: WorkflowStep,
+    variant: 'inline' | 'inspector'
+  ) => {
+    const stepCanPreReview = Boolean(
+      onPreReview &&
+        role === 'approver' &&
+        step.status !== 'completed' &&
+        step.status !== 'awaiting_approval' &&
+        isApproverStation(step)
+    );
+    const isInspector = variant === 'inspector';
+    const isCompleted = step.status === 'completed';
+    const isBlocked = step.status === 'blocked';
+    const isStalled = step.status === 'stalled';
+    const isPaused = step.status === 'paused';
+    const isAwaiting = step.status === 'awaiting_approval';
+    const isRolledBack = step.status === 'rolled_back';
+    const isActive = step.status === 'active';
+
+    const trackColor = stepTrackColorById.get(step.id) ?? lineIdentity.color;
+    const statusAccent = isBlocked
+      ? pt.danger
+      : isStalled || isAwaiting
+      ? pt.warn
+      : isPaused
+      ? pt.muted
+      : isActive || isRolledBack
+      ? pt.accent
+      : isCompleted
+      ? trackColor
+      : pt.muted;
+    const statusPillColor = isCompleted ? pt.ok : statusAccent;
+    const dialTextColor =
+      step.status !== 'pending' && !isPaused
+        ? isDark
+          ? statusAccent
+          : `color-mix(in srgb, ${statusAccent} 88%, #09090B)`
+        : undefined;
+    const meta = getNodeTypeMeta(step.nodeType);
+    const NodeIcon =
+      step.nodeType === 'AI' ? Cpu : step.nodeType === 'AI_HUMAN' ? Sparkles : User;
+
+    const showAiRoleTask = Boolean(
+      (role === 'manager' ||
+        litigationAllVisible ||
+        (role === 'executor' && !step.humanTask)) &&
+        step.aiRoleTask
+    );
+    const showHumanTask = Boolean(step.humanTask);
+    const showAiOutput = Boolean(
+      (role === 'manager' || role === 'approver' || litigationAllVisible) &&
+        step.aiOutput
+    );
+    const showTimingBlock = Boolean(
+      step.completedAt ||
+        step.durationLabel ||
+        (step.dwellHours && step.expectedHours)
+    );
+    const hasActions = Boolean(
+      (step.externalAction && onOpenExternalStep) || onGuideToChat
+    );
+
+    const dwellPct =
+      step.dwellHours && step.expectedHours
+        ? Math.min(100, Math.round((step.dwellHours / step.expectedHours) * 100))
+        : 0;
+    const isOverrun = Boolean(
+      step.dwellHours && step.expectedHours && step.dwellHours > step.expectedHours
+    );
+    const overrunHours =
+      step.dwellHours && step.expectedHours && step.dwellHours > step.expectedHours
+        ? Number((step.dwellHours - step.expectedHours).toFixed(1))
+        : 0;
+
+    const currentIdx = displaySteps.findIndex((s) => s.id === step.id);
+    const prevStep = currentIdx > 0 ? displaySteps[currentIdx - 1] : null;
+    const nextStep =
+      currentIdx >= 0 && currentIdx < displaySteps.length - 1
+        ? displaySteps[currentIdx + 1]
+        : null;
+
+    const jumpToStep = (target: WorkflowStep) => {
+      setExpandedStepId(target.id);
+      onHighlightStep?.(target.id);
+      stationRefs.current[target.id]?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    };
+
+    return (
+      <section
+        aria-label="节点详情"
+        onClick={(e) => e.stopPropagation()}
+        className={
+          isInspector
+            ? 'flex flex-col flex-1 min-h-0 bg-t-surface'
+            : 'bg-t-subtle/45 animate-panel-enter'
+        }
+      >
+        {isInspector ? (
+          <>
+            {/* Top Status Hairline matching left station accent */}
+            <div
+              aria-hidden="true"
+              className="h-[2.5px] w-full shrink-0"
+              style={{
+                backgroundImage: `linear-gradient(90deg, ${statusAccent} 0%, color-mix(in srgb, ${statusAccent} 20%, transparent) 100%)`,
+              }}
+            />
+
+            {/* Inspector Utility Navigation Bar */}
+            <div className="px-4 py-2 border-b border-t-border/70 bg-t-surface flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-t-muted">
+                <span className="font-semibold text-t-text-2">节点档案</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  第 {String(step.index).padStart(2, '0')} / {String(displaySteps.length).padStart(2, '0')} 站
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={!prevStep}
+                  onClick={() => prevStep && jumpToStep(prevStep)}
+                  title={prevStep ? `上一站：${prevStep.title}` : '已是首站'}
+                  aria-label="上一站"
+                  className="p-1 rounded-md text-t-text-2 hover:bg-t-elevated hover:text-t-text disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!nextStep}
+                  onClick={() => nextStep && jumpToStep(nextStep)}
+                  title={nextStep ? `下一站：${nextStep.title}` : '已是末站'}
+                  aria-label="下一站"
+                  className="p-1 rounded-md text-t-text-2 hover:bg-t-elevated hover:text-t-text disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-px h-3.5 bg-t-border mx-0.5" aria-hidden="true" />
+                <button
+                  type="button"
+                  aria-label="关闭节点详情"
+                  title="关闭节点详情"
+                  onClick={() => {
+                    setExpandedStepId(null);
+                    onHighlightStep?.(null);
+                  }}
+                  className="p-1 rounded-md text-t-muted hover:bg-t-elevated hover:text-t-text transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Inspector Hero Station Identity */}
+            <div
+              className="px-4 py-3.5 border-b border-t-border shrink-0"
+              style={{
+                backgroundImage: `radial-gradient(ellipse 90% 100% at 0% 0%, color-mix(in srgb, ${statusAccent} ${isDark ? '14%' : '8%'}, transparent), transparent 72%)`,
+              }}
+            >
+              <div className="flex items-start gap-3">
+                <div
+                  className={`relative w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-mono text-[11px] font-bold tabular-nums ${
+                    step.status === 'pending'
+                      ? 'bg-t-surface text-t-text-3 border-[1.5px] border-t-border-strong'
+                      : isPaused
+                      ? 'bg-t-elevated text-t-muted border-[1.5px] border-dashed border-t-border-strong'
+                      : 'border-[1.75px]'
+                  }`}
+                  style={
+                    step.status !== 'pending' && !isPaused
+                      ? {
+                          backgroundImage: `radial-gradient(circle at 30% 25%, color-mix(in srgb, ${statusAccent} ${isDark ? '24%' : '15%'}, var(--t-surface)), color-mix(in srgb, ${statusAccent} ${isDark ? '12%' : '7%'}, var(--t-surface)))`,
+                          borderColor: statusAccent,
+                          color: dialTextColor,
+                        }
+                      : undefined
+                  }
+                >
+                  {String(step.index).padStart(2, '0')}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-[14.5px] font-bold text-t-text leading-snug tracking-tight">
+                      {step.title}
+                    </h3>
+                    <span
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold shrink-0 whitespace-nowrap"
+                      style={{
+                        color: statusPillColor,
+                        backgroundColor: `color-mix(in srgb, ${statusPillColor} ${isDark ? '20%' : '11%'}, var(--t-surface))`,
+                      }}
+                    >
+                      {isCompleted ? (
+                        <Check className="w-3 h-3 shrink-0" />
+                      ) : (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: statusPillColor }}
+                        />
+                      )}
+                      {getStatusText(step)}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-t-text-2">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <User className="w-3 h-3 text-t-muted shrink-0" />
+                      <span>
+                        {step.assigneeName}
+                        {step.isMyStep ? '（我）' : ''}
+                      </span>
+                    </span>
+                    <span className={`inline-flex items-center gap-1 font-medium ${meta.textClass}`}>
+                      <NodeIcon className="w-3 h-3 shrink-0" />
+                      <span>{meta.label}</span>
+                    </span>
+                    {step.branchLabel && (
+                      <span className="inline-flex items-center gap-1 text-t-muted">
+                        <GitBranch className="w-3 h-3 shrink-0" />
+                        <span>{step.branchLabel}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          /* Inline Sub-Header inside unified station card */
+          <div className="px-3.5 py-2 border-b border-t-border/70 bg-t-subtle/75 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="inline-flex items-center px-1.5 py-[1px] rounded text-[10.5px] font-mono font-semibold tabular-nums shrink-0 border"
+                style={{
+                  color: dialTextColor ?? statusAccent,
+                  backgroundColor: `color-mix(in srgb, ${statusAccent} ${isDark ? '18%' : '10%'}, var(--t-surface))`,
+                  borderColor: `color-mix(in srgb, ${statusAccent} ${isDark ? '34%' : '22%'}, transparent)`,
+                }}
+              >
+                {String(step.index).padStart(2, '0')} / {String(displaySteps.length).padStart(2, '0')}
+              </span>
+              <span className="text-[11px] font-semibold text-t-text whitespace-nowrap">
+                节点详情
+              </span>
+              {step.branchLabel && (
+                <span className="text-[10.5px] text-t-muted truncate">
+                  · {step.branchLabel}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              aria-label="关闭节点详情"
+              title="关闭节点详情"
+              onClick={() => {
+                setExpandedStepId(null);
+                onHighlightStep?.(null);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-t-text-2 hover:bg-t-surface hover:text-t-text border border-transparent hover:border-t-border/80 transition-colors cursor-pointer shrink-0"
+            >
+              <span>收起</span>
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Structured Dossier Content Body — compact modular blocks with clear hierarchy */}
+        <div
+          className={
+            isInspector
+              ? 'flex-1 overflow-y-auto px-4 py-3.5 space-y-2.5 text-xs bg-t-subtle/35'
+              : 'max-h-[320px] overflow-y-auto px-3.5 py-3 space-y-2.5 text-xs'
+          }
+        >
+          {/* Execution Duties: AI & Human */}
+          {(showAiRoleTask || showHumanTask) && (
+            <div className="rounded-lg bg-t-surface border border-t-border/80 px-3 py-2.5 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+              {showAiRoleTask && (
+                <div>
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-t-accent">
+                    <span className="w-[18px] h-[18px] rounded bg-t-accent-soft inline-flex items-center justify-center shrink-0">
+                      <Sparkles className="w-3 h-3 shrink-0" />
+                    </span>
+                    <span>AI 协同职责</span>
+                  </div>
+                  <p className="mt-1.5 pl-6 text-[12px] leading-[1.6] text-t-text-2">
+                    {step.aiRoleTask}
+                  </p>
+                </div>
+              )}
+
+              {showHumanTask && (
+                <div className={showAiRoleTask ? 'pt-2.5 border-t border-t-border/60' : ''}>
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-t-text">
+                    <span className="w-[18px] h-[18px] rounded bg-t-subtle border border-t-border/70 text-t-text-2 inline-flex items-center justify-center shrink-0">
+                      <User className="w-3 h-3 shrink-0" />
+                    </span>
+                    <span>
+                      {role === 'executor' && !litigationAllVisible ? '交付要求' : '人工节点任务'}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 pl-6 text-[12px] leading-[1.6] text-t-text-2">
+                    {step.humanTask}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Semantic Outputs & Notices */}
+          {showAiOutput && (
+            <div
+              className="rounded-lg border px-3 py-2.5"
+              style={{
+                backgroundColor: `color-mix(in srgb, ${pt.accent} ${isDark ? '12%' : '5%'}, var(--t-surface))`,
+                borderColor: `color-mix(in srgb, ${pt.accent} ${isDark ? '28%' : '20%'}, transparent)`,
+              }}
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-t-accent">
+                <span className="w-[18px] h-[18px] rounded bg-t-accent-soft inline-flex items-center justify-center shrink-0">
+                  <Cpu className="w-3 h-3 shrink-0" />
+                </span>
+                <span>阶段产出</span>
+              </div>
+              <p className="mt-1.5 pl-6 text-[12px] leading-[1.6] text-t-text">
+                {step.aiOutput}
+              </p>
+            </div>
+          )}
+
+          {step.outputSummary && (
+            <div
+              className="rounded-lg border px-3 py-2.5"
+              style={{
+                backgroundColor: `color-mix(in srgb, ${pt.ok} ${isDark ? '12%' : '5%'}, var(--t-surface))`,
+                borderColor: `color-mix(in srgb, ${pt.ok} ${isDark ? '28%' : '22%'}, transparent)`,
+              }}
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-t-ok">
+                <span
+                  className="w-[18px] h-[18px] rounded inline-flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: `color-mix(in srgb, ${pt.ok} ${isDark ? '22%' : '14%'}, var(--t-surface))`,
+                  }}
+                >
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                </span>
+                <span>完成回执</span>
+              </div>
+              <p className="mt-1.5 pl-6 text-[12px] leading-[1.6] text-t-text">
+                {step.outputSummary}
+              </p>
+            </div>
+          )}
+
+          {step.pauseReason && (
+            <div
+              className="rounded-lg border px-3 py-2.5"
+              style={{
+                backgroundColor: `color-mix(in srgb, ${pt.warn} ${isDark ? '12%' : '6%'}, var(--t-surface))`,
+                borderColor: `color-mix(in srgb, ${pt.warn} ${isDark ? '30%' : '24%'}, transparent)`,
+              }}
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-t-warn">
+                <span
+                  className="w-[18px] h-[18px] rounded inline-flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: `color-mix(in srgb, ${pt.warn} ${isDark ? '22%' : '14%'}, var(--t-surface))`,
+                  }}
+                >
+                  <Pause className="w-3 h-3 shrink-0" />
+                </span>
+                <span>暂停原因</span>
+              </div>
+              <p className="mt-1.5 pl-6 text-[12px] leading-[1.6] text-t-text">
+                {step.pauseReason}
+              </p>
+            </div>
+          )}
+
+          {/* Timing & Dwell SLA Telemetry */}
+          {showTimingBlock && (
+            <div className="rounded-lg bg-t-surface border border-t-border/80 px-3 py-2.5 space-y-2 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-t-text-2">
+                  <Clock className="w-3.5 h-3.5 text-t-muted shrink-0" />
+                  <span>节拍与耗时</span>
+                </span>
+                {step.dwellHours && step.expectedHours ? (
+                  <span
+                    className={`font-mono text-[10.5px] font-semibold px-1.5 py-[1px] rounded ${
+                      isOverrun
+                        ? isBlocked
+                          ? 'bg-t-danger-soft text-t-danger'
+                          : 'bg-t-warn-soft text-t-warn'
+                        : 'bg-t-ok-soft text-t-ok'
+                    }`}
+                  >
+                    {isOverrun ? `+${overrunHours}h 超时` : `${dwellPct}% 正常`}
+                  </span>
+                ) : (
+                  <span className="font-mono text-[10.5px] font-medium text-t-muted">
+                    {isCompleted ? '已归档' : getStatusText(step)}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-md bg-t-subtle/75 px-2.5 py-1.5 min-w-0">
+                  <div className="text-[10px] text-t-muted">
+                    {step.completedAt ? '完成时间' : '节拍状态'}
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] font-mono font-semibold tabular-nums text-t-text truncate">
+                    {step.completedAt || step.durationLabel || '推进中'}
+                  </div>
+                </div>
+                <div className="rounded-md bg-t-subtle/75 px-2.5 py-1.5 min-w-0">
+                  <div className="text-[10px] text-t-muted">
+                    {step.dwellHours && step.expectedHours
+                      ? '滞站 / 标时'
+                      : step.completedAt && step.durationLabel
+                      ? '耗时参考'
+                      : '协同方式'}
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] font-mono font-semibold tabular-nums text-t-text truncate">
+                    {step.dwellHours && step.expectedHours
+                      ? `${step.dwellHours}h / ${step.expectedHours}h`
+                      : step.completedAt && step.durationLabel
+                      ? step.durationLabel
+                      : meta.label}
+                  </div>
+                </div>
+              </div>
+
+              {Boolean(step.dwellHours && step.expectedHours) && (
+                <div className="h-1.5 w-full rounded-full bg-t-elevated overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${dwellPct}%`,
+                      backgroundColor: isOverrun
+                        ? isBlocked
+                          ? pt.danger
+                          : pt.warn
+                        : pt.ok,
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Attachments List */}
+          {step.attachments && step.attachments.length > 0 && (
+            <div className="rounded-lg bg-t-surface border border-t-border/80 px-3 py-2.5 space-y-2 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-t-text-2">
+                <span>关联文件</span>
+                <span className="font-mono text-[10.5px] text-t-muted tabular-nums">
+                  {step.attachments.length} 份
+                </span>
+              </div>
+              <div className="space-y-1">
+                {step.attachments.map((att, idx) => (
+                  <div
+                    key={`${att.name}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-md bg-t-subtle/70 px-2 py-1.5"
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0 text-[11.5px] font-medium text-t-text">
+                      <span className="w-5 h-5 rounded bg-t-accent-soft text-t-accent flex items-center justify-center shrink-0">
+                        <FileText className="w-3 h-3" />
+                      </span>
+                      <span className="truncate">{att.name}</span>
+                    </span>
+                    {att.sizeLabel && (
+                      <span className="font-mono text-[10.5px] tabular-nums text-t-muted shrink-0">
+                        {att.sizeLabel}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Recorded Pre-review Note */}
+          {step.preReview && (
+            <div
+              className="rounded-lg border px-3 py-2.5"
+              style={{
+                backgroundColor: `color-mix(in srgb, ${pt.accent} ${isDark ? '12%' : '5%'}, var(--t-surface))`,
+                borderColor: `color-mix(in srgb, ${pt.accent} ${isDark ? '28%' : '20%'}, transparent)`,
+              }}
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-t-accent">审批预审意见</span>
+                <span className="font-mono tabular-nums text-t-muted">
+                  {step.preReview.byName} · {step.preReview.at}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[12px] leading-[1.6] text-t-text">
+                {step.preReview.note}
+              </p>
+            </div>
+          )}
+
+          {/* Pre-review Composer */}
+          {stepCanPreReview && (
+            <div className="rounded-lg bg-t-surface border border-t-border/80 px-3 py-2.5 space-y-2 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-t-accent">审批人预审批注</span>
+                <span className="text-[10.5px] text-t-muted">留痕不改变当前站序</span>
+              </div>
+              <div className="flex items-end gap-1.5">
+                <textarea
+                  aria-label="预审意见"
+                  value={preReviewDraft}
+                  onChange={(event) => setPreReviewDraft(event.target.value)}
+                  rows={2}
+                  placeholder="提前录入重点审核意见..."
+                  className="flex-1 resize-none rounded-md border border-t-border-strong bg-t-subtle/45 px-2.5 py-1.5 text-xs text-t-text outline-none focus:border-t-accent focus:bg-t-surface transition-colors"
+                />
+                <button
+                  type="button"
+                  disabled={savingPreReview || !preReviewDraft.trim()}
+                  onClick={async () => {
+                    setSavingPreReview(true);
+                    setPreReviewError(null);
+                    try {
+                      await onPreReview?.(step.id, preReviewDraft.trim());
+                      setPreReviewDraft('');
+                    } catch (err) {
+                      setPreReviewError(
+                        err instanceof Error ? err.message : '预审意见提交失败'
+                      );
+                    } finally {
+                      setSavingPreReview(false);
+                    }
+                  }}
+                  className="shrink-0 px-3 py-1.5 text-[11px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover disabled:bg-t-border-strong rounded-md cursor-pointer transition-colors"
+                >
+                  预审
+                </button>
+              </div>
+              {preReviewError && (
+                <p role="alert" className="text-[11px] text-t-danger">
+                  {preReviewError}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Empty Fallback when future station has minimal copy */}
+          {!showAiRoleTask &&
+            !showHumanTask &&
+            !showAiOutput &&
+            !step.outputSummary &&
+            !step.pauseReason &&
+            !showTimingBlock &&
+            !(step.attachments && step.attachments.length > 0) &&
+            !step.preReview && (
+              <div className="rounded-lg bg-t-surface border border-dashed border-t-border-strong/70 py-4 px-3 text-center text-[11.5px] text-t-muted">
+                站点推进至此环节后将实时同步执行详情与产出文件
+              </div>
+            )}
+        </div>
+
+        {/* Clean Grounded Action Footer */}
+        {hasActions && (
+          <div
+            className={
+              isInspector
+                ? 'shrink-0 px-4 py-2.5 border-t border-t-border bg-t-subtle/75 flex flex-wrap items-center justify-between gap-2'
+                : 'px-3.5 py-2 border-t border-t-border/70 bg-t-surface/90 flex items-center justify-between gap-2'
+            }
+          >
+            {step.externalAction && onOpenExternalStep ? (
+              <button
+                type="button"
+                onClick={() => onOpenExternalStep(step)}
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-semibold text-t-accent bg-t-accent-soft hover:brightness-97 rounded-md cursor-pointer transition-all"
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span>{step.externalAction.label}</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 min-w-0 text-[11px] text-t-muted">
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: statusAccent }}
+                />
+                <span className="truncate">同步本节点上下文至对话</span>
+              </span>
+            )}
+            {onGuideToChat && (
+              <button
+                type="button"
+                onClick={() => onGuideToChat(step, getSuggestedRoleForStep(step))}
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-semibold text-t-accent bg-t-accent-soft/80 hover:bg-t-accent-soft border border-t-accent-border/75 rounded-md cursor-pointer transition-colors shrink-0"
+              >
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                <span>{getGuideLabelForStep(step)}</span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-80" />
+              </button>
+            )}
+          </div>
+        )}
+      </section>
     );
   };
 
@@ -1422,313 +2174,417 @@ export function VerticalMetroTimeline({
     const isCrossHighlighted = highlightedStepId === step.id;
     const isCrossPulsing = crossPulseId === step.id;
     const pulseInfo = transitionPulses[step.id];
-
     const isExpanded = expandedStepId === step.id;
-
+    const isInlineExpanded = !isWideStage && isExpanded;
     const meta = getNodeTypeMeta(step.nodeType);
-    const rollbackTarget = step.rollbackToStepId
-      ? stepById.get(step.rollbackToStepId)
-      : undefined;
 
     const showMeSuffix =
       step.isMyStep &&
       !step.assigneeName.includes('（我）') &&
       !step.assigneeName.includes('(我)');
 
-    // 非本人的、但当前角色可以处理的站点（等待审批）给出轻量提示。
     const isRoleStation =
       role === 'approver' && !step.isMyStep && step.status === 'awaiting_approval';
+
+    const liveContext = isCurrentTrain
+      ? step.aiOutput || step.humanTask || step.aiRoleTask || step.pauseReason
+      : undefined;
+
+    const timeText =
+      step.dwellHours && step.expectedHours && isCurrentTrain
+        ? `滞站 ${step.dwellHours}h / 标时 ${step.expectedHours}h`
+        : step.completedAt || step.durationLabel;
+
+    const heroAccentColor = isBlocked
+      ? pt.danger
+      : isAwaiting || isStalled
+      ? pt.warn
+      : pt.accent;
+    const detailAccentColor = isBlocked
+      ? pt.danger
+      : isAwaiting || isStalled
+      ? pt.warn
+      : isCompleted
+      ? trackColor
+      : pt.accent;
+    const solidHeroBadgeDarkText = isBrightHex(heroAccentColor);
+
+    const isSelected = isCrossHighlighted || isExpanded;
+
+    const selectedAmbientShadow = `inset 0 1px 0 0 rgba(255, 255, 255, ${
+      isDark ? '0.09' : '0.92'
+    }), 0 0 0 3px color-mix(in srgb, ${detailAccentColor} ${
+      isDark ? '20%' : '11%'
+    }, transparent), 0 10px 26px -8px color-mix(in srgb, ${detailAccentColor} ${
+      isDark ? '44%' : '26%'
+    }, transparent)`;
+
+    const heroCardStyle =
+      isCurrentTrain && !isRollbackTargetPreview && !isPaused
+        ? isInlineExpanded
+          ? {
+              backgroundImage: `radial-gradient(ellipse 85% 95% at 6% 0%, color-mix(in srgb, ${heroAccentColor} ${isDark ? '18%' : '9%'}, transparent), transparent 64%)`,
+            }
+          : {
+              backgroundImage: `radial-gradient(ellipse 85% 95% at 6% 0%, color-mix(in srgb, ${heroAccentColor} ${isDark ? '18%' : '9%'}, transparent), transparent 64%)`,
+              borderColor: `color-mix(in srgb, ${heroAccentColor} 62%, var(--t-border))`,
+              boxShadow: `inset 0 2px 0 0 color-mix(in srgb, ${heroAccentColor} ${isDark ? '82%' : '72%'}, transparent), 0 8px 22px -8px color-mix(in srgb, ${heroAccentColor} ${isDark ? '40%' : '22%'}, transparent)`,
+            }
+        : undefined;
+
+    const selectedCardStyle =
+      !isInlineExpanded && isSelected
+        ? {
+            backgroundImage:
+              heroCardStyle?.backgroundImage ??
+              `radial-gradient(ellipse 72% 120% at 0% 0%, color-mix(in srgb, ${detailAccentColor} ${isDark ? '14%' : '6.5%'}, transparent), transparent 68%)`,
+            borderColor: `color-mix(in srgb, ${detailAccentColor} ${isDark ? '74%' : '62%'}, var(--t-border))`,
+            boxShadow:
+              isCurrentTrain && !isPaused
+                ? `inset 0 2px 0 0 color-mix(in srgb, ${heroAccentColor} ${isDark ? '85%' : '78%'}, transparent), 0 0 0 3px color-mix(in srgb, ${detailAccentColor} ${isDark ? '20%' : '11%'}, transparent), 0 10px 26px -8px color-mix(in srgb, ${detailAccentColor} ${isDark ? '44%' : '26%'}, transparent)`
+                : selectedAmbientShadow,
+          }
+        : undefined;
+
+    const mergedCardStyle =
+      heroCardStyle || selectedCardStyle
+        ? { ...heroCardStyle, ...selectedCardStyle }
+        : undefined;
+
+    const inlineWrapperStyle = isInlineExpanded
+      ? {
+          borderColor: `color-mix(in srgb, ${detailAccentColor} ${isDark ? '74%' : '62%'}, var(--t-border))`,
+          boxShadow:
+            isCurrentTrain && !isPaused
+              ? `inset 0 2px 0 0 color-mix(in srgb, ${heroAccentColor} ${isDark ? '85%' : '78%'}, transparent), 0 0 0 3px color-mix(in srgb, ${detailAccentColor} ${isDark ? '20%' : '11%'}, transparent), 0 10px 26px -8px color-mix(in srgb, ${detailAccentColor} ${isDark ? '44%' : '26%'}, transparent)`
+              : selectedAmbientShadow,
+        }
+      : undefined;
+
+    const cardSurfaceClass = isInlineExpanded
+      ? 'bg-transparent border-b border-t-border/65'
+      : isRollbackTargetPreview
+      ? 'bg-t-accent-soft border-[1.5px] border-dashed border-t-accent'
+      : isSelected || (isCurrentTrain && !isPaused)
+      ? 'bg-t-surface border-[1.5px]'
+      : isPaused
+      ? 'bg-t-elevated/90 border border-dashed border-t-border-strong'
+      : isCompleted
+      ? 'bg-t-surface border border-t-border/90 shadow-2xs hover:border-t-border-strong'
+      : 'bg-t-subtle/80 border border-dashed border-t-border-strong/60 hover:border-t-border-strong hover:bg-t-surface';
+
+    const NodeIcon =
+      step.nodeType === 'AI' ? Cpu : step.nodeType === 'AI_HUMAN' ? Sparkles : User;
 
     return (
       <div
         ref={(el) => {
-          stationRefs.current[step.id] = el;
+          plateBoxRefs.current[step.id] = el;
         }}
-        data-step-id={step.id}
-        data-step-status={step.status}
-        onMouseEnter={() => setHoveredStepId(step.id)}
-        onMouseLeave={() => setHoveredStepId((curr) => (curr === step.id ? null : curr))}
-        onClick={() => {
-          const next = expandedStepId === step.id ? null : step.id;
-          setExpandedStepId(next);
-          onHighlightStep?.(next);
-        }}
-        role="button"
-        tabIndex={0}
-        aria-expanded={isExpanded}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
+        style={inlineWrapperStyle}
+        className={`relative z-20 flex-1 min-w-0 ${
+          isInlineExpanded
+            ? 'rounded-xl overflow-hidden border-[1.5px] bg-t-surface transition-all duration-150'
+            : ''
+        }`}
+      >
+        <div
+          ref={(el) => {
+            stationRefs.current[step.id] = el;
+          }}
+          data-step-id={step.id}
+          data-step-status={step.status}
+          onMouseEnter={() => setHoveredStepId(step.id)}
+          onMouseLeave={() => setHoveredStepId((curr) => (curr === step.id ? null : curr))}
+          onClick={() => {
             const next = expandedStepId === step.id ? null : step.id;
             setExpandedStepId(next);
             onHighlightStep?.(next);
-          }
-        }}
-        className={`relative z-20 flex-1 min-w-0 min-h-[50px] max-h-[70px] overflow-hidden rounded-md px-2.5 py-1.5 transition-colors duration-150 cursor-pointer active:scale-[0.995] ${
-          pulseInfo ? 'animate-card-transition-glow' : ''
-        } ${
-          isCrossPulsing ? 'ring-2 ring-t-accent/45' : ''
-        } ${
-          isRollbackTargetPreview
-            ? 'bg-t-accent-soft border border-dashed border-t-accent ring-2 ring-t-accent/25'
-            : isCurrentTrain
-            ? isBlocked
-              ? 'bg-t-danger-soft border border-t-danger-border'
-              : isStalled
-              ? 'bg-t-warn-soft border border-t-warn-border'
-              : isPaused
-              ? 'bg-t-elevated border border-dashed border-t-muted'
-              : isRolledBack
-              ? 'bg-t-accent-soft border border-t-accent-border'
-              : isAwaiting
-              ? 'bg-t-warn-soft border border-t-warn-border'
-              : 'bg-t-surface border border-t-accent-border shadow-2xs'
-            : isCrossHighlighted
-            ? 'bg-t-subtle border border-t-accent-border'
-            : isExpanded
-            ? 'bg-t-subtle border border-t-border-strong'
-            : compactParallel
-            ? 'bg-t-subtle/90 border border-t-border hover:border-t-border-strong'
-            : 'bg-transparent border border-transparent hover:bg-t-subtle hover:border-t-border'
-        }`}
-      >
-        {/* Transit Station Nameplate Row */}
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {compactParallel && step.branchLabel && (
+          }}
+          role="button"
+          tabIndex={0}
+          aria-expanded={isExpanded}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              const next = expandedStepId === step.id ? null : step.id;
+              setExpandedStepId(next);
+              onHighlightStep?.(next);
+            }
+          }}
+          style={mergedCardStyle}
+          className={`relative w-full transition-all duration-150 cursor-pointer ${
+            isInlineExpanded ? 'rounded-none' : 'rounded-xl active:scale-[0.995]'
+          } px-3.5 py-2.5 ${
+            pulseInfo ? 'animate-card-transition-glow' : ''
+          } ${isCrossPulsing && !isInlineExpanded ? 'ring-2 ring-t-accent/55' : ''} ${cardSurfaceClass}`}
+        >
+
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {compactParallel && step.branchLabel && (
+                  <span
+                    className="inline-flex items-center h-[18px] px-1.5 rounded text-[10px] font-semibold leading-none shrink-0"
+                    style={{
+                      color: trackColor,
+                      backgroundColor: `color-mix(in srgb, ${trackColor} 14%, transparent)`,
+                    }}
+                  >
+                    {step.branchLabel.split(' · ')[0]}
+                  </span>
+                )}
                 <span
-                  className="text-[11px] font-semibold shrink-0"
-                  style={{ color: trackColor }}
+                  className={`leading-snug ${
+                    isCurrentTrain && !isPaused
+                      ? 'text-[13.5px] font-bold text-t-text tracking-tight'
+                      : isCompleted
+                      ? 'text-[13px] font-semibold text-t-text'
+                      : 'text-[13px] font-normal text-t-text-3'
+                  }`}
                 >
-                  {step.branchLabel.split(' · ')[0]}
+                  {step.title}
                 </span>
-              )}
+
+                {step.isAddedSign && (
+                  <span className="text-[10px] font-medium text-t-warn shrink-0">
+                    · {step.isAddedSign === 'pre' ? '前加签' : '后加签'}
+                  </span>
+                )}
+
+                {pulseInfo && (
+                  <span className="text-[10px] font-semibold text-t-accent animate-panel-enter whitespace-nowrap">
+                    · {pulseInfo.origin === 'blocked' ? '已解阻' : '已流转'}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-t-muted">
+                {isRoleStation && (
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-t-accent-soft text-t-accent leading-none">
+                    待我{role === 'approver' ? '审' : '办'}
+                  </span>
+                )}
+                <span className={`truncate ${isCurrentTrain ? 'text-t-text font-medium' : 'text-t-text-2'}`}>
+                  {step.assigneeName}
+                  {showMeSuffix ? '（我）' : ''}
+                </span>
+                <span className={`inline-flex items-center gap-1 whitespace-nowrap font-medium ${meta.textClass}`}>
+                  <NodeIcon className="w-3 h-3 shrink-0" />
+                  <span>{meta.label}</span>
+                </span>
+                {timeText && (
+                  <span className="font-mono text-[10.5px] tabular-nums text-t-muted whitespace-nowrap">
+                    {timeText}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {isCurrentTrain && !isPaused ? (
               <span
-                className="text-[11px] font-mono font-semibold tabular-nums shrink-0"
+                className={`inline-flex items-center gap-1 shrink-0 whitespace-nowrap h-5.5 px-2 rounded-md text-[10px] font-bold leading-none ${
+                  solidHeroBadgeDarkText ? 'text-zinc-950' : 'text-white'
+                }`}
                 style={{
-                  color: isCurrentTrain
-                    ? isBlocked
-                      ? pt.danger
-                      : isAwaiting || isStalled
-                      ? pt.warn
-                      : isPaused
-                      ? pt.muted
-                      : isRolledBack
-                      ? pt.accent
-                      : trackColor
-                    : isCompleted
-                    ? trackColor
-                    : pt.muted,
+                  backgroundColor: heroAccentColor,
+                  boxShadow: `0 2px 8px -2px color-mix(in srgb, ${heroAccentColor} 45%, transparent)`,
                 }}
               >
-                {String(step.index).padStart(2, '0')}
+                {isBlocked && <AlertTriangle className="w-3 h-3" />}
+                {isStalled && <Hourglass className="w-3 h-3" />}
+                {isRolledBack && <RotateCcw className="w-3 h-3" />}
+                {isAwaiting && <BellRing className="w-3 h-3" />}
+                {isActive && <Clock className="w-3 h-3" />}
+                <span>{getStatusText(step)}</span>
               </span>
-
+            ) : (
               <span
-                className={`text-[13px] leading-snug truncate ${
-                  isCurrentTrain
-                    ? 'font-semibold text-t-text'
-                    : isCompleted
-                    ? 'font-normal text-t-text-2'
-                    : 'font-normal text-t-muted'
+                className={`inline-flex items-center gap-1 shrink-0 whitespace-nowrap py-0.5 text-[10.5px] font-medium leading-none ${
+                  isCompleted ? 'text-t-ok' : 'text-t-muted'
                 }`}
               >
-                {step.title}
+                {isCompleted && <Check className="w-3 h-3" />}
+                {isPaused && <Pause className="w-3 h-3" />}
+                <span>{getStatusText(step)}</span>
               </span>
-
-              {step.isAddedSign && (
-                <span className="text-[11px] font-medium text-t-warn">
-                  · {step.isAddedSign === 'pre' ? '前加签' : '后加签'}
-                </span>
-              )}
-
-              {pulseInfo && (
-                <span className="text-[11px] font-medium text-t-accent animate-panel-enter whitespace-nowrap">
-                  · {pulseInfo.origin === 'blocked' ? '已解阻' : '已流转'}
-                </span>
-              )}
-            </div>
-
-            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-t-muted">
-              {isRoleStation && (
-                <span className="text-[11px] font-medium px-1.5 rounded bg-t-accent-soft text-t-accent">
-                  待我{role === 'approver' ? '审' : '办'}
-                </span>
-              )}
-              <span className="truncate">
-                {step.assigneeName}
-                {showMeSuffix ? '（我）' : ''}
-              </span>
-              <span aria-hidden="true" className="text-t-border-strong">·</span>
-              <span className={`text-[11px] font-normal whitespace-nowrap ${meta.textClass}`}>
-                {meta.label}
-              </span>
-            </div>
+            )}
           </div>
 
-          <div className="flex flex-col items-end gap-0.5 shrink-0">
-            <span
-              className={`text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap ${
-                isCompleted
-                  ? 'text-t-ok'
-                  : isBlocked
-                  ? 'text-t-danger'
-                  : isStalled
-                  ? 'text-t-warn'
-                  : isPaused
-                  ? 'text-t-text-3'
-                  : isRolledBack
-                  ? 'text-t-accent'
-                  : isAwaiting
-                  ? 'text-t-warn'
-                  : isActive
-                  ? 'text-t-accent'
-                  : 'text-t-muted'
-              }`}
-            >
-              {isBlocked && <AlertTriangle className="w-3 h-3" />}
-              {isStalled && <Hourglass className="w-3 h-3" />}
-              {isPaused && <Pause className="w-3 h-3" />}
-              {isRolledBack && <RotateCcw className="w-3 h-3" />}
-              {isAwaiting && <BellRing className="w-3 h-3" />}
-              {isActive && <Clock className="w-3 h-3" />}
-              <span>{getStatusText(step)}</span>
-            </span>
-
-          </div>
+          {liveContext && !isInlineExpanded && (
+            <p className="mt-2 pt-2 border-t border-t-border/55 text-[11.5px] leading-relaxed text-t-text-2 line-clamp-2">
+              {liveContext}
+            </p>
+          )}
         </div>
 
+        {isInlineExpanded && renderNodeDetailPanel(step, 'inline')}
       </div>
     );
   };
 
   const tooltipPos = useMemo(() => {
     if (!hoveredConnector) return null;
-    const width = 264;
-    const height = 112;
-    const winW = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const winH = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const left =
-      hoveredConnector.clientX + 16 + width > winW - 12
-        ? Math.max(12, hoveredConnector.clientX - width - 14)
-        : hoveredConnector.clientX + 14;
-    const top = Math.max(12, Math.min(hoveredConnector.clientY - 36, winH - height - 12));
-    return { left, top };
+    const rootRect = stageRootRef.current?.getBoundingClientRect();
+    const containerW =
+      rootRect && rootRect.width > 0
+        ? rootRect.width
+        : typeof window !== 'undefined'
+        ? window.innerWidth
+        : 1280;
+    const containerH =
+      rootRect && rootRect.height > 0
+        ? rootRect.height
+        : typeof window !== 'undefined'
+        ? window.innerHeight
+        : 800;
+    const width = Math.min(264, Math.max(200, containerW - 20));
+    const height = 118;
+    const relX = rootRect ? hoveredConnector.clientX - rootRect.left : hoveredConnector.clientX;
+    const relY = rootRect ? hoveredConnector.clientY - rootRect.top : hoveredConnector.clientY;
+
+    const placeLeft = relX + 14 + width > containerW - 10;
+    const rawLeft = placeLeft ? relX - width - 14 : relX + 14;
+    const left = Math.max(10, Math.min(rawLeft, containerW - width - 10));
+
+    const placeBelow = relY < 132;
+    const rawTop = placeBelow ? relY + 18 : relY - 36;
+    const top = Math.max(10, Math.min(rawTop, containerH - height - 10));
+
+    return { left, top, width };
   }, [hoveredConnector]);
 
+  const glowFilterId = `flow-glow-${workflow.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const isBlockedWorkflow = workflow.stage === 'blocked' || workflow.engineState === 'blocked';
+  const frontierAccent = isBlockedWorkflow
+    ? pt.danger
+    : workflow.stage === 'completed'
+    ? pt.ok
+    : lineIdentity.color;
+  const lineBadgeDarkText = isBrightHex(lineIdentity.color);
+  const frontierBadgeDarkText = isBrightHex(frontierAccent);
+
   return (
-    <div className="flex flex-col h-full bg-t-subtle relative">
-      {/* Light Rail Transit Map Title Header */}
-      <div className="border-b border-t-border bg-t-subtle relative">
-        <div className="px-3.5 py-2 bg-t-subtle text-t-text flex items-center justify-between gap-2">
+    <div ref={stageRootRef} className="flex flex-col h-full bg-t-shell relative">
+      {/* Crisp Architectural Header + High-Contrast HUD Milestone Strip */}
+      <div
+        className="border-b border-t-border bg-t-surface relative shrink-0"
+        style={{
+          backgroundImage: `radial-gradient(ellipse 68% 95% at 12% 0%, color-mix(in srgb, ${frontierAccent} ${isDark ? '18%' : '10%'}, transparent), transparent 70%)`,
+        }}
+      >
+        <div className="px-4 pt-3 pb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span
-              className="px-1.5 py-0.5 text-[11px] font-semibold text-white rounded-md shrink-0 whitespace-nowrap"
-              style={{ backgroundColor: lineIdentity.color }}
+              className={`px-2.5 py-0.5 text-[11px] font-bold rounded-md shrink-0 whitespace-nowrap shadow-xs ${
+                lineBadgeDarkText ? 'text-zinc-950' : 'text-white'
+              }`}
+              style={{
+                backgroundColor: lineIdentity.color,
+                boxShadow: `0 3px 10px -2px color-mix(in srgb, ${lineIdentity.color} 45%, transparent)`,
+              }}
             >
               {lineIdentity.code}
             </span>
-            <h2 className="text-[13px] font-semibold tracking-tight text-t-text truncate">
+            <h2 className="text-[14px] font-bold tracking-tight text-t-text truncate">
               {lineIdentity.lineName}
             </h2>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-semibold shrink-0 whitespace-nowrap ${
+                isBlockedWorkflow
+                  ? frontierBadgeDarkText
+                    ? 'text-zinc-950'
+                    : 'text-white'
+                  : workflow.stage === 'completed'
+                  ? 'bg-t-ok-soft text-t-ok'
+                  : 'bg-t-accent-soft text-t-accent'
+              }`}
+              style={
+                isBlockedWorkflow
+                  ? {
+                      backgroundColor: pt.danger,
+                      boxShadow: `0 2px 10px -2px color-mix(in srgb, ${pt.danger} 45%, transparent)`,
+                    }
+                  : undefined
+              }
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{
+                  backgroundColor: isBlockedWorkflow
+                    ? frontierBadgeDarkText
+                      ? '#09090B'
+                      : '#FFFFFF'
+                    : frontierAccent,
+                }}
+              />
+              {engineBadge.label}
+            </span>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowGantt((v) => !v)}
-              aria-expanded={showGantt}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
-                showGantt
-                  ? 'bg-t-accent-soft text-t-accent border-t-accent-border font-medium'
-                  : 'bg-t-surface text-t-text-2 border-t-border font-normal hover:bg-t-elevated hover:text-t-text'
-              }`}
+            <div
+              role="tablist"
+              aria-label="右栏视图切换"
+              className="inline-flex items-center p-0.5 rounded-lg bg-t-elevated border border-t-border"
             >
-              <CalendarRange className="w-3 h-3" />
-              <span>甘特图</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowLegend((v) => !v)}
-              className={`px-2.5 py-1 text-[11px] rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
-                showLegend
-                  ? 'bg-t-accent-soft text-t-accent border-t-accent-border font-medium'
-                  : 'bg-t-surface text-t-text-2 border-t-border font-normal hover:bg-t-elevated hover:text-t-text'
-              }`}
-            >
-              图例
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeRightView === 'flow'}
+                onClick={() => setActiveRightView('flow')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] rounded-md transition-all whitespace-nowrap cursor-pointer ${
+                  activeRightView === 'flow'
+                    ? 'bg-t-surface text-t-text font-semibold shadow-2xs'
+                    : 'text-t-text-2 hover:text-t-text font-normal'
+                }`}
+              >
+                <TrainFront
+                  className="w-3 h-3"
+                  style={activeRightView === 'flow' ? { color: frontierAccent } : undefined}
+                />
+                <span>轨道图</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeRightView === 'gantt'}
+                onClick={() => setActiveRightView('gantt')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] rounded-md transition-all whitespace-nowrap cursor-pointer ${
+                  activeRightView === 'gantt'
+                    ? 'bg-t-surface text-t-text font-semibold shadow-2xs'
+                    : 'text-t-text-2 hover:text-t-text font-normal'
+                }`}
+              >
+                <CalendarRange
+                  className="w-3 h-3"
+                  style={activeRightView === 'gantt' ? { color: frontierAccent } : undefined}
+                />
+                <span>工期甘特图</span>
+                {durationSummary.overrunCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[15px] h-[15px] px-1 rounded-full bg-t-danger-soft text-t-danger font-mono text-[9.5px] font-bold leading-none">
+                    {durationSummary.overrunCount}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Floating Legend Popover (never pushes map layout downward) */}
-        {showLegend && (
-          <div className="absolute right-3 top-11 z-40 w-[300px] p-3 rounded-xl bg-t-surface border border-t-border shadow-lg space-y-2 text-[11px] text-t-text-2 animate-panel-enter">
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 h-4 rounded-full border-[2.5px] border-t-accent bg-t-accent-soft flex items-center justify-center shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-t-accent animate-led-breathe-blue" />
-                </span>
-                <span>运行中</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-t-danger">
-                <span className="w-4 h-4 rounded-full border-[2.5px] border-t-danger bg-t-danger-soft flex items-center justify-center shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-t-danger animate-led-blink-red" />
-                </span>
-                <span>红灯阻断</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-t-warn">
-                <span className="w-4 h-4 rounded-full border-[2.5px] border-t-warn bg-t-warn-soft flex items-center justify-center shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-t-warn animate-led-pulse-amber" />
-                </span>
-                <span>待审 / 缓行</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <TransferHubGlyph
-                  size={15}
-                  borderColor={lineIdentity.color}
-                  isDark={isDark}
-                  surfaceColor={pt.surface}
-                />
-                <span>分叉 / 并轨站</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="w-5 h-1.5 inline-block rounded-full"
-                  style={{ backgroundColor: lineIdentity.color }}
-                />
-                <span>{lineIdentity.code}主线</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-t-accent">
-                <svg width="20" height="6" viewBox="0 0 20 6" aria-hidden="true">
-                  <path
-                    d="M 1 5 C 6 1, 14 1, 19 5"
-                    fill="none"
-                    stroke={pt.accent}
-                    strokeWidth="2"
-                    strokeDasharray="3.5 2.5"
-                  />
-                </svg>
-                <span>折返线</span>
-              </span>
-            </div>
-          </div>
-        )}
-
-        <div className="px-3.5 py-2 space-y-1.5 bg-t-subtle border-t border-t-border">
+        {/* Hero Frontier Readout & Slim Kinetic Milestone Rail */}
+        <div className="mx-4 mb-2.5 px-3.5 py-2 rounded-xl bg-t-shell/75 border border-t-border space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-t-text">
+            <div className="flex items-center gap-2 min-w-0 text-xs text-t-text">
               <TrainFront
-                className="w-3.5 h-3.5 shrink-0"
-                style={{ color: lineIdentity.color }}
+                className="w-4 h-4 shrink-0"
+                style={{ color: frontierAccent }}
               />
               {displaySteps.length === 0 ? (
                 <span className="text-t-muted truncate">
                   暂无{role === 'approver' ? '审批' : '执行'}站点
                 </span>
               ) : isZeroState ? (
-                <span className="flex items-center gap-1 min-w-0 truncate text-t-text-2">
+                <span className="flex items-center gap-1.5 min-w-0 truncate text-t-text-2">
                   <span className="font-semibold text-t-text shrink-0">00 待启动</span>
                   {displaySteps[0] && (
                     <>
@@ -1740,14 +2596,14 @@ export function VerticalMetroTimeline({
                   )}
                 </span>
               ) : workflow.stage === 'completed' || completedCount === displaySteps.length ? (
-                <span className="font-medium text-t-ok truncate">
+                <span className="font-semibold text-t-ok truncate">
                   {role === 'manager' || litigationAllVisible
                     ? `${terminalStation?.title} · 全线归档`
                     : `${displaySteps.length} 站已全部过站`}
                 </span>
               ) : primaryCurrentStep ? (
-                <span className="flex items-center gap-1 min-w-0 truncate">
-                  <span className="font-semibold truncate">
+                <span className="flex items-center gap-1.5 min-w-0 truncate">
+                  <span className="font-bold text-t-text truncate">
                     {String(primaryCurrentStep.index).padStart(2, '0')} {primaryCurrentStep.title}
                   </span>
                   {nextStation && (
@@ -1762,27 +2618,25 @@ export function VerticalMetroTimeline({
               ) : null}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold">
-              <span className={`whitespace-nowrap ${engineBadge.textClass}`}>
-                {engineBadge.label}
+            <div className="flex items-baseline gap-2 shrink-0 font-mono tabular-nums">
+              <span className="text-[11px] font-medium text-t-muted">
+                {completedCount}/{displaySteps.length} 站
               </span>
-              <span aria-hidden="true" className="text-t-border-strong">·</span>
               <span
-                className="font-mono tabular-nums whitespace-nowrap"
-                style={{ color: lineIdentity.color }}
+                className="text-[16px] font-extrabold leading-none tracking-tight"
+                style={{ color: frontierAccent }}
               >
-                {completedCount}/{displaySteps.length} · {progressPercent}%
+                {progressPercent}%
               </span>
             </div>
           </div>
 
           {displaySteps.length > 0 && (
-            <div className="px-2 py-1.5 rounded-xl bg-t-surface border border-t-border flex items-center gap-0.5 overflow-x-auto" aria-label="站序微缩线路条">
-              {displaySteps.map((s, idx) => {
-                const nextInStrip = displaySteps[idx + 1];
+            <div className="flex items-center gap-1" aria-label="站序微缩线路条">
+              {displaySteps.map((s) => {
                 const isCurr = isActionableStatus(s.status);
                 const isDone = s.status === 'completed';
-                const dotColor =
+                const segColor =
                   s.status === 'blocked'
                     ? pt.danger
                     : s.status === 'stalled' || s.status === 'awaiting_approval'
@@ -1793,103 +2647,132 @@ export function VerticalMetroTimeline({
                     ? pt.accent
                     : isCurr || isDone
                     ? lineIdentity.color
-                    : 'var(--t-border-strong)';
-
+                    : undefined;
                 const stripRailId = `strip-${s.id}`;
-
                 return (
-                  <div key={s.id} className="flex items-center flex-1 min-w-[20px] last:flex-none">
-                    <button
-                      type="button"
-                      title={`${String(s.index).padStart(2, '0')} ${s.title}`}
-                      onClick={() => {
-                        setExpandedStepId(s.id);
-                        onHighlightStep?.(s.id);
+                  <button
+                    key={s.id}
+                    type="button"
+                    title={`${String(s.index).padStart(2, '0')} ${s.title}（${getStatusText(s)}）`}
+                    onClick={() => {
+                      setActiveRightView('flow');
+                      setExpandedStepId(s.id);
+                      onHighlightStep?.(s.id);
+                      window.requestAnimationFrame(() => {
                         stationRefs.current[s.id]?.scrollIntoView({
                           behavior: 'smooth',
                           block: 'nearest',
                         });
-                      }}
-                      className="group relative flex items-center justify-center w-6 h-6 shrink-0 cursor-pointer"
-                    >
-                      {isCurr && (
-                        <span
-                          className="absolute inset-0 rounded-full opacity-25 animate-ping"
-                          style={{ backgroundColor: dotColor }}
-                        />
-                      )}
-                      <span
-                        className={`relative z-10 flex items-center justify-center rounded-full text-[11px] font-mono font-semibold leading-none transition-transform group-hover:scale-110 ${
-                          isCurr
-                            ? 'w-5 h-5 text-white shadow-2xs'
-                            : isDone
-                            ? 'w-4.5 h-4.5 bg-t-surface border-2'
-                            : 'w-4.5 h-4.5 bg-t-surface border-[1.5px] text-t-muted'
-                        }`}
-                        style={
-                          isCurr
-                            ? { backgroundColor: dotColor }
-                            : isDone
-                            ? { borderColor: dotColor, color: dotColor }
-                            : { borderColor: dotColor }
-                        }
-                      >
-                        {s.index}
-                      </span>
-                    </button>
-                    {idx < displaySteps.length - 1 && (
-                      <div
-                        className="h-[5px] flex-1 min-w-[6px] cursor-pointer flex items-center"
-                        onMouseEnter={(e) =>
-                          handleHoverConnector(
-                            buildConnectorTiming(
-                              s,
-                              nextInStrip,
-                              workflow,
-                              `${String(s.index).padStart(2, '0')} ${s.title} → ${String(nextInStrip.index).padStart(2, '0')} ${nextInStrip.title}`,
-                              dotColor,
-                              stripRailId,
-                              e.clientX,
-                              e.clientY
-                            )
-                          )
-                        }
-                        onMouseMove={(e) => handleMoveConnector(stripRailId, e.clientX, e.clientY)}
-                        onMouseLeave={() => handleLeaveConnector(stripRailId)}
-                      >
-                        <div
-                          className="h-[3px] w-full transition-all"
-                          style={{
-                            backgroundColor: isDone
-                              ? lineIdentity.color
-                              : isCurr
-                              ? `${lineIdentity.color}55`
-                              : pt.border,
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
+                      });
+                    }}
+                    onMouseEnter={(e) =>
+                      handleHoverConnector(
+                        buildConnectorTiming(
+                          s,
+                          undefined,
+                          workflow,
+                          `${String(s.index).padStart(2, '0')} ${s.title}`,
+                          segColor || pt.muted,
+                          stripRailId,
+                          e.clientX,
+                          e.clientY
+                        )
+                      )
+                    }
+                    onMouseMove={(e) => handleMoveConnector(stripRailId, e.clientX, e.clientY)}
+                    onMouseLeave={() => handleLeaveConnector(stripRailId)}
+                    className="group relative flex-1 py-1.5 flex items-center cursor-pointer"
+                  >
+                    <span
+                      className={`block w-full rounded-full transition-all duration-150 ${
+                        isCurr
+                          ? 'h-[5px]'
+                          : isDone
+                          ? 'h-[3px] group-hover:h-[4px]'
+                          : 'h-[3px] bg-t-elevated group-hover:bg-t-border-strong'
+                      }`}
+                      style={
+                        segColor
+                          ? {
+                              backgroundColor: isCurr
+                                ? segColor
+                                : `color-mix(in srgb, ${segColor} ${isDark ? '60%' : '48%'}, var(--t-surface))`,
+                            }
+                          : undefined
+                      }
+                    />
+                  </button>
                 );
               })}
+            </div>
+          )}
+
+          {displaySteps.length > 0 && (
+            <div className="pt-2 border-t border-t-border/70 flex items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-2 min-w-0 text-t-text-2 truncate">
+                <Clock className="w-3 h-3 text-t-muted shrink-0" />
+                <span className="font-mono tabular-nums truncate">
+                  累计 {durationSummary.totalActualHours}h / 预计 {durationSummary.totalPlannedHours}h
+                </span>
+                <span
+                  className={`font-medium shrink-0 ${
+                    durationSummary.overrunCount > 0 ? 'text-t-danger' : 'text-t-ok'
+                  }`}
+                >
+                  · {durationSummary.overrunCount > 0 ? `${durationSummary.overrunCount} 站超期` : '节奏受控'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveRightView((v) => (v === 'flow' ? 'gantt' : 'flow'))
+                }
+                className="inline-flex items-center gap-1 font-medium text-t-accent hover:underline shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                <span>{activeRightView === 'flow' ? '完整甘特排期' : '返回轨道图'}</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
             </div>
           )}
         </div>
       </div>
 
-      {/* Authentic Schematic Transit Map Canvas with Unified 1:1 Node-to-Node SVG Rail Layer */}
-      <div
-        onScroll={() => setHoveredConnector(null)}
-        className="flex-1 overflow-y-auto px-3.5 py-2.5 bg-t-subtle"
-        style={{
-          backgroundImage: isDark
-            ? 'linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px)'
-            : 'linear-gradient(to right, rgba(15, 23, 42, 0.024) 1px, transparent 1px), linear-gradient(to bottom, rgba(15, 23, 42, 0.024) 1px, transparent 1px)',
-          backgroundSize: '28px 28px',
-        }}
-      >
-        <div ref={canvasInnerRef} className="relative space-y-1.5">
-          {/* Unified 1:1 Pixel-Aligned Node-to-Node Track SVG Layer (sits behind station roundels, unbroken from node to node) */}
+      {/* Main View Area: Full-Height Orbit Flow (+ Wide Inspector) OR Full-Height Gantt Schedule */}
+      {activeRightView === 'gantt' ? (
+        <WorkflowGanttPanel
+          mode="full"
+          workflow={workflow}
+          steps={displaySteps}
+          lineColor={lineIdentity.color}
+          branchColors={lineIdentity.extraBranchColors}
+          isOpen={true}
+          onToggleOpen={() => setActiveRightView('flow')}
+          activeStepId={expandedStepId ?? highlightedStepId ?? primaryCurrentStep?.id}
+          onSelectStep={(step) => {
+            setExpandedStepId(step.id);
+            onHighlightStep?.(step.id);
+            setActiveRightView('flow');
+            window.setTimeout(() => {
+              stationRefs.current[step.id]?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+              });
+            }, 40);
+          }}
+        />
+      ) : (
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <div ref={flowCanvasWrapRef} className="relative flex-1 min-w-0 flex min-h-0">
+            <div
+              onScroll={() => setHoveredConnector(null)}
+              className="@container/flow flex-1 min-w-0 overflow-y-auto px-4 pt-3.5 pb-12 bg-t-shell flow-canvas-dots relative"
+              style={{
+                backgroundImage: `radial-gradient(ellipse 85% 44% at 14% 0%, color-mix(in srgb, ${frontierAccent} ${isDark ? '14%' : '9%'}, transparent), transparent 68%), radial-gradient(circle, color-mix(in srgb, var(--t-text) ${isDark ? '12%' : '10%'}, transparent) 1px, transparent 1px)`,
+                backgroundSize: '100% 100%, 20px 20px',
+              }}
+            >
+              <div ref={canvasInnerRef} className="relative space-y-2.5">
           {canvasBox.width > 0 && canvasBox.height > 0 && (
             <svg
               width={canvasBox.width}
@@ -1897,6 +2780,16 @@ export function VerticalMetroTimeline({
               viewBox={`0 0 ${canvasBox.width} ${canvasBox.height}`}
               className="absolute inset-0 z-10 pointer-events-none overflow-visible"
             >
+              <defs>
+                <filter id={glowFilterId} x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="2.6" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+
               {routedTracks.map((seg) => {
                 const isHovered =
                   hoveredConnector?.id === seg.id ||
@@ -1905,60 +2798,77 @@ export function VerticalMetroTimeline({
                   (seg.rollbackTargetId &&
                     rollbackPreviewTargetId === seg.rollbackTargetId);
 
+                const isFrontierSegment =
+                  isActionableStatus(seg.fromStep.status) ||
+                  isActionableStatus(seg.toStep.status);
+
+                const isEnergized =
+                  seg.fromStep.status === 'completed' || isFrontierSegment;
+
                 return (
                   <g key={seg.id}>
-                    {/* Protective isolation casing ensures crisp separation on multi-track turns */}
-                    <path
-                      d={seg.pathD}
-                      fill="none"
-                      stroke={pt.surface}
-                      strokeWidth={seg.strokeWidth + 4}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    {/* Track bed halo */}
-                    <path
-                      d={seg.pathD}
-                      fill="none"
-                      stroke={seg.rail.casingColor}
-                      strokeWidth={
-                        isHovered ? seg.strokeWidth + 6 : seg.strokeWidth + 3
-                      }
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    {/* Core solid/dashed transit rail */}
+                    {/* Soft glow halo ONLY on live frontier or hovered segments so completed rails stay sleek */}
+                    {(isFrontierSegment || isHovered) && seg.kind !== 'rollback' && (
+                      <path
+                        d={seg.pathD}
+                        fill="none"
+                        stroke={seg.rail.color}
+                        strokeWidth={isHovered ? seg.strokeWidth + 6.5 : seg.strokeWidth + 4.5}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity={isHovered ? 0.28 : isDark ? 0.24 : 0.16}
+                        filter={`url(#${glowFilterId})`}
+                      />
+                    )}
                     <path
                       d={seg.pathD}
                       fill="none"
                       stroke={seg.rail.color}
-                      strokeWidth={isHovered ? seg.strokeWidth + 1.2 : seg.strokeWidth}
+                      strokeWidth={
+                        isHovered
+                          ? seg.strokeWidth + 1.15
+                          : isEnergized
+                          ? seg.strokeWidth
+                          : 1.75
+                      }
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      strokeDasharray={seg.rail.dashed ? seg.rail.dasharray : undefined}
-                      opacity={seg.kind === 'rollback' && !isHovered ? 0.84 : 1}
+                      strokeDasharray={
+                        seg.rail.dashed
+                          ? seg.rail.dasharray
+                          : !isEnergized
+                          ? '3 5'
+                          : undefined
+                      }
+                      opacity={
+                        seg.kind === 'rollback'
+                          ? isHovered
+                            ? 1
+                            : 0.52
+                          : isEnergized
+                          ? 1
+                          : 0.62
+                      }
                       className={seg.rail.dashed ? seg.rail.flowClass : undefined}
                     />
-                    {/* Flowing inner current for active/completed solid tracks */}
                     {!seg.rail.dashed && seg.rail.flowOverlayColor && (
                       <path
                         d={seg.pathD}
                         fill="none"
                         stroke={seg.rail.flowOverlayColor}
-                        strokeWidth="1.6"
+                        strokeWidth="1.5"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         strokeDasharray={seg.rail.dasharray}
                         className={seg.rail.flowClass}
                       />
                     )}
-                    {/* Moving train signal dot along exact node-to-node path */}
                     {seg.rail.showParticle && seg.kind !== 'rollback' && (
                       <circle
-                        r="2.6"
+                        r="3.2"
                         fill={pt.surface}
                         stroke={seg.rail.color}
-                        strokeWidth="1.8"
+                        strokeWidth="2.2"
                       >
                         <animateMotion
                           dur={seg.rail.particleDur}
@@ -1967,18 +2877,16 @@ export function VerticalMetroTimeline({
                         />
                       </circle>
                     )}
-                    {/* Crisp directional arrowhead for rollback entry */}
                     {seg.arrowPoints && (
                       <polyline
                         points={seg.arrowPoints}
                         fill="none"
                         stroke={seg.rail.color}
-                        strokeWidth="2"
+                        strokeWidth="2.2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
                     )}
-                    {/* Wide transparent hover hit target */}
                     <path
                       d={seg.pathD}
                       fill="none"
@@ -2019,53 +2927,72 @@ export function VerticalMetroTimeline({
           )}
 
           {segments.length === 0 && (
-            <div className="relative z-20 p-6 rounded-lg border border-dashed border-t-border-strong bg-t-surface text-center text-xs text-t-muted">
+            <div className="relative z-20 p-6 rounded-xl border border-dashed border-t-border-strong bg-t-surface text-center text-xs text-t-muted">
               暂无分配站点
             </div>
           )}
 
           {segments.map((seg) => {
             if (seg.kind === 'parallel_group') {
-              // A branch may carry several stations (a lane), so group by lane and stack each
-              // lane vertically; one station per the old two-branch shape still renders the same.
-              const lanes = new Map<number, WorkflowStep[]>();
-              for (const branch of seg.branches) {
-                const lane = branch.lane ?? 0;
-                lanes.set(lane, [...(lanes.get(lane) ?? []), branch]);
-              }
-              const laneGroups = [...lanes.entries()].sort((a, b) => a[0] - b[0]);
+              const laneGroups = groupParallelLanes(seg.branches);
               const laneCount = laneGroups.length;
               const gridClass =
                 laneCount === 1
                   ? 'grid-cols-1'
                   : laneCount === 2
-                  ? 'grid-cols-1 sm:grid-cols-2'
+                  ? 'grid-cols-1 @[540px]/flow:grid-cols-2'
                   : laneCount === 3
-                  ? 'grid-cols-1 sm:grid-cols-3'
-                  : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4';
+                  ? 'grid-cols-1 @[680px]/flow:grid-cols-3'
+                  : 'grid-cols-1 @[540px]/flow:grid-cols-2 @[820px]/flow:grid-cols-4';
 
               return (
-                <div key={seg.branchGroupId} className="relative py-2.5">
-                  {/* Parallel lanes: each lane stacks its stations; roundels sit on the rail corridor */}
-                  <div className={`grid ${gridClass} gap-1.5 items-start`}>
+                <div
+                  key={seg.branchGroupId}
+                  className={`relative space-y-2 py-1 ${
+                    laneCount > 1 ? 'pl-6 @[540px]/flow:pl-0' : ''
+                  }`}
+                >
+                  {laneCount > 1 && (
+                    <div className="relative z-20 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-t-surface border border-t-border-strong/80 text-[10px] font-semibold text-t-text-2 shadow-xs">
+                      <GitBranch className="w-3 h-3 text-t-accent" />
+                      <span>并行分流 · {laneCount} 路并发</span>
+                    </div>
+                  )}
+                  <div className={`grid ${gridClass} gap-2.5 items-start`}>
                     {laneGroups.map(([lane, laneSteps], laneIdx) => {
                       const laneColor =
                         lineIdentity.extraBranchColors[
                           laneIdx % lineIdentity.extraBranchColors.length
                         ];
+                      const laneLabel = laneSteps[0]?.branchLabel;
                       return (
-                        <div key={`lane-${lane}`} className="flex flex-col gap-1 min-w-0">
+                        <div key={`lane-${lane}`} className="flex flex-col gap-2 min-w-0">
+                          {laneSteps.length > 1 && laneLabel && (
+                            <div
+                              className="relative z-20 inline-flex items-center gap-1.5 self-start px-2 py-0.5 rounded text-[10px] font-semibold"
+                              style={{
+                                color: laneColor,
+                                backgroundColor: `color-mix(in srgb, ${laneColor} 14%, var(--t-surface))`,
+                              }}
+                            >
+                              <span
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: laneColor }}
+                              />
+                              <span>{laneLabel}</span>
+                            </div>
+                          )}
                           {laneSteps.map((br, stepIdx) => (
-                            <div key={br.id} className="flex items-start gap-1.5 min-w-0">
+                            <div key={br.id} className="flex items-start gap-2 min-w-0">
                               {renderStationRoundel(
                                 br,
                                 false,
                                 false,
                                 laneColor,
-                                stepIdx === 0 ? railGutterWidth : 34
+                                stepIdx === 0 && laneCount === 1 ? railGutterWidth : 38
                               )}
                               {renderStationPlate(br, {
-                                compactParallel: true,
+                                compactParallel: laneSteps.length === 1,
                                 trackColor: laneColor,
                               })}
                             </div>
@@ -2083,7 +3010,7 @@ export function VerticalMetroTimeline({
             const isRealTerminal = step.index === workflow.steps.length;
 
             return (
-              <div key={step.id} className="relative flex items-start gap-2">
+              <div key={step.id} className="relative flex items-start gap-2.5">
                 {renderStationRoundel(
                   step,
                   isRealTerminal,
@@ -2097,7 +3024,7 @@ export function VerticalMetroTimeline({
           })}
 
           {rollbackEdges.length > 0 && (
-            <div className="relative z-20 mt-2.5 pt-2.5 border-t border-dashed border-t-accent-border flex flex-wrap gap-1.5">
+            <div className="relative z-20 mt-3 pt-2.5 border-t border-dashed border-t-accent-border/80 flex flex-wrap gap-1.5">
               {allocatedRollbacks.items.map(({ edge, fromStep, toStep, channel }) => {
                 const isPreviewing = rollbackPreviewTargetId === toStep.id;
                 const idxKey = `rb-idx-${edge.fromStepId}-${edge.toStepId}`;
@@ -2133,14 +3060,14 @@ export function VerticalMetroTimeline({
                         block: 'nearest',
                       });
                     }}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] transition-colors duration-150 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] transition-colors duration-150 cursor-pointer ${
                       isPreviewing
-                        ? 'bg-t-accent-soft border-t-accent text-t-accent'
-                        : 'bg-t-surface border-t-border hover:border-t-accent-border text-t-text-2'
+                        ? 'bg-t-accent-soft border-t-accent text-t-accent shadow-xs'
+                        : 'bg-t-surface border-t-border-strong/80 hover:border-t-accent-border text-t-text-2 shadow-2xs'
                     }`}
                   >
                     <RotateCcw className="w-3 h-3 text-t-accent shrink-0" />
-                    <span className="font-mono font-medium">
+                    <span className="font-mono font-semibold">
                       {String(fromStep.index).padStart(2, '0')} → {String(toStep.index).padStart(2, '0')}
                     </span>
                     <span className="text-[11px] text-t-accent truncate max-w-[140px]">
@@ -2154,201 +3081,150 @@ export function VerticalMetroTimeline({
         </div>
       </div>
 
-      <WorkflowGanttPanel
-        workflow={workflow}
-        steps={displaySteps}
-        lineColor={lineIdentity.color}
-        branchColors={lineIdentity.extraBranchColors}
-        isOpen={showGantt}
-        onToggleOpen={() => setShowGantt((value) => !value)}
-        activeStepId={expandedStepId ?? highlightedStepId ?? primaryCurrentStep?.id}
-        onSelectStep={(step) => {
-          setExpandedStepId(step.id);
-          onHighlightStep?.(step.id);
-          stationRefs.current[step.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }}
-      />
-      {selectedStep && (
-        <section
-          aria-label="节点详情"
-          className="shrink-0 border-t border-t-border bg-t-surface shadow-[0_-4px_14px_rgba(15,23,42,0.06)] dark:shadow-[0_-4px_14px_rgba(0,0,0,0.35)]"
-        >
-          <div className="flex items-start justify-between gap-3 px-4 py-2.5 bg-t-subtle">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[11px] font-mono font-semibold text-t-accent">
-                  {String(selectedStep.index).padStart(2, '0')}
-                </span>
-                <h3 className="text-[13px] font-semibold text-t-text truncate">
-                  {selectedStep.title}
-                </h3>
-                <span className="text-[11px] font-medium text-t-muted shrink-0">
-                  {getStatusText(selectedStep)}
-                </span>
-              </div>
-              <p className="mt-0.5 text-[11px] text-t-muted truncate">
-                {selectedStep.assigneeName}
-                {selectedStep.isMyStep ? '（我）' : ''} ·{' '}
-                {getNodeTypeMeta(selectedStep.nodeType).label}
-                {selectedStep.branchLabel ? ` · ${selectedStep.branchLabel}` : ''}
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label="关闭节点详情"
-              title="关闭节点详情"
-              onClick={() => {
-                setExpandedStepId(null);
-                onHighlightStep?.(null);
+            {/* Fused Orbital Canvas Corner Legend Overlay (0px layout footprint, stationary trigger + canvas-clamped popover) */}
+            <div
+              onMouseEnter={() => {
+                updateLegendPosition();
+                setShowLegend(true);
               }}
-              className="shrink-0 p-1 rounded text-t-muted hover:bg-t-accent-soft hover:text-t-accent cursor-pointer"
+              onMouseLeave={() => setShowLegend(false)}
+              className="absolute bottom-3 right-7 z-30 pointer-events-auto"
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="max-h-[190px] overflow-y-auto px-4 py-2.5 space-y-1.5 text-xs leading-relaxed">
-            {(role === 'manager' ||
-              litigationAllVisible ||
-              (role === 'executor' && !selectedStep.humanTask)) &&
-              selectedStep.aiRoleTask && (
-                <p className="text-t-text-2">
-                  <span className="font-semibold text-t-accent">AI：</span>
-                  {selectedStep.aiRoleTask}
-                </p>
-              )}
-            {selectedStep.humanTask && (
-              <p className="text-t-text-2">
-                <span className="font-semibold text-t-text">
-                  {role === 'executor' && !litigationAllVisible ? '交付：' : '人工：'}
-                </span>
-                {selectedStep.humanTask}
-              </p>
-            )}
-            {(role === 'manager' || role === 'approver' || litigationAllVisible) &&
-              selectedStep.aiOutput && (
-                <p className="text-t-accent">
-                  <span className="font-semibold">产出：</span>
-                  {selectedStep.aiOutput}
-                </p>
-              )}
-            {selectedStep.outputSummary && (
-              <p className="text-t-ok">
-                <span className="font-semibold">回执：</span>
-                {selectedStep.outputSummary}
-              </p>
-            )}
-            {(selectedStep.completedAt ||
-              selectedStep.durationLabel ||
-              (selectedStep.dwellHours && selectedStep.expectedHours)) && (
-              <p className="text-t-muted">
-                <span className="font-semibold">时间：</span>
-                {selectedStep.completedAt || selectedStep.durationLabel || '未完成'}
-                {selectedStep.dwellHours && selectedStep.expectedHours
-                  ? ` · 滞站 ${selectedStep.dwellHours}h / 标时 ${selectedStep.expectedHours}h`
-                  : ''}
-              </p>
-            )}
-            {selectedStep.pauseReason && (
-              <p className="text-t-text-3">
-                <span className="font-semibold">暂停原因：</span>
-                {selectedStep.pauseReason}
-              </p>
-            )}
-            {selectedStep.attachments && selectedStep.attachments.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {selectedStep.attachments.map((att, idx) => (
-                  <span
-                    key={`${att.name}-${idx}`}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-t-accent"
-                  >
-                    <FileText className="w-3 h-3 shrink-0" />
-                    {att.name}
-                    {att.sizeLabel ? ` · ${att.sizeLabel}` : ''}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {selectedStep.preReview && (
-              <p className="text-t-accent">
-                <span className="font-semibold">预审：</span>
-                {selectedStep.preReview.note} · {selectedStep.preReview.byName}{' '}
-                {selectedStep.preReview.at}
-              </p>
-            )}
-
-            {canPreReview && (
-              <div className="space-y-1">
-                <div className="flex items-end gap-1.5">
-                  <textarea
-                    aria-label="预审意见"
-                    value={preReviewDraft}
-                    onChange={(event) => setPreReviewDraft(event.target.value)}
-                    rows={2}
-                    className="flex-1 resize-none rounded border border-t-border-strong bg-t-subtle px-2 py-1 text-xs text-t-text outline-none focus:border-t-accent"
-                  />
-                  <button
-                    type="button"
-                    disabled={savingPreReview || !preReviewDraft.trim()}
-                    onClick={async () => {
-                      setSavingPreReview(true);
-                      setPreReviewError(null);
-                      try {
-                        await onPreReview?.(selectedStep.id, preReviewDraft.trim());
-                        setPreReviewDraft('');
-                      } catch (err) {
-                        setPreReviewError(err instanceof Error ? err.message : '预审意见提交失败');
-                      } finally {
-                        setSavingPreReview(false);
-                      }
-                    }}
-                    className="shrink-0 px-2.5 py-1 text-[11px] font-medium text-white bg-t-cta hover:bg-t-cta-hover disabled:bg-t-border-strong rounded cursor-pointer"
-                  >
-                    预审
-                  </button>
+              {showLegend && (
+                <div
+                  style={
+                    legendPopoverLayout
+                      ? {
+                          left: legendPopoverLayout.left,
+                          width: legendPopoverLayout.width,
+                        }
+                      : undefined
+                  }
+                  className={
+                    legendPopoverLayout?.placeBelow
+                      ? 'absolute top-full pt-2 z-50'
+                      : `absolute bottom-full pb-2 z-50 ${
+                          legendPopoverLayout ? '' : 'right-0 w-[260px]'
+                        }`
+                  }
+                >
+                  <div className="p-3 rounded-xl bg-t-surface/95 backdrop-blur-md border border-t-border-strong shadow-xl space-y-2 text-[11px] text-t-text-2 animate-panel-enter">
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className="w-5 h-5 rounded-full text-[9px] font-mono font-bold flex items-center justify-center shrink-0"
+                          style={{
+                            color: isBrightHex(pt.accent) ? '#09090B' : '#FFFFFF',
+                            backgroundImage: `linear-gradient(145deg, color-mix(in srgb, ${pt.accent} 92%, white), ${pt.accent})`,
+                          }}
+                        >
+                          05
+                        </span>
+                        <span>运行中焦点</span>
+                      </span>
+                      <span className="inline-flex items-center gap-2 text-t-danger">
+                        <span
+                          className="w-5 h-5 rounded-full text-[9px] font-mono font-bold flex items-center justify-center shrink-0"
+                          style={{
+                            color: isBrightHex(pt.danger) ? '#09090B' : '#FFFFFF',
+                            backgroundImage: `linear-gradient(145deg, color-mix(in srgb, ${pt.danger} 92%, white), ${pt.danger})`,
+                          }}
+                        >
+                          04
+                        </span>
+                        <span>红灯阻断</span>
+                      </span>
+                      <span className="inline-flex items-center gap-2 text-t-warn">
+                        <span
+                          className="w-5 h-5 rounded-full text-[9px] font-mono font-bold flex items-center justify-center shrink-0"
+                          style={{
+                            color: isBrightHex(pt.warn) ? '#09090B' : '#FFFFFF',
+                            backgroundImage: `linear-gradient(145deg, color-mix(in srgb, ${pt.warn} 92%, white), ${pt.warn})`,
+                          }}
+                        >
+                          06
+                        </span>
+                        <span>待审 / 缓行</span>
+                      </span>
+                      <span className="inline-flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-full border-[1.5px] border-t-border-strong bg-t-surface text-t-muted text-[9px] font-mono flex items-center justify-center shrink-0">
+                          08
+                        </span>
+                        <span>前方未达</span>
+                      </span>
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className="w-5 h-[3px] inline-block rounded-full"
+                          style={{ backgroundColor: lineIdentity.color }}
+                        />
+                        <span>已通实体轨</span>
+                      </span>
+                      <span className="inline-flex items-center gap-2 text-t-accent">
+                        <svg width="20" height="6" viewBox="0 0 20 6" aria-hidden="true">
+                          <path
+                            d="M 1 5 C 6 1, 14 1, 19 5"
+                            fill="none"
+                            stroke={pt.accent}
+                            strokeWidth="1.75"
+                            strokeDasharray="3 3.5"
+                          />
+                        </svg>
+                        <span>折返环线</span>
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                {preReviewError && (
-                  <p role="alert" className="text-t-danger">
-                    {preReviewError}
-                  </p>
-                )}
-              </div>
-            )}
+              )}
 
-            <div className="pt-1 flex flex-wrap items-center gap-2">
-              {selectedStep.externalAction && onOpenExternalStep && (
-                <button
-                  type="button"
-                  onClick={() => onOpenExternalStep(selectedStep)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-t-accent bg-t-accent-soft hover:bg-t-accent-soft border border-t-accent-border rounded cursor-pointer"
-                >
-                  <ExternalLink className="w-3 h-3" />
-                  {selectedStep.externalAction.label}
-                </button>
-              )}
-              {onGuideToChat && (
-                <button
-                  type="button"
-                  onClick={() => onGuideToChat(selectedStep, getSuggestedRoleForStep(selectedStep))}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-normal text-t-text-2 bg-t-surface hover:bg-t-elevated border border-t-border-strong rounded cursor-pointer"
-                >
-                  <MessageSquare className="w-3 h-3" />
-                  {getGuideLabelForStep(selectedStep)}
-                  <ArrowUpRight className="w-3 h-3" />
-                </button>
-              )}
+              <button
+                ref={legendTriggerRef}
+                type="button"
+                aria-label="轨道图图例"
+                aria-expanded={showLegend}
+                onClick={() => {
+                  updateLegendPosition();
+                  setShowLegend((v) => !v);
+                }}
+                className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border backdrop-blur-md text-[10.5px] transition-colors cursor-pointer ${
+                  showLegend
+                    ? 'bg-t-surface border-t-accent/60 text-t-text shadow-md'
+                    : 'bg-t-surface/85 border-t-border/80 text-t-text-2 hover:bg-t-surface hover:border-t-border-strong shadow-xs'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: pt.accent }} />
+                  <span>运行</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: pt.danger }} />
+                  <span>阻断</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: pt.warn }} />
+                  <span>待审</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-t-muted">
+                  <span className="w-3 border-t-[1.5px] border-dashed" style={{ borderColor: pt.accent }} />
+                  <span>折返</span>
+                </span>
+              </button>
             </div>
           </div>
-        </section>
+
+          {isWideStage && selectedStep && (
+            <aside className="w-[356px] xl:w-[388px] shrink-0 border-l border-t-border bg-t-surface flex flex-col min-h-0 shadow-[-10px_0_28px_-18px_rgba(15,23,42,0.14)] dark:shadow-[-10px_0_28px_-18px_rgba(0,0,0,0.45)] animate-panel-enter">
+              {renderNodeDetailPanel(selectedStep, 'inspector')}
+            </aside>
+          )}
+        </div>
       )}
 
-      {/* Floating Connector Timing & Blocked-Days Tooltip */}
+      {/* Floating Connector Timing & Blocked-Days Tooltip (stage-clamped) */}
       {hoveredConnector && tooltipPos && (
         <div
           role="tooltip"
-          style={{ left: tooltipPos.left, top: tooltipPos.top }}
-          className="fixed z-50 w-[264px] pointer-events-none rounded-lg border border-t-border bg-t-surface/98 shadow-lg px-3 py-2.5 text-left animate-panel-enter"
+          style={{ left: tooltipPos.left, top: tooltipPos.top, width: tooltipPos.width }}
+          className="absolute z-50 pointer-events-none rounded-xl border border-t-border-strong bg-t-surface/98 shadow-xl px-3.5 py-2.5 text-left animate-panel-enter"
         >
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-t-border">
             <span className="inline-flex items-center gap-1.5 min-w-0 text-[11px] font-semibold text-t-text">

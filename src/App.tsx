@@ -14,7 +14,6 @@ import {
   AlertTriangle,
   ArrowRight,
   BellRing,
-  Bot,
   ChevronDown,
   Eye,
   Globe,
@@ -38,7 +37,6 @@ import {
   Sun,
   Upload,
   UserCheck,
-  UserPlus,
   X,
 } from 'lucide-react';
 import type {
@@ -57,6 +55,7 @@ import type {
   WorkflowStep,
   WorkflowSummaryItem,
 } from './types/workflow';
+import { AgentBotAvatar, resolveAgentBackdropStyle } from './components/AgentBotAvatar';
 import { AvatarWithFallback } from './components/AvatarWithFallback';
 import { BrandLockup } from './components/BrandLockup';
 import { WorkflowMembersDrawer } from './components/WorkflowMembersDrawer';
@@ -153,6 +152,11 @@ export default function App() {
   const [leftQueueOpen, setLeftQueueOpen] = useState(true);
   const [sidebarQuery, setSidebarQuery] = useState('');
   const [sidebarOnlyBlocked, setSidebarOnlyBlocked] = useState(false);
+  const [sidebarLoading, setSidebarLoading] = useState(false);
+  const [collapsedAgentIds, setCollapsedAgentIds] = useState<Record<string, boolean>>({});
+  const [hoveredAgentId, setHoveredAgentId] = useState<string | null>(null);
+  const [left3AgentHovered, setLeft3AgentHovered] = useState(false);
+  const [membersTriggerHovered, setMembersTriggerHovered] = useState(false);
   const [membersDrawerOpen, setMembersDrawerOpen] = useState(false);
 
   const [rightPaneMode, setRightPaneMode] = useState<'split' | 'maximized' | 'collapsed'>('split');
@@ -324,13 +328,17 @@ export default function App() {
     fetchQuery(queryParams);
   }, [overview, activeView, queryParams, fetchQuery]);
 
-  // Single lightweight query ONLY when user actively searches or toggles "只看阻塞" in Left-1
+  // Query flat urgency-sorted list ONLY when user searches or switches to "阻塞" in Left-2
   useEffect(() => {
     const qTrim = sidebarQuery.trim();
     if (!qTrim && !sidebarOnlyBlocked) {
       setSidebarSearchItems(null);
+      setSidebarLoading(false);
       return;
     }
+    let cancelled = false;
+    setSidebarLoading(true);
+    const delay = qTrim ? 180 : 0;
     const timer = setTimeout(async () => {
       try {
         const sp = new URLSearchParams({
@@ -338,20 +346,29 @@ export default function App() {
           sortBy: 'urgency',
           q: qTrim,
           page: '1',
-          pageSize: '12',
+          pageSize: '30',
         });
         const data = await apiFetchJson<WorkflowQueryResponse>(
           `/api/workflows/query?${sp.toString()}`,
           undefined,
           '检索会话失败'
         );
-        setSidebarSearchItems(data.items);
+        if (!cancelled) {
+          setSidebarSearchItems(data.items);
+        }
       } catch {
         // Ignore transient search error
+      } finally {
+        if (!cancelled) {
+          setSidebarLoading(false);
+        }
       }
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [sidebarQuery, sidebarOnlyBlocked]);
+    }, delay);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [sidebarQuery, sidebarOnlyBlocked, overview]);
 
   const handleUpdateQuery = useCallback((patch: Partial<KanbanQueryParams>) => {
     setQueryParams((prev) => ({ ...prev, ...patch }));
@@ -1210,30 +1227,32 @@ export default function App() {
       {/* 左1：最左侧竖形图标切换轨（通体 #F4F6FA / dark #0B0F17，与顶栏无缝同色） */}
       <aside
         aria-label="主功能导航"
-        className="relative z-40 w-full lg:w-[54px] shrink-0 bg-t-shell flex flex-row lg:flex-col items-center justify-between px-3 py-2 lg:px-0 lg:py-3 gap-2 lg:h-full select-none"
+        className="relative z-40 w-full lg:w-[54px] shrink-0 bg-t-shell flex flex-row lg:flex-col items-center justify-between px-3 py-2 lg:px-0 lg:pt-0 lg:pb-3 gap-2 lg:h-full select-none"
       >
-        <div className="flex flex-row lg:flex-col items-center gap-2 lg:gap-3">
-          {/* Brand Orbit Mark */}
-          <button
-            type="button"
-            onClick={() => switchView('workspace')}
-            title="擎天智流 · 返回工作台"
-            aria-label="擎天智流 · 返回工作台"
-            className="group relative w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
-          >
-            <img
-              src="/src/assets/brand/logo-mark.svg"
-              alt=""
-              aria-hidden="true"
-              className="w-6 h-6"
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+        <div className="flex flex-row lg:flex-col items-center gap-2 lg:gap-2 lg:w-full">
+          {/* Brand Orbit Mark — aligns vertically with Left-2 h-11 擎天智流 header */}
+          <div className="lg:h-11 lg:w-full flex items-center justify-center shrink-0">
+            <button
+              type="button"
+              onClick={() => switchView('workspace')}
+              title="擎天智流 · 返回工作台"
+              aria-label="擎天智流 · 返回工作台"
+              className="group relative w-9 h-8 rounded-xl flex items-center justify-center hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
             >
-              擎天智流 · 工作台
-            </span>
-          </button>
+              <img
+                src="/src/assets/brand/logo-mark.svg"
+                alt=""
+                aria-hidden="true"
+                className="w-6 h-4 object-contain"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+              >
+                擎天智流 · 工作台
+              </span>
+            </button>
+          </div>
 
           {/* Primary Vertical View Icons */}
           <nav
@@ -1670,13 +1689,22 @@ export default function App() {
                         type="button"
                         aria-pressed={sidebarOnlyBlocked}
                         onClick={() => setSidebarOnlyBlocked((prev) => !prev)}
-                        className={`relative pb-1.5 text-xs transition-colors cursor-pointer ${
+                        className={`relative pb-1.5 text-xs transition-colors cursor-pointer inline-flex items-center gap-1 ${
                           sidebarOnlyBlocked
                             ? 'font-semibold text-t-danger'
                             : 'font-normal text-t-muted hover:text-t-text'
                         }`}
                       >
                         <span>阻塞</span>
+                        {overview.blockedCount > 0 && (
+                          <span
+                            className={`font-mono text-[10px] tabular-nums ${
+                              sidebarOnlyBlocked ? 'text-t-danger/90' : 'text-t-muted/80'
+                            }`}
+                          >
+                            {overview.blockedCount}
+                          </span>
+                        )}
                         {sidebarOnlyBlocked && (
                           <span className="absolute left-0 right-0 -bottom-px h-[2px] rounded-full bg-t-danger" />
                         )}
@@ -1684,156 +1712,258 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Agent Instance Groups */}
+                  {/* Instance List: Grouped by Agent in "全部", Urgency-sorted flat list in "阻塞"/Search */}
                   <div className="flex-1 overflow-y-auto px-2 pb-2.5 space-y-2">
-                    {overview.agents.map((agent, agentIdx) => {
-                      const baseItems = sidebarSearchItems
-                        ? sidebarSearchItems.filter((i) => i.agentId === agent.agentId).slice(0, 3)
-                        : overview.pinnedByAgent[agent.agentId] || [];
-
-                      return (
-                        <div
-                          key={agent.agentId}
-                          data-agent-id={agent.agentId}
-                          className={`space-y-1 ${
-                            agentIdx > 0
-                              ? 'pt-2 border-t border-t-border/75'
-                              : ''
-                          }`}
-                        >
-                          <div className="px-1.5 flex items-center justify-between gap-1 group">
-                            <button
-                              type="button"
-                              onClick={() => handleInspectAgentQueue(agent.agentId)}
-                              aria-label={`查看 ${agent.name} 看板队列`}
-                              className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-xs font-semibold text-t-text-2 hover:text-t-text transition-colors cursor-pointer py-0.5"
-                            >
-                              <Bot className="w-3.5 h-3.5 text-t-accent shrink-0" />
-                              <span className="truncate">{agent.name}</span>
-                              <ArrowRight className="w-3 h-3 text-t-muted opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`发起 ${agent.name} 临时流程对话`}
-                              title={`发起 ${agent.name} 临时引导对话`}
-                              disabled={creatingAgentId === agent.agentId}
-                              onClick={() => handleStartDraftSession(agent)}
-                              className={`p-1 rounded-lg transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
-                                draftSession?.agentId === agent.agentId
-                                  ? 'text-t-accent bg-t-accent-soft'
-                                  : 'text-t-muted hover:text-t-accent hover:bg-t-elevated'
-                              }`}
-                            >
-                              {creatingAgentId === agent.agentId ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Plus className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          </div>
-
-                          <div className="space-y-0.5">
-                            {draftSession?.agentId === agent.agentId && (
-                              <div
-                                className={`group/draft relative flex items-start justify-between gap-1 px-2.5 py-1.5 rounded-lg transition-colors ${
-                                  activeView === 'workspace'
-                                    ? 'bg-t-accent-soft text-t-accent'
-                                    : 'bg-t-elevated text-t-accent hover:bg-t-accent-soft'
-                                }`}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => switchView('workspace')}
-                                  className="flex-1 min-w-0 text-left cursor-pointer"
+                    {(() => {
+                      const isFlatMode = sidebarOnlyBlocked || sidebarQuery.trim().length > 0;
+                      const renderSidebarItem = (wf: WorkflowSummaryItem, showAgentName: boolean) => {
+                        const isSelected = !draftSession && wf.id === selectedWorkflow.id;
+                        const stageBadge =
+                          wf.stage === 'blocked'
+                            ? {
+                                label: '阻塞',
+                                badgeCls: 'bg-t-danger-soft text-t-danger',
+                              }
+                            : wf.stage === 'pending_action'
+                            ? {
+                                label: '待我',
+                                badgeCls: 'bg-t-accent-soft text-t-accent',
+                              }
+                            : wf.stage === 'awaiting_approval'
+                            ? {
+                                label: '审批',
+                                badgeCls: 'bg-t-warn-soft text-t-warn',
+                              }
+                            : {
+                                label: '归档',
+                                badgeCls: isSelected
+                                  ? 'bg-t-surface/80 text-t-muted'
+                                  : 'bg-t-elevated/85 text-t-muted',
+                              };
+                        return (
+                          <button
+                            key={wf.id}
+                            type="button"
+                            data-workflow-id={wf.id}
+                            data-stage={wf.stage}
+                            aria-current={isSelected ? 'true' : undefined}
+                            onClick={() => handleSelectInstance(wf.id)}
+                            className={`w-full text-left px-2.5 py-2 rounded-lg transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[color-mix(in_srgb,var(--t-elevated)_80%,var(--t-accent-soft)_20%)] text-t-text'
+                                : 'bg-transparent text-t-text-2 hover:bg-t-elevated/45'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span
+                                  className={`font-mono text-[10px] tracking-[0.02em] truncate ${
+                                    isSelected ? 'text-t-text-3' : 'text-t-muted/85'
+                                  }`}
                                 >
-                                  <div className="flex items-center justify-between gap-1.5 text-[11px]">
-                                    <span className="font-mono font-medium text-t-accent truncate">
-                                      临时发起
-                                    </span>
-                                    <span className="font-normal text-t-accent shrink-0">
-                                      引导中
-                                    </span>
-                                  </div>
-                                  <div className="mt-0.5 text-[13px] leading-snug font-semibold text-t-text truncate">
-                                    {draftSession.title || '新建流程草稿'}
-                                  </div>
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label="取消临时发起对话"
-                                  title="取消临时对话"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setDraftSession(null);
-                                    setDraftError(null);
-                                    setRightExternalStepId(null);
-                                  }}
-                                  className="p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer shrink-0"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              </div>
-                            )}
-
-                            {baseItems.length === 0 ? (
-                              <div className="px-2.5 py-1.5 text-xs text-t-muted">
-                                无匹配项
-                              </div>
-                            ) : (
-                              baseItems.map((wf) => {
-                                const isSelected = !draftSession && wf.id === selectedWorkflow.id;
-                                return (
-                                  <button
-                                    key={wf.id}
-                                    type="button"
-                                    data-workflow-id={wf.id}
-                                    data-stage={wf.stage}
-                                    onClick={() => handleSelectInstance(wf.id)}
-                                    className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                                      isSelected
-                                        ? 'bg-t-surface text-t-text shadow-2xs'
-                                        : 'bg-transparent text-t-text-2 hover:bg-t-surface/60'
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between gap-1.5 text-[10px]">
-                                      <span className="font-mono text-[10px] tracking-[0.02em] text-t-muted/95 truncate">
-                                        {wf.code}
-                                      </span>
-                                      <span
-                                        className={`font-normal shrink-0 ${
-                                          wf.stage === 'blocked'
-                                            ? 'text-t-danger'
-                                            : wf.stage === 'pending_action'
-                                            ? 'text-t-accent'
-                                            : wf.stage === 'awaiting_approval'
-                                            ? 'text-t-warn'
-                                            : 'text-t-ok'
-                                        }`}
-                                      >
-                                        {wf.stage === 'blocked'
-                                          ? '阻塞'
-                                          : wf.stage === 'pending_action'
-                                          ? '待我'
-                                          : wf.stage === 'awaiting_approval'
-                                          ? '审批'
-                                          : '归档'}
-                                      </span>
-                                    </div>
-                                    <div
-                                      className={`mt-0.5 text-[13px] leading-snug truncate ${
-                                        isSelected ? 'font-semibold text-t-text' : 'font-normal'
+                                  {wf.code}
+                                </span>
+                                {showAgentName && (
+                                  <>
+                                    <span className="text-[10px] text-t-muted/60 shrink-0">·</span>
+                                    <span
+                                      className={`text-[10px] shrink-0 ${
+                                        isSelected ? 'text-t-text-2 font-medium' : 'text-t-muted'
                                       }`}
                                     >
-                                      {wf.title}
-                                    </div>
-                                  </button>
-                                );
-                              })
+                                      {wf.agentName}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <span
+                                className={`inline-flex items-center justify-center h-[18px] px-1.5 rounded-[4px] text-[10px] leading-none font-medium tracking-[0.02em] shrink-0 ${stageBadge.badgeCls}`}
+                              >
+                                {stageBadge.label}
+                              </span>
+                            </div>
+                            <div
+                              className={`mt-1 text-[13px] leading-snug truncate ${
+                                isSelected ? 'font-semibold text-t-text' : 'font-normal text-t-text-2'
+                              }`}
+                            >
+                              {wf.title}
+                            </div>
+                          </button>
+                        );
+                      };
+
+                      if (isFlatMode) {
+                        const flatItems = sidebarSearchItems ?? [];
+                        if (sidebarLoading && sidebarSearchItems === null) {
+                          return (
+                            <div className="px-2.5 py-8 flex items-center justify-center gap-1.5 text-xs text-t-muted">
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>加载中...</span>
+                            </div>
+                          );
+                        }
+                        if (flatItems.length === 0) {
+                          return (
+                            <div className="px-2.5 py-8 text-center text-xs text-t-muted">
+                              {sidebarOnlyBlocked
+                                ? sidebarQuery.trim()
+                                  ? '暂无匹配的阻塞流程'
+                                  : '当前无阻塞流程'
+                                : '未找到匹配的流程'}
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="space-y-1 pt-0.5">
+                            {flatItems.map((wf) => renderSidebarItem(wf, true))}
+                          </div>
+                        );
+                      }
+
+                      return overview.agents.map((agent, agentIdx) => {
+                        const baseItems = overview.pinnedByAgent[agent.agentId] || [];
+                        const isCollapsed = Boolean(collapsedAgentIds[agent.agentId]);
+
+                        return (
+                          <div
+                            key={agent.agentId}
+                            data-agent-id={agent.agentId}
+                            className={`space-y-1 ${
+                              agentIdx > 0 ? 'pt-2 border-t border-t-border/75' : ''
+                            }`}
+                          >
+                            <div
+                              onMouseEnter={() => setHoveredAgentId(agent.agentId)}
+                              onMouseLeave={() =>
+                                setHoveredAgentId((curr) =>
+                                  curr === agent.agentId ? null : curr
+                                )
+                              }
+                              className="px-1 flex items-center justify-between gap-1 group"
+                            >
+                              <button
+                                type="button"
+                                aria-expanded={!isCollapsed}
+                                onClick={() =>
+                                  setCollapsedAgentIds((prev) => ({
+                                    ...prev,
+                                    [agent.agentId]: !prev[agent.agentId],
+                                  }))
+                                }
+                                className="flex items-center gap-1 min-w-0 flex-1 text-left text-xs font-semibold text-t-text-2 hover:text-t-text transition-colors cursor-pointer py-0.5"
+                              >
+                                <ChevronDown
+                                  className={`w-3 h-3 text-t-muted transition-transform shrink-0 ${
+                                    isCollapsed ? '-rotate-90' : ''
+                                  }`}
+                                />
+                                <AgentBotAvatar
+                                  agentId={agent.agentId}
+                                  agentName={agent.name}
+                                  size={22}
+                                  hovered={hoveredAgentId === agent.agentId}
+                                  thinking={
+                                    creatingAgentId === agent.agentId ||
+                                    (draftSession
+                                      ? draftSession.agentId === agent.agentId && sendingDraftChat
+                                      : selectedWorkflow.superAgent.agentId === agent.agentId &&
+                                        (sendingChat || simulatingStep))
+                                  }
+                                />
+                                <span className="truncate">{agent.name}</span>
+                                <span className="font-mono text-[10px] font-normal text-t-muted/80 tabular-nums shrink-0">
+                                  {baseItems.length}
+                                </span>
+                              </button>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleInspectAgentQueue(agent.agentId)}
+                                  aria-label={`查看 ${agent.name} 看板队列`}
+                                  title={`查看 ${agent.name} 看板队列`}
+                                  className="p-1 rounded-lg text-t-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-t-text hover:bg-t-elevated transition-all cursor-pointer"
+                                >
+                                  <ArrowRight className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`发起 ${agent.name} 临时流程对话`}
+                                  title={`发起 ${agent.name} 临时引导对话`}
+                                  disabled={creatingAgentId === agent.agentId}
+                                  onClick={() => handleStartDraftSession(agent)}
+                                  className={`p-1 rounded-lg transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+                                    draftSession?.agentId === agent.agentId
+                                      ? 'text-t-accent bg-t-accent-soft'
+                                      : 'text-t-muted hover:text-t-accent hover:bg-t-elevated'
+                                  }`}
+                                >
+                                  {creatingAgentId === agent.agentId ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Plus className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+
+                            {!isCollapsed && (
+                              <div className="space-y-0.5">
+                                {draftSession?.agentId === agent.agentId && (
+                                  <div
+                                    className={`group/draft relative flex items-start justify-between gap-1 px-2.5 py-2 rounded-lg transition-colors ${
+                                      activeView === 'workspace'
+                                        ? 'bg-[color-mix(in_srgb,var(--t-elevated)_80%,var(--t-accent-soft)_20%)] text-t-text'
+                                        : 'bg-t-elevated/60 text-t-text-2 hover:bg-t-elevated'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => switchView('workspace')}
+                                      className="flex-1 min-w-0 text-left cursor-pointer"
+                                    >
+                                      <div className="flex items-center justify-between gap-1.5">
+                                        <span className="font-mono text-[10px] font-medium text-t-accent truncate">
+                                          临时发起
+                                        </span>
+                                        <span className="inline-flex items-center justify-center h-[18px] px-1.5 rounded-[4px] bg-t-accent-soft text-[10px] leading-none font-medium tracking-[0.02em] text-t-accent shrink-0">
+                                          引导中
+                                        </span>
+                                      </div>
+                                      <div className="mt-1 text-[13px] leading-snug font-semibold text-t-text truncate">
+                                        {draftSession.title || '新建流程草稿'}
+                                      </div>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label="取消临时发起对话"
+                                      title="取消临时对话"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setDraftSession(null);
+                                        setDraftError(null);
+                                        setRightExternalStepId(null);
+                                      }}
+                                      className="p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer shrink-0"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                )}
+
+                                {baseItems.length === 0 ? (
+                                  <div className="px-2.5 py-1.5 text-xs text-t-muted">
+                                    暂无流程
+                                  </div>
+                                ) : (
+                                  baseItems.map((wf) => renderSidebarItem(wf, false))
+                                )}
+                              </div>
                             )}
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
               </aside>
@@ -1862,7 +1992,11 @@ export default function App() {
                 >
                   {/* 左3 标题栏 */}
                   <div className="h-11 px-4 bg-t-shell flex items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div
+                      onMouseEnter={() => setLeft3AgentHovered(true)}
+                      onMouseLeave={() => setLeft3AgentHovered(false)}
+                      className="flex items-center gap-2 min-w-0"
+                    >
                       {!leftQueueOpen && (
                         <button
                           type="button"
@@ -1874,7 +2008,13 @@ export default function App() {
                           <PanelLeftOpen className="w-4 h-4" />
                         </button>
                       )}
-                      <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
+                      <AgentBotAvatar
+                        agentId={draftSession ? draftSession.agentId : selectedWorkflow.superAgent.agentId}
+                        agentName={draftSession ? draftSession.agentName : selectedWorkflow.superAgent.name}
+                        size={24}
+                        hovered={left3AgentHovered}
+                        thinking={draftSession ? sendingDraftChat : sendingChat || simulatingStep}
+                      />
                       <span className="text-xs font-semibold text-t-text truncate">
                         {draftSession
                           ? `临时发起 · ${draftSession.agentName}`
@@ -1883,40 +2023,66 @@ export default function App() {
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {/* 合同流程成员头像群组（点击打开侧边栏查看所有成员与添加人员） */}
-                      {!draftSession && (
-                        <button
-                          type="button"
-                          data-testid="workflow-members-trigger"
-                          aria-label={`查看合同流程成员（共 ${workflowMembers.length} 人）`}
-                          title="查看流程成员与添加人员"
-                          onClick={() => setMembersDrawerOpen(true)}
-                          className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-lg bg-t-surface/85 hover:bg-t-surface border border-black/[0.07] dark:border-white/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors cursor-pointer shrink-0"
-                        >
-                          <div className="flex items-center -space-x-1.5">
-                            {workflowMembers.slice(0, 4).map((member) => (
-                              <AvatarWithFallback
-                                key={member.id}
-                                src={member.avatarUrl}
-                                name={member.name}
-                                shape="circle"
-                                sizeClass="w-6 h-6"
-                                textSizeClass="text-[11px]"
-                                className="ring-2 ring-t-shell"
-                              />
-                            ))}
-                            {workflowMembers.length > 4 && (
-                              <span className="w-6 h-6 rounded-full bg-t-elevated text-t-text-2 text-[11px] font-mono font-semibold flex items-center justify-center ring-2 ring-t-shell shrink-0">
-                                +{workflowMembers.length - 4}
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-xs font-normal text-t-text-2 tabular-nums whitespace-nowrap">
-                            {workflowMembers.length}人
-                          </span>
-                          <UserPlus className="w-3 h-3 text-t-accent" />
-                        </button>
-                      )}
+                      {/* 合同流程群组（包含 Agent 与真人成员，点击在抽屉内查看详情与添加成员） */}
+                      {!draftSession && (() => {
+                        const humanMembers = workflowMembers.filter((m) => m.kind !== 'agent');
+                        const agentMembers = workflowMembers.filter((m) => m.kind === 'agent');
+                        return (
+                          <button
+                            type="button"
+                            data-testid="workflow-members-trigger"
+                            aria-label={`查看流程群组成员（共 ${workflowMembers.length} 人，含 ${humanMembers.length} 位真人、${agentMembers.length} 个 Agent）`}
+                            title="查看群组内的真人与 Agent 成员"
+                            onMouseEnter={() => setMembersTriggerHovered(true)}
+                            onMouseLeave={() => setMembersTriggerHovered(false)}
+                            onClick={() => setMembersDrawerOpen(true)}
+                            className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+                          >
+                            <div className="flex items-center -space-x-1.5">
+                              {workflowMembers.slice(0, 4).map((member) =>
+                                member.kind === 'agent' ? (
+                                  <span
+                                    key={member.id}
+                                    data-group-agent-id={member.agentId || member.id}
+                                    style={resolveAgentBackdropStyle(
+                                      member.agentId || member.id,
+                                      member.name,
+                                      isDark
+                                    )}
+                                    className="w-6 h-6 rounded-full border ring-2 ring-t-shell inline-flex items-center justify-center shrink-0 overflow-hidden"
+                                  >
+                                    <AgentBotAvatar
+                                      agentId={member.agentId || member.id}
+                                      agentName={member.name}
+                                      size={21}
+                                      hovered={membersTriggerHovered}
+                                      activeOnHover={false}
+                                    />
+                                  </span>
+                                ) : (
+                                  <AvatarWithFallback
+                                    key={member.id}
+                                    src={member.avatarUrl}
+                                    name={member.name}
+                                    shape="circle"
+                                    sizeClass="w-6 h-6"
+                                    textSizeClass="text-[11px]"
+                                    className="ring-2 ring-t-shell"
+                                  />
+                                )
+                              )}
+                              {workflowMembers.length > 4 && (
+                                <span className="w-6 h-6 rounded-full bg-t-elevated text-t-text-2 text-[11px] font-mono font-semibold flex items-center justify-center ring-2 ring-t-shell shrink-0">
+                                  +{workflowMembers.length - 4}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs font-medium text-t-text-3 tabular-nums whitespace-nowrap">
+                              {workflowMembers.length}人
+                            </span>
+                          </button>
+                        );
+                      })()}
 
                       {/* 紧凑角色下拉切换（保留 data-role-tab 于 DOM 便于直达点击与测试） */}
                       {!draftSession && (
