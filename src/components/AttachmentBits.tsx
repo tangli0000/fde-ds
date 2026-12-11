@@ -183,7 +183,7 @@ export function ConversationFileSummary({
     <div
       ref={rootRef}
       aria-label="对话文件汇总"
-      className="relative z-20 shrink-0 border-b border-t-border bg-t-subtle px-5 py-1.5"
+      className="relative z-20 shrink-0 border-b border-t-border bg-t-subtle px-4 py-1"
     >
       <div className="mx-auto flex w-full max-w-[1080px] items-center gap-2.5">
         <div className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-t-text">

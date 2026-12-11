@@ -13,15 +13,14 @@ import type { CSSProperties } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
-  BellRing,
   ChevronDown,
   Eye,
   Globe,
-  Kanban,
+  LayoutDashboard,
   Loader2,
   Maximize2,
+  Megaphone,
   MessageCircle,
-  MessageSquare,
   Minimize2,
   Moon,
   MoreHorizontal,
@@ -34,6 +33,7 @@ import {
   RotateCcw,
   Scale,
   Search,
+  SquareKanban,
   Sun,
   Upload,
   UserCheck,
@@ -1322,7 +1322,7 @@ export default function App() {
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
-              <MessageSquare className="w-[18px] h-[18px]" />
+              <LayoutDashboard className="w-[18px] h-[18px]" />
               <span className="sr-only">工作台</span>
               <span
                 aria-hidden="true"
@@ -1344,7 +1344,7 @@ export default function App() {
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
-              <Kanban className="w-[18px] h-[18px]" />
+              <SquareKanban className="w-[18px] h-[18px]" />
               <span className="sr-only">状态看板</span>
               <span
                 aria-hidden="true"
@@ -1410,7 +1410,7 @@ export default function App() {
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
-              <BellRing className="w-[18px] h-[18px]" />
+              <Megaphone className="w-[18px] h-[18px]" />
               <span className="sr-only">群督办</span>
               <span
                 aria-hidden="true"

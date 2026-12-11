@@ -5,9 +5,11 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Eye,
+  Info,
   Loader2,
   MessageSquareShare,
   Pause,
@@ -1513,45 +1515,43 @@ export function SuperAgentWorkspace({
       {/* Compact Unified Workspace Header */}
       <div
         ref={logsPopoverRef}
-        className="relative z-30 px-5 py-2.5 border-b border-t-border shrink-0 bg-t-subtle"
+        className="relative z-30 px-4 py-2 border-b border-t-border shrink-0 bg-t-subtle"
       >
-        <div className="mx-auto w-full max-w-[1080px] space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <h1 className="text-[15px] font-semibold text-t-text leading-snug truncate">
+        <div className="mx-auto w-full max-w-[1080px] space-y-1.5">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1 flex items-center gap-2">
+              <h1 className="text-[14px] font-semibold text-t-text leading-tight truncate shrink-0 max-w-[240px] sm:max-w-[340px]">
                 {workflow.title}
               </h1>
-              <div className="mt-1 flex items-center gap-2 text-xs min-w-0">
+              <span
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono font-medium tabular-nums shrink-0 ${
+                  workflow.slaState === 'overdue'
+                    ? 'text-t-danger bg-t-danger-soft'
+                    : workflow.slaState === 'warning'
+                    ? 'text-t-warn bg-t-warn-soft'
+                    : 'text-t-ok bg-t-ok-soft'
+                }`}
+              >
                 <span
-                  className={`inline-flex items-center gap-1.5 font-mono text-[11px] font-medium tabular-nums shrink-0 ${
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                     workflow.slaState === 'overdue'
-                      ? 'text-t-danger'
+                      ? 'bg-t-danger'
                       : workflow.slaState === 'warning'
-                      ? 'text-t-warn'
-                      : 'text-t-ok'
+                      ? 'bg-t-warn'
+                      : 'bg-t-ok'
                   }`}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                      workflow.slaState === 'overdue'
-                        ? 'bg-t-danger'
-                        : workflow.slaState === 'warning'
-                        ? 'bg-t-warn'
-                        : 'bg-t-ok'
-                    }`}
-                  />
-                  <span>{workflow.slaRemainingText}</span>
-                </span>
-                <span aria-hidden="true" className="text-t-border-strong shrink-0">
-                  ·
-                </span>
-                <p
-                  className="text-xs text-t-muted truncate min-w-0"
-                  title={workflow.instanceSummary}
-                >
-                  {workflow.instanceSummary}
-                </p>
-              </div>
+                />
+                <span>{workflow.slaRemainingText}</span>
+              </span>
+              <span aria-hidden="true" className="text-t-border-strong shrink-0 hidden md:inline">
+                ·
+              </span>
+              <p
+                className="text-xs text-t-muted truncate min-w-0 hidden md:inline"
+                title={workflow.instanceSummary}
+              >
+                {workflow.instanceSummary}
+              </p>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1559,7 +1559,7 @@ export function SuperAgentWorkspace({
                 <div
                   role="group"
                   aria-label="流程操作控制"
-                  className="inline-flex items-center h-8 rounded-lg border border-t-border-strong/75 bg-t-surface p-0.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                  className="inline-flex items-center h-7 rounded-lg border border-t-border-strong/75 bg-t-surface p-0.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                 >
                   {onSimulateStep && totalSteps > 0 && (
                     <>
@@ -1567,7 +1567,7 @@ export function SuperAgentWorkspace({
                         type="button"
                         aria-expanded={showSimulationBar || autoSimulating}
                         onClick={() => setShowSimulationBar((prev) => !prev)}
-                        className={`inline-flex items-center gap-1.5 h-full px-2.5 text-[11.5px] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 h-full px-2 text-[11px] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           showSimulationBar || autoSimulating
                             ? 'bg-t-accent-soft text-t-accent font-semibold'
                             : 'text-t-text-2 hover:text-t-text hover:bg-t-subtle/85 font-medium'
@@ -1577,7 +1577,7 @@ export function SuperAgentWorkspace({
                         <Play className="w-3 h-3 shrink-0" />
                         <span>推演</span>
                         <span
-                          className={`font-mono text-[11px] tabular-nums ${
+                          className={`font-mono text-[10.5px] tabular-nums ${
                             showSimulationBar || autoSimulating
                               ? 'text-t-accent'
                               : 'text-t-muted'
@@ -1588,7 +1588,7 @@ export function SuperAgentWorkspace({
                       </button>
                       <span
                         aria-hidden="true"
-                        className="h-3.5 w-px bg-t-border/75 mx-0.5 shrink-0"
+                        className="h-3 w-px bg-t-border/75 mx-0.5 shrink-0"
                       />
                     </>
                   )}
@@ -1597,7 +1597,7 @@ export function SuperAgentWorkspace({
                     aria-expanded={showLogs}
                     aria-haspopup="dialog"
                     onClick={() => setShowLogs((prev) => !prev)}
-                    className={`inline-flex items-center gap-1.5 h-full px-2.5 text-[11.5px] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 h-full px-2 text-[11px] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       showLogs
                         ? 'bg-t-elevated text-t-text font-semibold'
                         : 'text-t-text-2 hover:text-t-text hover:bg-t-subtle/85 font-medium'
@@ -1605,18 +1605,18 @@ export function SuperAgentWorkspace({
                   >
                     <ScrollText className="w-3.5 h-3.5 shrink-0 opacity-80" />
                     <span>日志</span>
-                    <span className="font-mono text-[11px] tabular-nums text-t-muted">
+                    <span className="font-mono text-[10.5px] tabular-nums text-t-muted">
                       {workflow.autoReminderLog.length}
                     </span>
                   </button>
                   <span
                     aria-hidden="true"
-                    className="h-3.5 w-px bg-t-border/75 mx-0.5 shrink-0"
+                    className="h-3 w-px bg-t-border/75 mx-0.5 shrink-0"
                   />
                   <button
                     type="button"
                     onClick={() => onQuickSupervise(workflow.id)}
-                    className="inline-flex items-center gap-1.5 h-full px-2.5 text-[11.5px] font-semibold text-t-accent hover:bg-t-accent-soft/80 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 h-full px-2 text-[11px] font-semibold text-t-accent hover:bg-t-accent-soft/80 rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <MessageSquareShare className="w-3.5 h-3.5 shrink-0" />
                     <span>督办</span>
@@ -1627,9 +1627,9 @@ export function SuperAgentWorkspace({
                 <button
                   type="button"
                   onClick={() => onOpenH5(workflow.id)}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-t-ok bg-t-ok-soft hover:brightness-97 border border-t-ok-border rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11.5px] font-medium text-t-ok bg-t-ok-soft hover:brightness-97 border border-t-ok-border rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Smartphone className="w-3.5 h-3.5" />
+                  <Smartphone className="w-3 h-3" />
                   <span>微信群卡片</span>
                 </button>
               )}
@@ -1645,12 +1645,12 @@ export function SuperAgentWorkspace({
                       `我是当前审批人，请结合已有材料对第 ${target.index} 站「${target.title}」做简明审批风险研判，并附带审批操作卡`
                     );
                   }}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-t-accent bg-t-accent-soft hover:brightness-97 border border-t-accent-border rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11.5px] font-medium text-t-accent bg-t-accent-soft hover:brightness-97 border border-t-accent-border rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
                 >
                   <AgentBotAvatar
                     agentId={workflow.superAgent.agentId}
                     agentName={workflow.superAgent.name}
-                    size={18}
+                    size={16}
                     hovered={aiCheckHovered}
                     thinking={sending}
                   />
@@ -1672,14 +1672,14 @@ export function SuperAgentWorkspace({
                     backgroundColor: `color-mix(in srgb, ${alertTone} 6.5%, var(--t-surface))`,
                     borderColor: `color-mix(in srgb, ${alertTone} 26%, var(--t-border))`,
                   }}
-                  className="group/alert w-full text-left px-3 py-1.5 rounded-md border flex items-center justify-between gap-3 text-xs transition-all hover:brightness-[0.985] dark:hover:brightness-110 cursor-pointer"
+                  className="group/alert w-full text-left px-2.5 py-1 rounded-md border flex items-center justify-between gap-2.5 text-xs transition-all hover:brightness-[0.985] dark:hover:brightness-110 cursor-pointer"
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
                     <AlertTriangle
                       className="w-3.5 h-3.5 shrink-0"
                       style={{ color: alertTone }}
                     />
-                    <span className="min-w-0 truncate text-[11.5px] leading-snug">
+                    <span className="min-w-0 truncate text-[11px] leading-tight">
                       <span
                         className="font-semibold"
                         style={{ color: alertTone }}
@@ -1692,7 +1692,7 @@ export function SuperAgentWorkspace({
                     </span>
                   </span>
                   <span
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold opacity-80 group-hover/alert:opacity-100 transition-opacity shrink-0 whitespace-nowrap"
+                    className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold opacity-80 group-hover/alert:opacity-100 transition-opacity shrink-0 whitespace-nowrap"
                     style={{ color: alertTone }}
                   >
                     <span>定位节点</span>

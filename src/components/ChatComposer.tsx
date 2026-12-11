@@ -10,6 +10,8 @@ import {
 import {
   ArrowUp,
   Bold,
+  ChevronLeft,
+  ChevronRight,
   Code,
   Italic,
   Link2,
@@ -68,6 +70,116 @@ interface ChatComposerProps {
 }
 
 const MAX_UNDO_HISTORY = 50;
+
+interface QuickPromptsScrollerProps {
+  prompts: string[];
+  disabled?: boolean;
+  processingUpload?: boolean;
+  onQuickPrompt: (prompt: string) => void | Promise<void>;
+}
+
+function QuickPromptsScroller({
+  prompts,
+  disabled,
+  processingUpload,
+  onQuickPrompt,
+}: QuickPromptsScrollerProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const checkScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const canLeft = el.scrollLeft > 4;
+    const canRight = el.scrollLeft < el.scrollWidth - el.clientWidth - 4;
+    setCanScrollLeft(canLeft);
+    setCanScrollRight(canRight);
+  }, []);
+
+  useEffect(() => {
+    checkScroll();
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const timer = setTimeout(checkScroll, 50);
+
+    const handleResize = () => checkScroll();
+    window.addEventListener('resize', handleResize);
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        checkScroll();
+      });
+      resizeObserver.observe(el);
+    }
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
+    };
+  }, [prompts, checkScroll]);
+
+  const handleScroll = (delta: number) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+    setTimeout(checkScroll, 280);
+  };
+
+  return (
+    <div className="relative group/prompts py-0.5">
+      {/* Left chevron button with fade gradient mask */}
+      {canScrollLeft && (
+        <div className="absolute left-0 top-0 bottom-0 z-10 flex items-center pr-5 pl-0.5 bg-gradient-to-r from-t-subtle via-t-subtle/90 to-transparent pointer-events-none">
+          <button
+            type="button"
+            aria-label="向左滚动快捷提问"
+            onClick={() => handleScroll(-220)}
+            className="pointer-events-auto w-6 h-6 rounded-full border border-black/[0.1] dark:border-white/[0.15] bg-t-surface/95 hover:bg-t-surface text-t-text-2 hover:text-t-text shadow-2xs hover:shadow-xs flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95 shrink-0"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Pill buttons horizontal track - NO scrollbars */}
+      <div
+        ref={scrollRef}
+        onScroll={checkScroll}
+        className="flex items-center gap-1.5 overflow-x-auto scroll-smooth py-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {prompts.map((prompt) => (
+          <button
+            key={prompt}
+            type="button"
+            disabled={disabled || processingUpload}
+            onClick={() => void onQuickPrompt(prompt)}
+            className="px-3.5 py-1 text-xs font-normal text-t-text-2 bg-t-surface hover:bg-t-accent-soft hover:text-t-accent border border-black/[0.08] dark:border-white/[0.1] shadow-2xs rounded-full transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
+          >
+            {prompt}
+          </button>
+        ))}
+      </div>
+
+      {/* Right chevron button with fade gradient mask */}
+      {canScrollRight && (
+        <div className="absolute right-0 top-0 bottom-0 z-10 flex items-center pl-5 pr-0.5 bg-gradient-to-l from-t-subtle via-t-subtle/90 to-transparent pointer-events-none">
+          <button
+            type="button"
+            aria-label="向右滚动快捷提问"
+            onClick={() => handleScroll(220)}
+            className="pointer-events-auto w-6 h-6 rounded-full border border-black/[0.1] dark:border-white/[0.15] bg-t-surface/95 hover:bg-t-surface text-t-text-2 hover:text-t-text shadow-2xs hover:shadow-xs flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95 shrink-0"
+          >
+            <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ChatComposer({
   input,
@@ -518,19 +630,12 @@ export function ChatComposer({
         }
       >
         {!expanded && quickPrompts.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            {quickPrompts.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                disabled={disabled || processingUpload}
-                onClick={() => void onQuickPrompt(prompt)}
-                className="px-2.5 py-1 text-xs font-normal text-t-text-2 bg-t-surface hover:bg-t-accent-soft hover:text-t-accent border border-black/[0.06] dark:border-white/[0.08] shadow-2xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-              >
-                {prompt}
-              </button>
-            ))}
-          </div>
+          <QuickPromptsScroller
+            prompts={quickPrompts}
+            disabled={disabled}
+            processingUpload={processingUpload}
+            onQuickPrompt={onQuickPrompt}
+          />
         )}
 
         <form

@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
-  BellRing,
   ExternalLink,
   Globe,
-  Kanban,
   LayoutGrid,
+  Megaphone,
   Plus,
   RotateCw,
   Scale,
   Search,
+  SquareKanban,
   TrainFront,
   Trash2,
 } from 'lucide-react';
@@ -325,7 +325,7 @@ export function RightWebPanel({
                 onClick={() => onQuickAction?.('kanban')}
                 className="h-[76px] p-3 rounded-xl bg-t-subtle hover:bg-t-elevated border border-t-border flex flex-col justify-between text-left transition-colors cursor-pointer"
               >
-                <Kanban className="w-4 h-4 text-t-text-3" />
+                <SquareKanban className="w-4 h-4 text-t-text-3" />
                 <span className="text-xs font-medium text-t-text truncate">状态看板</span>
               </button>
               <button
@@ -341,7 +341,7 @@ export function RightWebPanel({
                 onClick={() => onQuickAction?.('supervision')}
                 className="h-[76px] p-3 rounded-xl bg-t-subtle hover:bg-t-elevated border border-t-border flex flex-col justify-between text-left transition-colors cursor-pointer"
               >
-                <BellRing className="w-4 h-4 text-t-text-3" />
+                <Megaphone className="w-4 h-4 text-t-text-3" />
                 <span className="text-xs font-medium text-t-text truncate">群督办</span>
               </button>
             </div>
