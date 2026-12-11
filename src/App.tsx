@@ -95,6 +95,19 @@ const EMPTY_QUERY_RESULT: WorkflowQueryResponse = {
   totalPages: 1,
 };
 
+function getFirstWorkflowInAll(
+  ov: WorkbenchOverviewPayload | null
+): { agentId: string; workflowId: string } | null {
+  if (!ov?.agents) return null;
+  for (const agent of ov.agents) {
+    const items = ov.pinnedByAgent?.[agent.agentId];
+    if (items && items.length > 0) {
+      return { agentId: agent.agentId, workflowId: items[0].id };
+    }
+  }
+  return null;
+}
+
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
   const { palette, paletteOption, setPalette } = usePalette();
@@ -152,6 +165,8 @@ export default function App() {
   const [leftQueueOpen, setLeftQueueOpen] = useState(true);
   const [sidebarQuery, setSidebarQuery] = useState('');
   const [sidebarOnlyBlocked, setSidebarOnlyBlocked] = useState(false);
+  const justSwitchedToBlockedRef = useRef(false);
+  const justSwitchedToAllRef = useRef(false);
   const [sidebarLoading, setSidebarLoading] = useState(false);
   const [collapsedAgentIds, setCollapsedAgentIds] = useState<Record<string, boolean>>({});
   const [hoveredAgentId, setHoveredAgentId] = useState<string | null>(null);
@@ -355,6 +370,13 @@ export default function App() {
         );
         if (!cancelled) {
           setSidebarSearchItems(data.items);
+          if (sidebarOnlyBlocked && justSwitchedToBlockedRef.current && data.items.length > 0) {
+            justSwitchedToBlockedRef.current = false;
+            void handleSelectInstance(data.items[0].id);
+          } else if (!sidebarOnlyBlocked && justSwitchedToAllRef.current && data.items.length > 0) {
+            justSwitchedToAllRef.current = false;
+            void handleSelectInstance(data.items[0].id);
+          }
         }
       } catch {
         // Ignore transient search error
@@ -410,6 +432,35 @@ export default function App() {
       setChatError(err instanceof Error ? err.message : '加载实例详情失败');
     }
   };
+
+  const handleSwitchToAllTab = useCallback(() => {
+    const isAlreadyAll = !sidebarOnlyBlocked;
+    setSidebarOnlyBlocked(false);
+    justSwitchedToBlockedRef.current = false;
+
+    if (sidebarQuery.trim().length > 0) {
+      if (!isAlreadyAll) {
+        justSwitchedToAllRef.current = true;
+      }
+      return;
+    }
+
+    const first = getFirstWorkflowInAll(overview);
+    const targetId = first?.workflowId || 'wf-0918';
+    const targetAgentId = first?.agentId || 'agent-famai';
+
+    const isCurrentPinned = overview?.agents.some((ag) =>
+      overview.pinnedByAgent[ag.agentId]?.some((it) => it.id === selectedWorkflowId)
+    );
+
+    if (!isAlreadyAll || !isCurrentPinned) {
+      setCollapsedAgentIds((prev) => ({
+        ...prev,
+        [targetAgentId]: false,
+      }));
+      void handleSelectInstance(targetId);
+    }
+  }, [sidebarOnlyBlocked, sidebarQuery, overview, selectedWorkflowId]);
 
   const handleInspectAgentQueue = (agentId: string) => {
     setQueryParams((prev) => ({
@@ -1673,7 +1724,7 @@ export default function App() {
                     <div className="flex items-center gap-4 px-0.5 border-b border-t-border">
                       <button
                         type="button"
-                        onClick={() => setSidebarOnlyBlocked(false)}
+                        onClick={handleSwitchToAllTab}
                         className={`relative pb-1.5 text-xs transition-colors cursor-pointer ${
                           !sidebarOnlyBlocked
                             ? 'font-semibold text-t-text'
@@ -1688,7 +1739,18 @@ export default function App() {
                       <button
                         type="button"
                         aria-pressed={sidebarOnlyBlocked}
-                        onClick={() => setSidebarOnlyBlocked((prev) => !prev)}
+                        onClick={() => {
+                          if (!sidebarOnlyBlocked) {
+                            setSidebarOnlyBlocked(true);
+                            justSwitchedToBlockedRef.current = true;
+                            if (sidebarSearchItems && sidebarSearchItems.length > 0) {
+                              justSwitchedToBlockedRef.current = false;
+                              void handleSelectInstance(sidebarSearchItems[0].id);
+                            }
+                          } else {
+                            handleSwitchToAllTab();
+                          }
+                        }}
                         className={`relative pb-1.5 text-xs transition-colors cursor-pointer inline-flex items-center gap-1 ${
                           sidebarOnlyBlocked
                             ? 'font-semibold text-t-danger'

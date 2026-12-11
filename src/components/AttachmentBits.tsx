@@ -2,16 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown,
   Eye,
-  FileArchive,
-  FileImage,
-  FileJson,
-  FileSpreadsheet,
-  FileText,
   LayoutGrid,
-  Paperclip,
   X,
   ZoomIn,
-  type LucideIcon,
 } from 'lucide-react';
 import type { AttachmentFormat, PreviewableAttachment } from '../utils/chatAttachments';
 import {
@@ -20,6 +13,7 @@ import {
   getAttachmentFormat,
   getAttachmentFormatMeta,
 } from '../utils/chatAttachments';
+import { FileTypeIcon } from './FileTypeIcon';
 
 const TAG_TONE: Record<AttachmentFormat, string> = {
   pdf: 'bg-t-danger-soft text-t-danger border-t-danger-border',
@@ -46,44 +40,18 @@ export function AttachmentFormatTag({
   const meta = getAttachmentFormatMeta(name, mimeType);
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded border px-1 py-[1px] text-[11px] font-medium leading-[14px] tracking-wide ${TAG_TONE[meta.format]} ${className}`}
+      className={`inline-flex shrink-0 items-center rounded px-1 py-[1px] text-[11px] font-medium leading-[14px] tracking-wide ${TAG_TONE[meta.format]} ${className}`}
     >
       {meta.label}
     </span>
   );
 }
 
-const ICON_GLYPH: Record<AttachmentFormat, LucideIcon> = {
-  pdf: FileText,
-  word: FileText,
-  excel: FileSpreadsheet,
-  csv: FileSpreadsheet,
-  image: FileImage,
-  text: FileText,
-  markdown: FileText,
-  json: FileJson,
-  archive: FileArchive,
-  other: FileText,
-};
-
-const ICON_TONE: Record<AttachmentFormat, string> = {
-  pdf: 'text-t-danger',
-  word: 'text-t-accent',
-  excel: 'text-t-ok',
-  csv: 'text-t-ok',
-  image: 'text-t-accent',
-  text: 'text-t-muted',
-  markdown: 'text-t-muted',
-  json: 'text-t-warn',
-  archive: 'text-t-warn',
-  other: 'text-t-muted',
-};
-
-/** tone="inverse" 用于蓝色用户气泡：格式色在饱和蓝底上对比度不足，统一走白色。 */
+/** tone="inverse" 用于蓝色用户气泡：保留彩色图标并在深色底上补充轻微投影确保轮廓清晰。 */
 export function AttachmentTypeIcon({
   name,
   mimeType,
-  className = 'w-3.5 h-3.5',
+  className = 'w-4 h-4',
   tone = 'default',
 }: {
   name: string;
@@ -91,12 +59,11 @@ export function AttachmentTypeIcon({
   className?: string;
   tone?: 'default' | 'inverse';
 }) {
-  const format = getAttachmentFormat(name, mimeType);
-  const Icon = ICON_GLYPH[format];
   return (
-    <Icon
-      className={`${className} ${tone === 'inverse' ? 'text-white' : ICON_TONE[format]} shrink-0`}
-      strokeWidth={tone === 'inverse' ? 2.25 : undefined}
+    <FileTypeIcon
+      name={name}
+      mimeType={mimeType}
+      className={`${className} ${tone === 'inverse' ? 'drop-shadow-[0_1px_1px_rgba(0,0,0,0.22)]' : ''}`}
     />
   );
 }
@@ -131,7 +98,7 @@ export function MentionedText({
         title={`预览 ${mention.name}`}
         className="group/mention mx-0.5 inline-flex max-w-full items-center gap-1 rounded border border-t-accent-border bg-t-accent-soft px-1 py-[1px] align-baseline text-t-accent transition-colors hover:border-t-accent hover:bg-t-accent-soft cursor-pointer"
       >
-        <AttachmentTypeIcon name={mention.name} className="w-3 h-3" />
+        <AttachmentTypeIcon name={mention.name} className="w-3.5 h-3.5" />
         <span className="truncate font-medium underline-offset-2 group-hover/mention:underline">
           {mention.name}
         </span>
@@ -220,7 +187,7 @@ export function ConversationFileSummary({
     >
       <div className="mx-auto flex w-full max-w-[1080px] items-center gap-2.5">
         <div className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-t-text">
-          <Paperclip className="h-3.5 w-3.5 text-t-accent" />
+          <FileTypeIcon kind="folder" className="h-4 w-4" />
           <span>文件</span>
           <span className="font-mono tabular-nums text-t-accent">{files.length}</span>
         </div>
@@ -280,7 +247,7 @@ export function ConversationFileSummary({
                       className="h-4 w-4 shrink-0 rounded-[3px] object-cover border border-black/10 dark:border-white/10"
                     />
                   ) : (
-                    <AttachmentTypeIcon name={file.name} mimeType={file.mimeType} className="h-3.5 w-3.5" />
+                    <AttachmentTypeIcon name={file.name} mimeType={file.mimeType} className="h-4 w-4" />
                   )}
                   <span className="truncate font-medium">{file.name}</span>
                 </button>
@@ -414,9 +381,7 @@ export function ConversationFileSummary({
                       className="group flex items-center justify-between gap-2.5 rounded-lg border border-t-border bg-t-subtle/60 hover:bg-t-accent-soft/50 hover:border-t-accent px-2.5 py-2 text-left transition-colors cursor-pointer"
                     >
                       <span className="flex items-center gap-2 min-w-0">
-                        <span className="w-7 h-7 rounded-md bg-t-surface border border-t-border flex items-center justify-center shrink-0">
-                          <AttachmentTypeIcon name={file.name} mimeType={file.mimeType} className="w-4 h-4" />
-                        </span>
+                        <AttachmentTypeIcon name={file.name} mimeType={file.mimeType} className="w-6 h-6" />
                         <span className="min-w-0">
                           <span className="block truncate text-xs font-medium text-t-text">
                             {file.name}

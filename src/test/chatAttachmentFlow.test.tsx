@@ -86,7 +86,7 @@ it('shows the uploaded attachment in the sent conversation turn', async () => {
   }
   expect(turn).toBeTruthy();
   expect(turn?.textContent).toContain('对账单.csv');
-  expect(turn?.textContent).toContain('CSV');
+  expect(turn?.textContent).toContain('30 B');
   const saved = window.localStorage.getItem('flowpulse_demo_state') || '';
   expect(saved).toContain('对账单.csv');
   expect(saved).not.toContain('data:text/csv');
@@ -130,7 +130,8 @@ it('accepts an evidence-sized PDF and keeps it in the sent turn', async () => {
     if (turn) break;
   }
   expect(turn).toBeTruthy();
-  expect(turn?.textContent).toContain('PDF');
+  expect(turn?.textContent).toContain('证据材料.pdf');
+  expect(turn?.textContent).toContain('6.0 MB');
   const summaryBar = container.querySelector('[aria-label="对话文件汇总"]');
   expect(summaryBar?.textContent).toContain('1');
   const vaultBtn = summaryBar?.querySelector('[data-testid="file-vault-toggle"]') as HTMLButtonElement | null;
@@ -281,7 +282,7 @@ it('tucks image/file triggers under + menu, renders attachments inside the form,
     expandBtn.click();
   });
   expect(expandBtn.getAttribute('aria-pressed')).toBe('true');
-  expect(form.querySelector('textarea')).toBeTruthy();
+  expect(form.querySelector('textarea, [data-testid="composer-rich-editor"]')).toBeTruthy();
 
   await act(async () => {
     expandBtn.click();

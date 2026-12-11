@@ -1,17 +1,49 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import {
   ArrowUp,
-  ImagePlus,
+  Bold,
+  Code,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
   Loader2,
   Maximize2,
   Minimize2,
-  Paperclip,
   Plus,
+  Quote,
+  SquareCode,
+  Strikethrough,
+  Underline,
   X,
 } from 'lucide-react';
 import type { ChatAttachment } from '../types/workflow';
 import type { PreviewableAttachment } from '../utils/chatAttachments';
+import {
+  cleanupZeroWidthSpaces,
+  EMPTY_ACTIVE_FORMATS,
+  getActiveFormats,
+  getSelectedLinkInfo,
+  insertOrUpdateLink,
+  populateEditorFromMarkdown,
+  removeExistingLink,
+  serializeEditorToMarkdown,
+  toggleBlockFormat,
+  toggleInlineFormat,
+  type ActiveFormatState,
+  type WysiwygBlockFormat,
+  type WysiwygInlineFormat,
+} from '../utils/wysiwygEditor';
 import { AttachmentFormatTag, AttachmentTypeIcon } from './AttachmentBits';
+import { FileTypeIcon } from './FileTypeIcon';
 
 interface ChatComposerProps {
   input: string;
@@ -30,10 +62,12 @@ interface ChatComposerProps {
   onPreviewAttachment: (attachment: PreviewableAttachment) => void;
   onPickImages: () => void;
   onPickFiles: () => void;
-  onPaste: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
+  onPaste: (e: ClipboardEvent<HTMLElement>) => void;
   onSubmit: () => void | Promise<void>;
   onQuickPrompt: (prompt: string) => void | Promise<void>;
 }
+
+const MAX_UNDO_HISTORY = 50;
 
 export function ChatComposer({
   input,
@@ -57,8 +91,66 @@ export function ChatComposer({
   onQuickPrompt,
 }: ChatComposerProps) {
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [activeFormats, setActiveFormats] = useState<ActiveFormatState>(EMPTY_ACTIVE_FORMATS);
+  const [editorHasBlocks, setEditorHasBlocks] = useState(false);
+
+  const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
+  const [linkText, setLinkText] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [editingExistingLink, setEditingExistingLink] = useState(false);
+
   const attachMenuRef = useRef<HTMLDivElement>(null);
+  const linkPopoverRef = useRef<HTMLDivElement>(null);
+  const linkUrlInputRef = useRef<HTMLInputElement>(null);
+  const linkTextInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+
+  const lastSyncedMarkdownRef = useRef<string>(input);
+  const linkSavedRangeRef = useRef<Range | null>(null);
+  const linkAnchorRef = useRef<HTMLAnchorElement | null>(null);
+
+  const undoStackRef = useRef<Node[][]>([]);
+  const undoIdxRef = useRef<number>(-1);
+
+  const snapshotEditorDom = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const cloned = Array.from(editor.childNodes).map((n) => n.cloneNode(true));
+    const nextStack = undoStackRef.current.slice(0, undoIdxRef.current + 1);
+    nextStack.push(cloned);
+    if (nextStack.length > MAX_UNDO_HISTORY) {
+      nextStack.shift();
+    }
+    undoStackRef.current = nextStack;
+    undoIdxRef.current = nextStack.length - 1;
+  }, []);
+
+  const syncFromEditor = useCallback(
+    (pushUndo = true) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      cleanupZeroWidthSpaces(editor);
+      const md = serializeEditorToMarkdown(editor);
+      lastSyncedMarkdownRef.current = md;
+      setEditorHasBlocks(
+        Boolean(editor.querySelector('ol, ul, blockquote, pre, strong, b, s, del, em, i, u, code, a'))
+      );
+      setActiveFormats(getActiveFormats(editor));
+      if (pushUndo) {
+        snapshotEditorDom();
+      }
+      if (md !== input) {
+        onInputChange(md);
+      }
+    },
+    [input, onInputChange, snapshotEditorDom]
+  );
+
+  const refreshActiveFormats = useCallback(() => {
+    if (!expanded || !editorRef.current) return;
+    setActiveFormats(getActiveFormats(editorRef.current));
+  }, [expanded]);
 
   useEffect(() => {
     if (!attachMenuOpen) return;
@@ -81,10 +173,317 @@ export function ChatComposer({
   }, [attachMenuOpen]);
 
   useEffect(() => {
-    if (expanded) {
-      textareaRef.current?.focus();
-    }
+    if (!linkPopoverOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (linkPopoverRef.current && !linkPopoverRef.current.contains(e.target as Node)) {
+        setLinkPopoverOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setLinkPopoverOpen(false);
+        editorRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [linkPopoverOpen]);
+
+  // Listen to selectionchange while expanded so toolbar active states track cursor movement
+  useEffect(() => {
+    if (!expanded) return;
+    const handleSelectionChange = () => {
+      if (!editorRef.current) return;
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && editorRef.current.contains(sel.getRangeAt(0).startContainer)) {
+        setActiveFormats(getActiveFormats(editorRef.current));
+      }
+    };
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => document.removeEventListener('selectionchange', handleSelectionChange);
   }, [expanded]);
+
+  // Hydrate contentEditable when expanding or when external input resets (e.g., on submit)
+  useEffect(() => {
+    if (!expanded) {
+      setLinkPopoverOpen(false);
+      setActiveFormats(EMPTY_ACTIVE_FORMATS);
+      setEditorHasBlocks(false);
+      undoStackRef.current = [];
+      undoIdxRef.current = -1;
+      lastSyncedMarkdownRef.current = input;
+      textareaRef.current?.focus();
+      return;
+    }
+
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    const needsInitialHydration = undoStackRef.current.length === 0;
+    const externalReset = input !== lastSyncedMarkdownRef.current;
+
+    if (needsInitialHydration || externalReset) {
+      populateEditorFromMarkdown(editor, input);
+      lastSyncedMarkdownRef.current = input;
+      setEditorHasBlocks(
+        Boolean(editor.querySelector('ol, ul, blockquote, pre, strong, b, s, del, em, i, u, code, a'))
+      );
+      undoStackRef.current = [Array.from(editor.childNodes).map((n) => n.cloneNode(true))];
+      undoIdxRef.current = 0;
+
+      editor.focus();
+      const sel = window.getSelection();
+      if (sel) {
+        const range = editor.ownerDocument.createRange();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      setActiveFormats(getActiveFormats(editor));
+    }
+  }, [expanded, input]);
+
+  const restoreHistoryAt = (targetIdx: number) => {
+    const editor = editorRef.current;
+    if (!editor) return false;
+    const nodes = undoStackRef.current[targetIdx];
+    if (!nodes) return false;
+    undoIdxRef.current = targetIdx;
+    while (editor.firstChild) editor.removeChild(editor.firstChild);
+    for (const node of nodes) {
+      editor.appendChild(node.cloneNode(true));
+    }
+    const sel = window.getSelection();
+    if (sel) {
+      const range = editor.ownerDocument.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    syncFromEditor(false);
+    return true;
+  };
+
+  const handleInlineCommand = (format: WysiwygInlineFormat) => {
+    if (disabled || !editorRef.current) return;
+    toggleInlineFormat(editorRef.current, format);
+    syncFromEditor(true);
+  };
+
+  const handleBlockCommand = (format: WysiwygBlockFormat) => {
+    if (disabled || !editorRef.current) return;
+    toggleBlockFormat(editorRef.current, format);
+    syncFromEditor(true);
+  };
+
+  const openLinkPopover = () => {
+    if (disabled || !editorRef.current) return;
+    const info = getSelectedLinkInfo(editorRef.current);
+    linkSavedRangeRef.current = info.savedRange;
+    linkAnchorRef.current = info.existingAnchor;
+    setEditingExistingLink(Boolean(info.existingAnchor));
+    setLinkText(info.text);
+    setLinkUrl(info.url);
+    setLinkPopoverOpen(true);
+    window.setTimeout(() => {
+      if (info.text.trim()) {
+        linkUrlInputRef.current?.focus();
+      } else {
+        linkTextInputRef.current?.focus();
+      }
+    }, 0);
+  };
+
+  const confirmInsertLink = () => {
+    if (!editorRef.current || !linkUrl.trim()) return;
+    insertOrUpdateLink(
+      editorRef.current,
+      linkSavedRangeRef.current,
+      linkAnchorRef.current,
+      linkText,
+      linkUrl
+    );
+    setLinkPopoverOpen(false);
+    setLinkText('');
+    setLinkUrl('');
+    linkAnchorRef.current = null;
+    linkSavedRangeRef.current = null;
+    syncFromEditor(true);
+    editorRef.current.focus();
+  };
+
+  const handleRemoveLink = () => {
+    if (!editorRef.current) return;
+    removeExistingLink(editorRef.current, linkAnchorRef.current);
+    setLinkPopoverOpen(false);
+    setLinkText('');
+    setLinkUrl('');
+    linkAnchorRef.current = null;
+    linkSavedRangeRef.current = null;
+    syncFromEditor(true);
+    editorRef.current.focus();
+  };
+
+  const handleEditorPaste = (e: ClipboardEvent<HTMLDivElement>) => {
+    const items = e.clipboardData?.items;
+    if (items) {
+      for (const item of Array.from(items)) {
+        if (item.kind === 'file') {
+          onPaste(e);
+          return;
+        }
+      }
+    }
+    const plain = e.clipboardData?.getData('text/plain');
+    if (typeof plain === 'string') {
+      e.preventDefault();
+      const editor = editorRef.current;
+      if (!editor) return;
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return;
+      const range = sel.getRangeAt(0);
+      if (!editor.contains(range.commonAncestorContainer)) return;
+      range.deleteContents();
+      const lines = plain.split(/\r?\n/);
+      const frag = editor.ownerDocument.createDocumentFragment();
+      let lastNode: Node | null = null;
+      lines.forEach((line, idx) => {
+        if (idx > 0) {
+          const br = editor.ownerDocument.createElement('br');
+          frag.appendChild(br);
+          lastNode = br;
+        }
+        if (line) {
+          const tn = editor.ownerDocument.createTextNode(line);
+          frag.appendChild(tn);
+          lastNode = tn;
+        }
+      });
+      range.insertNode(frag);
+      if (lastNode) {
+        const nextRange = editor.ownerDocument.createRange();
+        nextRange.setStartAfter(lastNode);
+        nextRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+      }
+      syncFromEditor(true);
+    }
+  };
+
+  const handleEditorKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      if (linkPopoverOpen) {
+        e.preventDefault();
+        setLinkPopoverOpen(false);
+        return;
+      }
+      if (!attachMenuOpen) {
+        e.preventDefault();
+        onToggleExpanded();
+        return;
+      }
+    }
+
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod) {
+      const lower = e.key.toLowerCase();
+      if (lower === 'b') {
+        e.preventDefault();
+        handleInlineCommand('bold');
+        return;
+      }
+      if (lower === 'i') {
+        e.preventDefault();
+        handleInlineCommand('italic');
+        return;
+      }
+      if (lower === 'u') {
+        e.preventDefault();
+        handleInlineCommand('underline');
+        return;
+      }
+      if (lower === 'e') {
+        e.preventDefault();
+        handleInlineCommand('code');
+        return;
+      }
+      if (lower === 'k') {
+        e.preventDefault();
+        openLinkPopover();
+        return;
+      }
+      if (e.shiftKey && lower === 'x') {
+        e.preventDefault();
+        handleInlineCommand('strike');
+        return;
+      }
+      if (lower === 'z' && !e.shiftKey) {
+        if (undoIdxRef.current > 0 && restoreHistoryAt(undoIdxRef.current - 1)) {
+          e.preventDefault();
+        }
+        return;
+      }
+      if ((lower === 'z' && e.shiftKey) || (lower === 'y' && !e.shiftKey)) {
+        if (
+          undoIdxRef.current < undoStackRef.current.length - 1 &&
+          restoreHistoryAt(undoIdxRef.current + 1)
+        ) {
+          e.preventDefault();
+        }
+        return;
+      }
+      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+        e.preventDefault();
+        void onSubmit();
+        return;
+      }
+    }
+
+    // Keep Enter inside <pre> inserting raw newline rather than splitting <pre>
+    if (e.key === 'Enter' && !e.shiftKey && !mod && !e.nativeEvent.isComposing) {
+      const editor = editorRef.current;
+      const sel = window.getSelection();
+      if (editor && sel && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        let curr: Node | null = range.startContainer;
+        let inPre = false;
+        while (curr && curr !== editor) {
+          if (curr.nodeType === Node.ELEMENT_NODE && (curr as HTMLElement).tagName === 'PRE') {
+            inPre = true;
+            break;
+          }
+          curr = curr.parentNode;
+        }
+        if (inPre) {
+          e.preventDefault();
+          range.deleteContents();
+          const nl = editor.ownerDocument.createTextNode('\n');
+          range.insertNode(nl);
+          const nextRange = editor.ownerDocument.createRange();
+          nextRange.setStartAfter(nl);
+          nextRange.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(nextRange);
+          syncFromEditor(true);
+        }
+      }
+    }
+  };
+
+  const handleCompactKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void onSubmit();
+    }
+  };
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -93,6 +492,15 @@ export function ChatComposer({
 
   const canSend =
     !disabled && !processingUpload && (input.trim().length > 0 || pendingAttachments.length > 0);
+
+  const getToolbarBtnClass = (active: boolean) =>
+    `w-7 h-7 rounded-md flex items-center justify-center border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default ${
+      active
+        ? 'bg-t-accent-soft text-t-accent border-t-accent-border shadow-2xs'
+        : 'border-transparent text-t-text-2 hover:text-t-text hover:bg-t-elevated'
+    }`;
+
+  const showPlaceholder = input.length === 0 && !editorHasBlocks;
 
   return (
     <div
@@ -131,211 +539,495 @@ export function ChatComposer({
             expanded ? 'flex-1 min-h-0' : ''
           }`}
         >
-        {/* Top-right expand / collapse button */}
-        <button
-          type="button"
-          data-testid="composer-expand-toggle"
-          onClick={onToggleExpanded}
-          aria-label={expanded ? '收起输入框' : '放大输入框'}
-          aria-pressed={expanded}
-          title={expanded ? '收起输入框 (Esc)' : '放大输入框'}
-          className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-lg flex items-center justify-center text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer"
-        >
-          {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-        </button>
-
-
-
-        {uploadNotice && (
+          {/* Top bar: WYSIWYG formatting toolbar (when expanded) & expand/collapse button */}
           <div
-            role="alert"
-            aria-live="assertive"
-            className="mx-3.5 mt-3 mr-11 px-2.5 py-1.5 rounded-xl bg-t-warn-soft text-xs text-t-warn flex items-center justify-between gap-2 shrink-0"
-          >
-            <span>{uploadNotice}</span>
-            <button
-              type="button"
-              onClick={onDismissNotice}
-              className="text-t-warn hover:text-t-text cursor-pointer"
-              aria-label="关闭上传提示"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          </div>
-        )}
-
-        {/* Pending attachments rendered directly inside the composer box */}
-        {pendingAttachments.length > 0 && (
-          <div
-            data-testid="composer-attachments"
-            className="px-3.5 pt-3 pr-11 pb-1 flex flex-wrap items-center gap-2.5 shrink-0"
-          >
-            {pendingAttachments.map((att) =>
-              att.kind === 'image' && att.dataUrl ? (
-                <div key={att.id} className="relative group w-16 h-16 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onPreviewAttachment(att)}
-                    title={`预览图片 ${att.name}`}
-                    className="w-full h-full rounded-xl overflow-hidden border border-black/[0.08] dark:border-white/[0.12] bg-t-subtle block cursor-pointer"
-                  >
-                    <img
-                      src={att.dataUrl}
-                      alt={att.name}
-                      className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveAttachment(att.id)}
-                    aria-label={`移除 ${att.name}`}
-                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-zinc-800/85 hover:bg-zinc-900 text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ) : (
-                <div key={att.id} className="relative group h-16 min-w-[168px] max-w-[236px] shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onPreviewAttachment(att)}
-                    title={`预览摘要 ${att.name}`}
-                    className="w-full h-full px-3 pr-6 rounded-xl border border-black/[0.07] dark:border-white/[0.1] bg-t-subtle/90 hover:bg-t-elevated/80 transition-colors flex items-center gap-2.5 text-left cursor-pointer"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-t-surface border border-black/[0.05] dark:border-white/[0.08] flex items-center justify-center shrink-0">
-                      <AttachmentTypeIcon
-                        name={att.name}
-                        mimeType={att.mimeType}
-                        className="w-4 h-4"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-medium text-t-text truncate">{att.name}</div>
-                      <div className="mt-0.5 flex items-center gap-1 text-[11px] font-mono text-t-muted tabular-nums">
-                        <span>{att.sizeLabel}</span>
-                        <AttachmentFormatTag name={att.name} mimeType={att.mimeType} />
-                      </div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveAttachment(att.id)}
-                    aria-label={`移除 ${att.name}`}
-                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-zinc-600/85 hover:bg-zinc-800 dark:bg-zinc-500 dark:hover:bg-zinc-400 text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              )
-            )}
-          </div>
-        )}
-
-        <textarea
-          ref={textareaRef}
-          rows={expanded ? undefined : 2}
-          aria-label={ariaLabel}
-          value={input}
-          onChange={(e) => onInputChange(e.target.value)}
-          onPaste={onPaste}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && expanded && !attachMenuOpen) {
-              e.preventDefault();
-              onToggleExpanded();
-              return;
+            className={
+              expanded
+                ? 'px-3 pt-2.5 pb-2 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0'
+                : ''
             }
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void onSubmit();
-            }
-          }}
-          disabled={disabled}
-          placeholder={placeholder}
-          className={`w-full resize-none px-4 pr-11 text-[13px] text-t-text placeholder:text-t-muted/80 bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed ${
-            expanded
-              ? 'flex-1 min-h-0 pt-2.5 pb-2'
-              : pendingAttachments.length > 0
-              ? 'pt-2 pb-1 min-h-[48px] max-h-[140px]'
-              : 'pt-3 pb-1 min-h-[52px] max-h-[140px]'
-          }`}
-        />
-
-        {/* Bottom toolbar — no divider line */}
-        <div className="px-3 pb-2.5 pt-1 flex items-center justify-between gap-2 shrink-0">
-          <div ref={attachMenuRef} className="relative flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="composer-attach-trigger"
-              disabled={disabled || processingUpload}
-              onClick={() => setAttachMenuOpen((prev) => !prev)}
-              aria-label="添加图片或文件"
-              aria-haspopup="menu"
-              aria-expanded={attachMenuOpen}
-              title="添加图片或文件"
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 ${
-                attachMenuOpen
-                  ? 'bg-t-accent-soft text-t-accent'
-                  : 'text-t-text-2 hover:text-t-text hover:bg-t-elevated'
-              }`}
-            >
-              <Plus className="w-[18px] h-[18px]" />
-            </button>
-
-            {attachMenuOpen && (
+          >
+            {expanded && (
               <div
-                role="menu"
-                aria-label="选择上传类型"
-                className="absolute bottom-full left-0 mb-2 w-40 rounded-xl bg-t-surface border border-t-border shadow-[0_10px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)] p-1 z-30 animate-panel-enter"
+                role="toolbar"
+                aria-label="文本格式工具栏"
+                data-testid="composer-format-toolbar"
+                className="relative flex flex-wrap items-center gap-0.5 min-w-0"
               >
                 <button
                   type="button"
-                  role="menuitem"
-                  data-testid="composer-upload-image"
-                  onClick={() => {
-                    setAttachMenuOpen(false);
-                    onPickImages();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-t-text hover:bg-t-elevated transition-colors cursor-pointer text-left"
+                  data-testid="format-bold"
+                  disabled={disabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleInlineCommand('bold')}
+                  aria-label="加粗"
+                  aria-pressed={activeFormats.bold}
+                  title="加粗 (⌘/Ctrl+B)"
+                  className={getToolbarBtnClass(activeFormats.bold)}
                 >
-                  <ImagePlus className="w-4 h-4 text-t-accent shrink-0" />
-                  <span>上传图片</span>
+                  <Bold className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
-                  role="menuitem"
-                  data-testid="composer-upload-file"
-                  onClick={() => {
-                    setAttachMenuOpen(false);
-                    onPickFiles();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-t-text hover:bg-t-elevated transition-colors cursor-pointer text-left"
+                  data-testid="format-strike"
+                  disabled={disabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleInlineCommand('strike')}
+                  aria-label="删除线"
+                  aria-pressed={activeFormats.strike}
+                  title="删除线 (⌘/Ctrl+Shift+X)"
+                  className={getToolbarBtnClass(activeFormats.strike)}
                 >
-                  <Paperclip className="w-4 h-4 text-t-accent shrink-0" />
-                  <span>上传文件</span>
+                  <Strikethrough className="w-4 h-4" />
                 </button>
+                <button
+                  type="button"
+                  data-testid="format-italic"
+                  disabled={disabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleInlineCommand('italic')}
+                  aria-label="斜体"
+                  aria-pressed={activeFormats.italic}
+                  title="斜体 (⌘/Ctrl+I)"
+                  className={getToolbarBtnClass(activeFormats.italic)}
+                >
+                  <Italic className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="format-underline"
+                  disabled={disabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleInlineCommand('underline')}
+                  aria-label="下划线"
+                  aria-pressed={activeFormats.underline}
+                  title="下划线 (⌘/Ctrl+U)"
+                  className={getToolbarBtnClass(activeFormats.underline)}
+                >
+                  <Underline className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="format-code"
+                  disabled={disabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleInlineCommand('code')}
+                  aria-label="行内代码"
+                  aria-pressed={activeFormats.code}
+                  title="行内代码 (⌘/Ctrl+E)"
+                  className={getToolbarBtnClass(activeFormats.code)}
+                >
+                  <Code className="w-4 h-4" />
+                </button>
+
+                <span aria-hidden="true" className="w-px h-4 bg-t-border mx-1 shrink-0" />
+
+                <button
+                  type="button"
+                  data-testid="format-ol"
+                  disabled={disabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleBlockCommand('ol')}
+                  aria-label="有序列表"
+                  aria-pressed={activeFormats.ol}
+                  title="有序列表"
+                  className={getToolbarBtnClass(activeFormats.ol)}
+                >
+                  <ListOrdered className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="format-ul"
+                  disabled={disabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleBlockCommand('ul')}
+                  aria-label="无序列表"
+                  aria-pressed={activeFormats.ul}
+                  title="无序列表"
+                  className={getToolbarBtnClass(activeFormats.ul)}
+                >
+                  <List className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="format-quote"
+                  disabled={disabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleBlockCommand('quote')}
+                  aria-label="引用"
+                  aria-pressed={activeFormats.quote}
+                  title="引用"
+                  className={getToolbarBtnClass(activeFormats.quote)}
+                >
+                  <Quote className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="format-codeblock"
+                  disabled={disabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleBlockCommand('codeblock')}
+                  aria-label="代码块"
+                  aria-pressed={activeFormats.codeblock}
+                  title="代码块"
+                  className={getToolbarBtnClass(activeFormats.codeblock)}
+                >
+                  <SquareCode className="w-4 h-4" />
+                </button>
+
+                <span aria-hidden="true" className="w-px h-4 bg-t-border mx-1 shrink-0" />
+
+                <div ref={linkPopoverRef} className="relative">
+                  <button
+                    type="button"
+                    data-testid="format-link"
+                    disabled={disabled}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      if (linkPopoverOpen) {
+                        setLinkPopoverOpen(false);
+                      } else {
+                        openLinkPopover();
+                      }
+                    }}
+                    aria-label="插入链接"
+                    aria-pressed={activeFormats.link || linkPopoverOpen}
+                    aria-expanded={linkPopoverOpen}
+                    title="插入链接 (⌘/Ctrl+K)"
+                    className={getToolbarBtnClass(activeFormats.link || linkPopoverOpen)}
+                  >
+                    <Link2 className="w-4 h-4" />
+                  </button>
+
+                  {linkPopoverOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="插入链接"
+                      data-testid="composer-link-popover"
+                      className="absolute top-full left-0 mt-1.5 w-72 rounded-xl bg-t-surface border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.55)] p-3 z-30 space-y-2.5 animate-panel-enter"
+                    >
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="composer-link-text"
+                          className="block text-[11px] font-medium text-t-text-2"
+                        >
+                          链接文本
+                        </label>
+                        <input
+                          ref={linkTextInputRef}
+                          id="composer-link-text"
+                          type="text"
+                          value={linkText}
+                          onChange={(e) => setLinkText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              confirmInsertLink();
+                            }
+                          }}
+                          placeholder="输入显示文字（可选）"
+                          className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="composer-link-url"
+                          className="block text-[11px] font-medium text-t-text-2"
+                        >
+                          链接地址
+                        </label>
+                        <input
+                          ref={linkUrlInputRef}
+                          id="composer-link-url"
+                          type="text"
+                          value={linkUrl}
+                          onChange={(e) => setLinkUrl(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              confirmInsertLink();
+                            }
+                          }}
+                          placeholder="https://example.com"
+                          className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                        <div>
+                          {editingExistingLink && (
+                            <button
+                              type="button"
+                              data-testid="composer-link-remove"
+                              onClick={handleRemoveLink}
+                              className="px-2 py-1 text-xs text-t-danger hover:bg-t-danger-soft rounded-md transition-colors cursor-pointer"
+                            >
+                              移除链接
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLinkPopoverOpen(false);
+                              editorRef.current?.focus();
+                            }}
+                            className="px-2.5 py-1 text-xs text-t-text-2 hover:bg-t-elevated rounded-md transition-colors cursor-pointer"
+                          >
+                            取消
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="composer-link-confirm"
+                            disabled={!linkUrl.trim()}
+                            onClick={confirmInsertLink}
+                            className="px-2.5 py-1 text-xs font-medium text-white bg-t-cta hover:bg-t-cta-hover rounded-md transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            插入
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
-            {processingUpload && (
-              <span className="text-xs text-t-accent inline-flex items-center gap-1">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>解析中...</span>
-              </span>
-            )}
+            <button
+              type="button"
+              data-testid="composer-expand-toggle"
+              onClick={onToggleExpanded}
+              aria-label={expanded ? '收起输入框' : '放大输入框'}
+              aria-pressed={expanded}
+              title={expanded ? '收起输入框 (Esc)' : '放大输入框'}
+              className={
+                expanded
+                  ? 'w-7 h-7 rounded-lg flex items-center justify-center text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer shrink-0'
+                  : 'absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-lg flex items-center justify-center text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer'
+              }
+            >
+              {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>
           </div>
 
-          <button
-            type="submit"
-            disabled={!canSend}
-            aria-label="发送"
-            title="发送 (Enter)"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-white bg-t-cta hover:bg-t-cta-hover transition-colors shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-default"
-          >
-            <ArrowUp className="w-4 h-4" />
-            <span className="sr-only">发送</span>
-          </button>
-        </div>
-      </form>
+          {uploadNotice && (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className={`mx-3.5 mt-3 ${
+                expanded ? '' : 'mr-11'
+              } px-2.5 py-1.5 rounded-xl bg-t-warn-soft text-xs text-t-warn flex items-center justify-between gap-2 shrink-0`}
+            >
+              <span>{uploadNotice}</span>
+              <button
+                type="button"
+                onClick={onDismissNotice}
+                className="text-t-warn hover:text-t-text cursor-pointer"
+                aria-label="关闭上传提示"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
+          {/* Pending attachments rendered directly inside the composer box */}
+          {pendingAttachments.length > 0 && (
+            <div
+              data-testid="composer-attachments"
+              className={`px-3.5 pt-3 ${
+                expanded ? '' : 'pr-11'
+              } pb-1 flex flex-wrap items-center gap-2.5 shrink-0`}
+            >
+              {pendingAttachments.map((att) =>
+                att.kind === 'image' && att.dataUrl ? (
+                  <div key={att.id} className="relative group w-16 h-16 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onPreviewAttachment(att)}
+                      title={`预览图片 ${att.name}`}
+                      className="w-full h-full rounded-xl overflow-hidden border border-black/[0.08] dark:border-white/[0.12] bg-t-subtle block cursor-pointer"
+                    >
+                      <img
+                        src={att.dataUrl}
+                        alt={att.name}
+                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveAttachment(att.id)}
+                      aria-label={`移除 ${att.name}`}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-zinc-800/85 hover:bg-zinc-900 text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ) : (
+                  <div key={att.id} className="relative group h-16 min-w-[168px] max-w-[236px] shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onPreviewAttachment(att)}
+                      title={`预览摘要 ${att.name}`}
+                      className="w-full h-full px-3 pr-6 rounded-xl border border-black/[0.07] dark:border-white/[0.1] bg-t-subtle/90 hover:bg-t-elevated/80 transition-colors flex items-center gap-2.5 text-left cursor-pointer"
+                    >
+                      <AttachmentTypeIcon
+                        name={att.name}
+                        mimeType={att.mimeType}
+                        className="w-7 h-7"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium text-t-text truncate">{att.name}</div>
+                        <div className="mt-0.5 flex items-center gap-1 text-[11px] font-mono text-t-muted tabular-nums">
+                          <span>{att.sizeLabel}</span>
+                        </div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveAttachment(att.id)}
+                      aria-label={`移除 ${att.name}`}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-zinc-600/85 hover:bg-zinc-800 dark:bg-zinc-500 dark:hover:bg-zinc-400 text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                )
+              )}
+            </div>
+          )}
+
+          {expanded ? (
+            <div className="relative flex-1 min-h-0 flex flex-col">
+              {showPlaceholder && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-3 left-4 right-4 text-[13px] text-t-muted/80 leading-relaxed select-none truncate"
+                >
+                  {placeholder}
+                </span>
+              )}
+              <div
+                ref={editorRef}
+                data-testid="composer-rich-editor"
+                role="textbox"
+                aria-multiline="true"
+                aria-label={ariaLabel}
+                contentEditable={!disabled}
+                suppressContentEditableWarning
+                onInput={() => syncFromEditor(true)}
+                onKeyUp={refreshActiveFormats}
+                onMouseUp={refreshActiveFormats}
+                onFocus={refreshActiveFormats}
+                onPaste={handleEditorPaste}
+                onKeyDown={handleEditorKeyDown}
+                className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-2 text-[13px] text-t-text bg-transparent focus:outline-none leading-relaxed break-words [&_strong]:font-bold [&_b]:font-bold [&_s]:line-through [&_del]:line-through [&_em]:italic [&_i]:italic [&_u]:underline [&_u]:underline-offset-2 [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:mx-0.5 [&_:not(pre)>code]:rounded [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[12px] [&_:not(pre)>code]:bg-t-elevated [&_:not(pre)>code]:border [&_:not(pre)>code]:border-t-border [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-1 [&_li]:my-0.5 [&_blockquote]:border-l-2 [&_blockquote]:border-t-accent [&_blockquote]:pl-3 [&_blockquote]:my-1 [&_blockquote]:text-t-text-2 [&_pre]:my-1.5 [&_pre]:px-3 [&_pre]:py-2 [&_pre]:rounded-lg [&_pre]:bg-t-elevated [&_pre]:border [&_pre]:border-t-border [&_pre]:font-mono [&_pre]:text-[12px] [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_a]:text-t-accent [&_a]:underline [&_a]:underline-offset-2"
+              />
+            </div>
+          ) : (
+            <textarea
+              ref={textareaRef}
+              rows={2}
+              aria-label={ariaLabel}
+              value={input}
+              onChange={(e) => onInputChange(e.target.value)}
+              onPaste={onPaste}
+              onKeyDown={handleCompactKeyDown}
+              disabled={disabled}
+              placeholder={placeholder}
+              className={`w-full resize-none px-4 pr-11 text-[13px] text-t-text placeholder:text-t-muted/80 bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed ${
+                pendingAttachments.length > 0
+                  ? 'pt-2 pb-1 min-h-[48px] max-h-[140px]'
+                  : 'pt-3 pb-1 min-h-[52px] max-h-[140px]'
+              }`}
+            />
+          )}
+
+          {/* Bottom toolbar — no divider line */}
+          <div className="px-3 pb-2.5 pt-1 flex items-center justify-between gap-2 shrink-0">
+            <div ref={attachMenuRef} className="relative flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="composer-attach-trigger"
+                disabled={disabled || processingUpload}
+                onClick={() => setAttachMenuOpen((prev) => !prev)}
+                aria-label="添加图片或文件"
+                aria-haspopup="menu"
+                aria-expanded={attachMenuOpen}
+                title="添加图片或文件"
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 ${
+                  attachMenuOpen
+                    ? 'bg-t-accent-soft text-t-accent'
+                    : 'text-t-text-2 hover:text-t-text hover:bg-t-elevated'
+                }`}
+              >
+                <Plus className="w-[18px] h-[18px]" />
+              </button>
+
+              {attachMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="选择上传类型"
+                  className="absolute bottom-full left-0 mb-2 w-40 rounded-xl bg-t-surface border border-t-border shadow-[0_10px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)] p-1 z-30 animate-panel-enter"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="composer-upload-image"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      onPickImages();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-t-text hover:bg-t-elevated transition-colors cursor-pointer text-left"
+                  >
+                    <FileTypeIcon kind="image" className="w-4 h-4" />
+                    <span>上传图片</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="composer-upload-file"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      onPickFiles();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-t-text hover:bg-t-elevated transition-colors cursor-pointer text-left"
+                  >
+                    <FileTypeIcon kind="folder" className="w-4 h-4" />
+                    <span>上传文件</span>
+                  </button>
+                </div>
+              )}
+
+              {processingUpload && (
+                <span className="text-xs text-t-accent inline-flex items-center gap-1">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>解析中...</span>
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              {expanded && (
+                <div className="hidden sm:flex items-center gap-2 text-[11px] text-t-muted">
+                  {input.length > 0 && (
+                    <span className="font-mono tabular-nums">{input.length} 字</span>
+                  )}
+                  <span>Enter 换行 · ⌘/Ctrl+Enter 发送</span>
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={!canSend}
+                aria-label="发送"
+                title={expanded ? '发送 (⌘/Ctrl + Enter)' : '发送 (Enter)'}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-white bg-t-cta hover:bg-t-cta-hover transition-colors shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-default"
+              >
+                <ArrowUp className="w-4 h-4" />
+                <span className="sr-only">发送</span>
+              </button>
+            </div>
+          </div>
+        </form>
       </div>
     </div>
   );

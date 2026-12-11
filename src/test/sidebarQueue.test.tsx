@@ -98,6 +98,31 @@ it('groups Left-2 by collapsible Agent sections in All view and flattens blocked
   const blockedRows = Array.from(sidebar?.querySelectorAll('[data-workflow-id]') ?? []);
   expect(blockedRows.length).toBeGreaterThan(0);
   expect(blockedRows.every((el) => el.getAttribute('data-stage') === 'blocked')).toBe(true);
+  expect(blockedRows[0].getAttribute('aria-current')).toBe('true');
+
+  // Switching back to All view defaults to selecting the first item
+  const allTab = Array.from(sidebar?.querySelectorAll('button') ?? []).find((btn) =>
+    (btn.textContent ?? '').trim() === '全部'
+  ) as HTMLButtonElement | undefined;
+  expect(allTab).toBeDefined();
+
+  await act(async () => {
+    allTab?.click();
+  });
+
+  for (
+    let i = 0;
+    i < 40 &&
+    (!sidebar?.querySelector('[data-agent-id="agent-famai"]') ||
+      (sidebar?.querySelectorAll('[data-workflow-id]').length ?? 0) === 0);
+    i += 1
+  ) {
+    await flushTicks(25);
+  }
+
+  const allSelected = sidebar?.querySelector('[aria-current="true"]') as HTMLElement | null;
+  expect(allSelected).not.toBeNull();
+  expect(allSelected?.getAttribute('data-workflow-id')).toBe('wf-0918');
 
   await act(async () => root.unmount());
   container.remove();

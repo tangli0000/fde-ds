@@ -7,7 +7,6 @@ import {
   Download,
   ExternalLink,
   Eye,
-  FileText,
   Loader2,
   Upload,
   X,
@@ -26,8 +25,10 @@ import {
   type PreviewableAttachment,
 } from '../utils/chatAttachments';
 import { AgentBotAvatar } from './AgentBotAvatar';
+import { AttachmentTypeIcon } from './AttachmentBits';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';
 import { ChatComposer } from './ChatComposer';
+import { FormattedText } from './FormattedText';
 
 interface DraftGuideWorkspaceProps {
   draft: WorkflowDraftSession;
@@ -103,8 +104,8 @@ function ProgressiveDraftText({
   const isTyping = animate && visibleCount < text.length;
 
   return (
-    <div className="whitespace-pre-wrap">
-      {text.slice(0, visibleCount)}
+    <div>
+      <FormattedText text={text.slice(0, visibleCount)} />
       {isTyping && (
         <span
           aria-hidden="true"
@@ -277,7 +278,7 @@ export function DraftGuideWorkspace({
     e.target.value = '';
   };
 
-  const handleComposerPaste = async (e: ClipboardEvent<HTMLTextAreaElement>) => {
+  const handleComposerPaste = async (e: ClipboardEvent<HTMLElement>) => {
     const items = e.clipboardData?.items;
     if (!items) return;
     const pastedFiles: File[] = [];
@@ -566,7 +567,7 @@ export function DraftGuideWorkspace({
                   {(msg.content || hasAttachments) && (
                     <div className={hasAttachments ? 'px-3.5 py-2.5 bg-t-cta text-white' : ''}>
                       {msg.content ? (
-                        <div className="whitespace-pre-wrap">{msg.content}</div>
+                        <FormattedText text={msg.content} tone="inverse" />
                       ) : hasAttachments ? (
                         <div className="text-[12px] font-medium text-white/90">
                           已发送 {attachments.length} 份材料
@@ -640,7 +641,11 @@ export function DraftGuideWorkspace({
                                 className="flex flex-1 items-center gap-1.5 px-2.5 py-1.5 min-w-0 cursor-pointer text-left"
                                 title="点击查看附件摘要"
                               >
-                                <FileText className="w-3.5 h-3.5 shrink-0 text-t-accent" />
+                                <AttachmentTypeIcon
+                                  name={att.name}
+                                  mimeType={att.mimeType}
+                                  className="w-4 h-4"
+                                />
                                 <span className="truncate font-medium">
                                   {att.name}
                                 </span>
@@ -754,10 +759,11 @@ export function DraftGuideWorkspace({
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-w-0 cursor-pointer text-left"
                                 title="点击查看附件摘要"
                               >
-                                <FileText
-                                  className={`w-3.5 h-3.5 shrink-0 ${
-                                    isUser ? 'text-white/85' : 'text-t-accent'
-                                  }`}
+                                <AttachmentTypeIcon
+                                  name={att.name}
+                                  mimeType={att.mimeType}
+                                  className="w-4 h-4"
+                                  tone={isUser ? 'inverse' : 'default'}
                                 />
                                 <span className="truncate max-w-[180px] font-medium">
                                   {att.name}
@@ -929,7 +935,11 @@ export function DraftGuideWorkspace({
                           className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-t-accent transition-colors cursor-pointer"
                           title="点击预览附件"
                         >
-                          <FileText className="w-3.5 h-3.5 text-t-accent shrink-0" />
+                          <AttachmentTypeIcon
+                            name={file.name}
+                            mimeType={file.mimeType}
+                            className="w-4 h-4"
+                          />
                           <span className="truncate font-medium underline-offset-2 hover:underline">
                             {file.name}
                           </span>

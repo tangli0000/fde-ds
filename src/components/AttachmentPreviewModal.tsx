@@ -3,14 +3,13 @@ import {
   AlertTriangle,
   Download,
   FileCheck2,
-  FileText,
-  Image as ImageIcon,
   Loader2,
   Paperclip,
   Receipt,
   RefreshCw,
   ShieldCheck,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import type {
   AttachmentGroupCategory,
@@ -30,6 +29,7 @@ import {
 } from '../utils/chatAttachments';
 import { AgentBotAvatar } from './AgentBotAvatar';
 import { AttachmentFormatTag, AttachmentTypeIcon } from './AttachmentBits';
+import { FileTypeIcon } from './FileTypeIcon';
 
 interface AttachmentPreviewModalProps {
   attachment: PreviewableAttachment | null;
@@ -45,7 +45,7 @@ const CATEGORY_ORDER: AttachmentGroupCategory[] = ['合同', '发票', '证明',
 
 const CATEGORY_META: Record<
   AttachmentGroupCategory,
-  { label: string; accentClass: string; Icon: typeof FileText }
+  { label: string; accentClass: string; Icon: LucideIcon }
 > = {
   合同: {
     label: '合同',
@@ -336,11 +336,11 @@ export function AttachmentPreviewModal({
         {/* Top Modal Header */}
         <div className="px-4 py-3 border-b border-t-border flex items-center justify-between gap-3 bg-t-shell shrink-0">
           <div className="min-w-0 flex items-center gap-2.5">
-            {isImage ? (
-              <ImageIcon className="w-4 h-4 text-t-accent shrink-0" />
-            ) : (
-              <FileText className="w-4 h-4 text-t-accent shrink-0" />
-            )}
+            <AttachmentTypeIcon
+              name={activeAttachment.name}
+              mimeType={activeAttachment.mimeType}
+              className="w-5 h-5"
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-xs font-semibold text-t-text truncate">
@@ -592,9 +592,8 @@ export function AttachmentPreviewModal({
                           }`}
                         >
                           <span className="inline-flex items-center gap-1.5 min-w-0">
-                            <AttachmentTypeIcon name={att.name} mimeType={att.mimeType} className="w-3.5 h-3.5" />
+                            <AttachmentTypeIcon name={att.name} mimeType={att.mimeType} className="w-4 h-4" />
                             <span className="text-xs font-medium truncate">{att.name}</span>
-                            <AttachmentFormatTag name={att.name} mimeType={att.mimeType} />
                             {att.origin === 'mention' && (
                               <span className="shrink-0 rounded bg-t-warn-soft px-1 py-0.5 text-[11px] font-medium text-t-warn">
                                 提及
@@ -653,7 +652,7 @@ export function AttachmentPreviewModal({
               <div className="flex-1 min-h-0 flex flex-col bg-[#1E293B]">
                 <div className="px-4 py-2 bg-t-input border-b border-t-border flex items-center justify-between gap-2 text-[11px] text-t-text-3 shrink-0">
                   <span className="inline-flex items-center gap-1.5 font-medium">
-                    <FileText className="w-3.5 h-3.5 text-t-danger" />
+                    <FileTypeIcon kind="pdf" className="w-4 h-4" />
                     PDF 原件预览
                   </span>
                   <span className="font-mono text-[11px] text-t-muted">内嵌渲染 · 可滚动</span>
@@ -668,7 +667,7 @@ export function AttachmentPreviewModal({
               <div className="flex-1 overflow-auto bg-t-surface">
                 <div className="sticky top-0 z-10 px-4 py-2 bg-t-input border-b border-t-border flex items-center justify-between gap-2 text-[11px] text-t-text-3">
                   <span className="inline-flex items-center gap-1.5 font-medium">
-                    <AttachmentTypeIcon name={activeAttachment.name} mimeType={activeAttachment.mimeType} className="w-3.5 h-3.5" />
+                    <AttachmentTypeIcon name={activeAttachment.name} mimeType={activeAttachment.mimeType} className="w-4 h-4" />
                     表格预览
                   </span>
                   <span className="font-mono text-[11px] text-t-muted">

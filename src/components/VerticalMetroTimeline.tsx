@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -7,13 +7,13 @@ import {
   CalendarRange,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Clock,
   Cpu,
   ExternalLink,
-  FileText,
   GitBranch,
   Hourglass,
   MessageSquare,
@@ -24,6 +24,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { BorderBeam, type BorderBeamColorVariant } from 'border-beam';
 import type {
   NodeType,
   StepStatus,
@@ -37,7 +38,8 @@ import {
   WorkflowGanttPanel,
   computeWorkflowDurationSummary,
 } from './WorkflowGanttPanel';
-import { useActivePalette, useIsDark, type PaletteOption } from '../hooks/useTheme';
+import { useActivePalette, useIsDark, type PaletteId, type PaletteOption } from '../hooks/useTheme';
+import { AttachmentTypeIcon } from './AttachmentBits';
 
 interface VerticalMetroTimelineProps {
   workflow: WorkflowItem;
@@ -754,6 +756,158 @@ function getRailStroke(
   };
 }
 
+interface StationBeamConfig {
+  colorVariant: BorderBeamColorVariant;
+  strength: number;
+  duration: number;
+  active: boolean;
+  staticColors: boolean;
+  hueRange: number;
+  secondaryColor: string;
+  beamVars: Record<string, string>;
+}
+
+function getStationBeamConfig(
+  status: StepStatus,
+  options: {
+    paletteId: PaletteId;
+    statusColor: string;
+    accentColor: string;
+    branchColor: string;
+    isDark: boolean;
+    isHovered: boolean;
+    isSelected: boolean;
+  }
+): StationBeamConfig {
+  const {
+    paletteId,
+    statusColor,
+    accentColor,
+    branchColor,
+    isDark,
+    isHovered,
+    isSelected,
+  } = options;
+  const emphasized = isHovered || isSelected;
+
+  let colorVariant: BorderBeamColorVariant = 'ocean';
+  let hueBase = '0deg';
+  let baseStrength = 0.8;
+  let baseDuration = 2.05;
+  let active = true;
+  let staticColors = false;
+  let hueRange = 18;
+  let secondaryColor = branchColor;
+
+  switch (status) {
+    case 'blocked':
+      colorVariant = 'sunset';
+      hueBase = '-24deg';
+      baseStrength = 0.9;
+      baseDuration = 1.55;
+      hueRange = 10;
+      secondaryColor = isDark ? '#FB7185' : '#E11D48';
+      break;
+    case 'stalled':
+      colorVariant = 'sunset';
+      hueBase = '14deg';
+      baseStrength = 0.85;
+      baseDuration = 2.55;
+      hueRange = 14;
+      secondaryColor = isDark ? '#FBBF24' : '#D97706';
+      break;
+    case 'awaiting_approval':
+      colorVariant = 'gold';
+      hueBase = '-6deg';
+      baseStrength = 0.82;
+      baseDuration = 2.2;
+      hueRange = 14;
+      secondaryColor = accentColor;
+      break;
+    case 'rolled_back':
+      colorVariant = 'colorful';
+      hueBase = '0deg';
+      baseStrength = 0.82;
+      baseDuration = 2.0;
+      hueRange = 24;
+      secondaryColor = isDark ? '#A78BFA' : '#7C3AED';
+      break;
+    case 'paused':
+      colorVariant = 'mono';
+      hueBase = '0deg';
+      baseStrength = 0.45;
+      baseDuration = 2.6;
+      active = false;
+      staticColors = true;
+      hueRange = 0;
+      secondaryColor = statusColor;
+      break;
+    default:
+      hueRange = 18;
+      baseStrength = 0.8;
+      baseDuration = 2.05;
+      secondaryColor = branchColor !== accentColor ? branchColor : isDark ? '#2DD4BF' : '#0D9488';
+      if (paletteId === 'teal') {
+        colorVariant = 'forest';
+        hueBase = '24deg';
+      } else if (paletteId === 'plum') {
+        colorVariant = 'ocean';
+        hueBase = '34deg';
+      } else if (paletteId === 'stone') {
+        colorVariant = 'sunset';
+        hueBase = '-4deg';
+      } else if (paletteId === 'swiss') {
+        colorVariant = 'sunset';
+        hueBase = '-16deg';
+      } else {
+        colorVariant = 'ocean';
+        hueBase = '0deg';
+      }
+      break;
+  }
+
+  const strength = active
+    ? Math.min(1, (emphasized ? baseStrength + 0.15 : baseStrength) + (isDark ? 0 : 0.06))
+    : baseStrength;
+  const duration = emphasized ? Number((baseDuration * 0.8).toFixed(2)) : baseDuration;
+
+  const beamVars: Record<string, string> = {
+    '--beam-hue-base': hueBase,
+    '--beam-stroke-opacity': isDark
+      ? emphasized
+        ? '1.7'
+        : '1.35'
+      : emphasized
+      ? '6.4'
+      : '5.0',
+    '--beam-inner-opacity': isDark
+      ? emphasized
+        ? '1.25'
+        : '1.0'
+      : emphasized
+      ? '1.9'
+      : '1.5',
+    '--beam-bloom-opacity': isDark
+      ? emphasized
+        ? '1.4'
+        : '1.15'
+      : emphasized
+      ? '2.0'
+      : '1.6',
+  };
+
+  return {
+    colorVariant,
+    strength,
+    duration,
+    active,
+    staticColors,
+    hueRange,
+    secondaryColor,
+    beamVars,
+  };
+}
+
 export function VerticalMetroTimeline({
   workflow,
   role = 'manager',
@@ -850,6 +1004,21 @@ export function VerticalMetroTimeline({
       setHoveredConnector(null);
     }
   }, [activeRightView]);
+
+  useEffect(() => {
+    const activeStep =
+      workflow.steps.find((s) => isActionableStatus(s.status)) ||
+      workflow.steps.find((s) => s.status === 'awaiting_approval') ||
+      workflow.steps[0];
+    if (!activeStep) return;
+    const timer = window.setTimeout(() => {
+      const el = stationRefs.current[activeStep.id] || plateBoxRefs.current[activeStep.id];
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [workflow.id]);
 
   useEffect(() => {
     const el = stageRootRef.current;
@@ -1446,6 +1615,7 @@ export function VerticalMetroTimeline({
       : 'var(--t-border-strong)';
 
     const isSelected = expandedStepId === step.id || highlightedStepId === step.id;
+    const isRoundelHovered = hoveredStepId === step.id;
 
     const dialTextColor = isFrontier
       ? isBrightHex(focalColor)
@@ -1463,11 +1633,11 @@ export function VerticalMetroTimeline({
       ? `radial-gradient(circle at 30% 25%, color-mix(in srgb, ${focalColor} ${isDark ? '24%' : '14%'}, var(--t-surface)), color-mix(in srgb, ${focalColor} ${isDark ? '12%' : '6%'}, var(--t-surface)))`
       : undefined;
 
-    const selectedHalo = isSelected
+    const selectedHalo = isSelected || isRoundelHovered
       ? `0 0 0 3.5px color-mix(in srgb, ${focalColor} ${isDark ? '26%' : '16%'}, transparent), 0 0 14px -1px color-mix(in srgb, ${focalColor} ${isDark ? '52%' : '36%'}, transparent)`
       : undefined;
 
-    const beaconShadow = isSelected
+    const beaconShadow = isSelected || isRoundelHovered
       ? selectedHalo
       : isFrontier
       ? `0 4px 14px -3px color-mix(in srgb, ${focalColor} ${isDark ? '50%' : '38%'}, transparent)`
@@ -1496,8 +1666,15 @@ export function VerticalMetroTimeline({
           ref={(el) => {
             roundelRefs.current[step.id] = el;
           }}
-          title={getStatusText(step)}
-          className="relative z-10 flex items-center justify-center"
+          title={`${getStatusText(step)} · 点击查看节点详情`}
+          onMouseEnter={() => setHoveredStepId(step.id)}
+          onMouseLeave={() => setHoveredStepId((curr) => (curr === step.id ? null : curr))}
+          onClick={() => {
+            const next = expandedStepId === step.id ? null : step.id;
+            setExpandedStepId(next);
+            onHighlightStep?.(next);
+          }}
+          className="relative z-10 flex items-center justify-center cursor-pointer"
         >
           <div
             className={`relative flex items-center justify-center rounded-full transition-all duration-200 font-mono tabular-nums leading-none ring-[3.5px] ring-t-shell ${
@@ -1508,7 +1685,7 @@ export function VerticalMetroTimeline({
                 : isPaused
                 ? 'w-7 h-7 text-[10px] font-semibold bg-t-elevated/85 text-t-muted border-[1.5px] border-dashed border-t-border-strong'
                 : 'w-7 h-7 text-[10px] font-semibold bg-t-surface text-t-text-3 border-[1.5px]'
-            } ${isSelected ? 'scale-[1.08]' : ''} ${
+            } ${isSelected || isRoundelHovered ? 'scale-[1.08]' : ''} ${
               !isSelected && isActive
                 ? 'animate-active-halo'
                 : !isSelected && isBlocked
@@ -1630,7 +1807,7 @@ export function VerticalMetroTimeline({
         className={
           isInspector
             ? 'flex flex-col flex-1 min-h-0 bg-t-surface'
-            : 'bg-t-subtle/45 animate-panel-enter'
+            : 'bg-t-surface animate-panel-enter'
         }
       >
         {isInspector ? (
@@ -1768,26 +1945,28 @@ export function VerticalMetroTimeline({
             </div>
           </>
         ) : (
-          /* Inline Sub-Header inside unified station card */
-          <div className="px-3.5 py-2 border-b border-t-border/70 bg-t-subtle/75 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+          /* Compact hairline utility strip inside unified station card */
+          <div className="px-3.5 py-1.5 border-t border-t-border/45 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-t-muted">
               <span
-                className="inline-flex items-center px-1.5 py-[1px] rounded text-[10.5px] font-mono font-semibold tabular-nums shrink-0 border"
-                style={{
-                  color: dialTextColor ?? statusAccent,
-                  backgroundColor: `color-mix(in srgb, ${statusAccent} ${isDark ? '18%' : '10%'}, var(--t-surface))`,
-                  borderColor: `color-mix(in srgb, ${statusAccent} ${isDark ? '34%' : '22%'}, transparent)`,
-                }}
+                className="font-mono font-semibold tabular-nums shrink-0"
+                style={{ color: dialTextColor ?? statusAccent }}
               >
                 {String(step.index).padStart(2, '0')} / {String(displaySteps.length).padStart(2, '0')}
               </span>
-              <span className="text-[11px] font-semibold text-t-text whitespace-nowrap">
+              <span aria-hidden="true" className="opacity-55">
+                ·
+              </span>
+              <span className="font-medium text-t-text-2 whitespace-nowrap">
                 节点详情
               </span>
               {step.branchLabel && (
-                <span className="text-[10.5px] text-t-muted truncate">
-                  · {step.branchLabel}
-                </span>
+                <>
+                  <span aria-hidden="true" className="opacity-55">
+                    ·
+                  </span>
+                  <span className="truncate">{step.branchLabel}</span>
+                </>
               )}
             </div>
 
@@ -1799,7 +1978,7 @@ export function VerticalMetroTimeline({
                 setExpandedStepId(null);
                 onHighlightStep?.(null);
               }}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-t-text-2 hover:bg-t-surface hover:text-t-text border border-transparent hover:border-t-border/80 transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 -mr-1 rounded text-[11px] font-medium text-t-muted hover:text-t-text hover:bg-t-subtle/80 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             >
               <span>收起</span>
               <ChevronUp className="w-3.5 h-3.5" />
@@ -1807,42 +1986,38 @@ export function VerticalMetroTimeline({
           </div>
         )}
 
-        {/* Structured Dossier Content Body — compact modular blocks with clear hierarchy */}
+        {/* Unified Editorial Dossier Body — single elevation, hairline-separated, zero nested boxes */}
         <div
           className={
             isInspector
-              ? 'flex-1 overflow-y-auto px-4 py-3.5 space-y-2.5 text-xs bg-t-subtle/35'
-              : 'max-h-[320px] overflow-y-auto px-3.5 py-3 space-y-2.5 text-xs'
+              ? 'flex-1 overflow-y-auto px-4 py-1 text-xs divide-y divide-t-border/45'
+              : 'px-3.5 pb-0.5 text-xs divide-y divide-t-border/45'
           }
         >
           {/* Execution Duties: AI & Human */}
           {(showAiRoleTask || showHumanTask) && (
-            <div className="rounded-lg bg-t-surface border border-t-border/80 px-3 py-2.5 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+            <div className="py-2.5 space-y-2">
               {showAiRoleTask && (
                 <div>
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold text-t-accent">
-                    <span className="w-[18px] h-[18px] rounded bg-t-accent-soft inline-flex items-center justify-center shrink-0">
-                      <Sparkles className="w-3 h-3 shrink-0" />
-                    </span>
+                    <Sparkles className="w-3 h-3 shrink-0" />
                     <span>AI 协同职责</span>
                   </div>
-                  <p className="mt-1.5 pl-6 text-[12px] leading-[1.6] text-t-text-2">
+                  <p className="mt-0.5 text-[12px] leading-[1.55] text-t-text-2">
                     {step.aiRoleTask}
                   </p>
                 </div>
               )}
 
               {showHumanTask && (
-                <div className={showAiRoleTask ? 'pt-2.5 border-t border-t-border/60' : ''}>
+                <div>
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold text-t-text">
-                    <span className="w-[18px] h-[18px] rounded bg-t-subtle border border-t-border/70 text-t-text-2 inline-flex items-center justify-center shrink-0">
-                      <User className="w-3 h-3 shrink-0" />
-                    </span>
+                    <User className="w-3 h-3 text-t-text-3 shrink-0" />
                     <span>
                       {role === 'executor' && !litigationAllVisible ? '交付要求' : '人工节点任务'}
                     </span>
                   </div>
-                  <p className="mt-1.5 pl-6 text-[12px] leading-[1.6] text-t-text-2">
+                  <p className="mt-0.5 text-[12px] leading-[1.55] text-t-text-2">
                     {step.humanTask}
                   </p>
                 </div>
@@ -1850,133 +2025,102 @@ export function VerticalMetroTimeline({
             </div>
           )}
 
-          {/* Semantic Outputs & Notices */}
+          {/* Stage AI Output */}
           {showAiOutput && (
-            <div
-              className="rounded-lg border px-3 py-2.5"
-              style={{
-                backgroundColor: `color-mix(in srgb, ${pt.accent} ${isDark ? '12%' : '5%'}, var(--t-surface))`,
-                borderColor: `color-mix(in srgb, ${pt.accent} ${isDark ? '28%' : '20%'}, transparent)`,
-              }}
-            >
+            <div className="py-2.5">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-t-accent">
-                <span className="w-[18px] h-[18px] rounded bg-t-accent-soft inline-flex items-center justify-center shrink-0">
-                  <Cpu className="w-3 h-3 shrink-0" />
-                </span>
+                <Cpu className="w-3 h-3 shrink-0" />
                 <span>阶段产出</span>
               </div>
-              <p className="mt-1.5 pl-6 text-[12px] leading-[1.6] text-t-text">
+              <p className="mt-0.5 text-[12px] leading-[1.55] text-t-text">
                 {step.aiOutput}
               </p>
             </div>
           )}
 
+          {/* Completion Summary */}
           {step.outputSummary && (
-            <div
-              className="rounded-lg border px-3 py-2.5"
-              style={{
-                backgroundColor: `color-mix(in srgb, ${pt.ok} ${isDark ? '12%' : '5%'}, var(--t-surface))`,
-                borderColor: `color-mix(in srgb, ${pt.ok} ${isDark ? '28%' : '22%'}, transparent)`,
-              }}
-            >
+            <div className="py-2.5">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-t-ok">
-                <span
-                  className="w-[18px] h-[18px] rounded inline-flex items-center justify-center shrink-0"
-                  style={{
-                    backgroundColor: `color-mix(in srgb, ${pt.ok} ${isDark ? '22%' : '14%'}, var(--t-surface))`,
-                  }}
-                >
-                  <CheckCircle2 className="w-3 h-3 shrink-0" />
-                </span>
+                <CheckCircle2 className="w-3 h-3 shrink-0" />
                 <span>完成回执</span>
               </div>
-              <p className="mt-1.5 pl-6 text-[12px] leading-[1.6] text-t-text">
+              <p className="mt-0.5 text-[12px] leading-[1.55] text-t-text">
                 {step.outputSummary}
               </p>
             </div>
           )}
 
+          {/* Pause Reason */}
           {step.pauseReason && (
-            <div
-              className="rounded-lg border px-3 py-2.5"
-              style={{
-                backgroundColor: `color-mix(in srgb, ${pt.warn} ${isDark ? '12%' : '6%'}, var(--t-surface))`,
-                borderColor: `color-mix(in srgb, ${pt.warn} ${isDark ? '30%' : '24%'}, transparent)`,
-              }}
-            >
+            <div className="py-2.5">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-t-warn">
-                <span
-                  className="w-[18px] h-[18px] rounded inline-flex items-center justify-center shrink-0"
-                  style={{
-                    backgroundColor: `color-mix(in srgb, ${pt.warn} ${isDark ? '22%' : '14%'}, var(--t-surface))`,
-                  }}
-                >
-                  <Pause className="w-3 h-3 shrink-0" />
-                </span>
+                <Pause className="w-3 h-3 shrink-0" />
                 <span>暂停原因</span>
               </div>
-              <p className="mt-1.5 pl-6 text-[12px] leading-[1.6] text-t-text">
+              <p className="mt-0.5 text-[12px] leading-[1.55] text-t-text">
                 {step.pauseReason}
               </p>
             </div>
           )}
 
-          {/* Timing & Dwell SLA Telemetry */}
+          {/* Timing & Dwell SLA Telemetry — crisp single-row tabular bar */}
           {showTimingBlock && (
-            <div className="rounded-lg bg-t-surface border border-t-border/80 px-3 py-2.5 space-y-2 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+            <div className="py-2.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-t-text-2">
-                  <Clock className="w-3.5 h-3.5 text-t-muted shrink-0" />
+                <span className="inline-flex items-center gap-1.5 font-semibold text-t-text-2 shrink-0">
+                  <Clock className="w-3 h-3 text-t-muted shrink-0" />
                   <span>节拍与耗时</span>
                 </span>
-                {step.dwellHours && step.expectedHours ? (
-                  <span
-                    className={`font-mono text-[10.5px] font-semibold px-1.5 py-[1px] rounded ${
-                      isOverrun
-                        ? isBlocked
-                          ? 'bg-t-danger-soft text-t-danger'
-                          : 'bg-t-warn-soft text-t-warn'
-                        : 'bg-t-ok-soft text-t-ok'
-                    }`}
-                  >
-                    {isOverrun ? `+${overrunHours}h 超时` : `${dwellPct}% 正常`}
-                  </span>
-                ) : (
-                  <span className="font-mono text-[10.5px] font-medium text-t-muted">
-                    {isCompleted ? '已归档' : getStatusText(step)}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-md bg-t-subtle/75 px-2.5 py-1.5 min-w-0">
-                  <div className="text-[10px] text-t-muted">
-                    {step.completedAt ? '完成时间' : '节拍状态'}
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] font-mono font-semibold tabular-nums text-t-text truncate">
-                    {step.completedAt || step.durationLabel || '推进中'}
-                  </div>
-                </div>
-                <div className="rounded-md bg-t-subtle/75 px-2.5 py-1.5 min-w-0">
-                  <div className="text-[10px] text-t-muted">
-                    {step.dwellHours && step.expectedHours
-                      ? '滞站 / 标时'
-                      : step.completedAt && step.durationLabel
-                      ? '耗时参考'
-                      : '协同方式'}
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] font-mono font-semibold tabular-nums text-t-text truncate">
-                    {step.dwellHours && step.expectedHours
-                      ? `${step.dwellHours}h / ${step.expectedHours}h`
-                      : step.completedAt && step.durationLabel
-                      ? step.durationLabel
-                      : meta.label}
-                  </div>
+                <div className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums min-w-0 truncate">
+                  {step.dwellHours && step.expectedHours ? (
+                    <>
+                      <span className="text-t-text font-semibold">
+                        {step.dwellHours}h / {step.expectedHours}h
+                      </span>
+                      <span aria-hidden="true" className="text-t-muted">
+                        ·
+                      </span>
+                      <span
+                        className={
+                          isOverrun
+                            ? isBlocked
+                              ? 'text-t-danger font-semibold'
+                              : 'text-t-warn font-semibold'
+                            : 'text-t-ok font-semibold'
+                        }
+                      >
+                        {isOverrun ? `+${overrunHours}h 超时` : `${dwellPct}% 正常`}
+                      </span>
+                      {step.completedAt && (
+                        <>
+                          <span aria-hidden="true" className="text-t-muted">
+                            ·
+                          </span>
+                          <span className="text-t-muted">{step.completedAt}</span>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-t-text font-medium">
+                        {step.completedAt || step.durationLabel || (isCompleted ? '已归档' : getStatusText(step))}
+                      </span>
+                      {step.completedAt && step.durationLabel && (
+                        <>
+                          <span aria-hidden="true" className="text-t-muted">
+                            ·
+                          </span>
+                          <span className="text-t-muted">{step.durationLabel}</span>
+                        </>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
 
               {Boolean(step.dwellHours && step.expectedHours) && (
-                <div className="h-1.5 w-full rounded-full bg-t-elevated overflow-hidden">
+                <div className="h-[3px] w-full rounded-full bg-t-elevated overflow-hidden">
                   <div
                     className="h-full rounded-full transition-all duration-300"
                     style={{
@@ -1995,23 +2139,21 @@ export function VerticalMetroTimeline({
 
           {/* Attachments List */}
           {step.attachments && step.attachments.length > 0 && (
-            <div className="rounded-lg bg-t-surface border border-t-border/80 px-3 py-2.5 space-y-2 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-t-text-2">
-                <span>关联文件</span>
+            <div className="py-2.5 space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-t-text-2">关联文件</span>
                 <span className="font-mono text-[10.5px] text-t-muted tabular-nums">
                   {step.attachments.length} 份
                 </span>
               </div>
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {step.attachments.map((att, idx) => (
                   <div
                     key={`${att.name}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-md bg-t-subtle/70 px-2 py-1.5"
+                    className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 -mx-1.5 hover:bg-t-subtle/65 transition-colors"
                   >
                     <span className="inline-flex items-center gap-2 min-w-0 text-[11.5px] font-medium text-t-text">
-                      <span className="w-5 h-5 rounded bg-t-accent-soft text-t-accent flex items-center justify-center shrink-0">
-                        <FileText className="w-3 h-3" />
-                      </span>
+                      <AttachmentTypeIcon name={att.name} className="w-4 h-4" />
                       <span className="truncate">{att.name}</span>
                     </span>
                     {att.sizeLabel && (
@@ -2027,20 +2169,14 @@ export function VerticalMetroTimeline({
 
           {/* Recorded Pre-review Note */}
           {step.preReview && (
-            <div
-              className="rounded-lg border px-3 py-2.5"
-              style={{
-                backgroundColor: `color-mix(in srgb, ${pt.accent} ${isDark ? '12%' : '5%'}, var(--t-surface))`,
-                borderColor: `color-mix(in srgb, ${pt.accent} ${isDark ? '28%' : '20%'}, transparent)`,
-              }}
-            >
+            <div className="py-2.5">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-semibold text-t-accent">审批预审意见</span>
                 <span className="font-mono tabular-nums text-t-muted">
                   {step.preReview.byName} · {step.preReview.at}
                 </span>
               </div>
-              <p className="mt-1.5 text-[12px] leading-[1.6] text-t-text">
+              <p className="mt-0.5 text-[12px] leading-[1.55] text-t-text">
                 {step.preReview.note}
               </p>
             </div>
@@ -2048,7 +2184,7 @@ export function VerticalMetroTimeline({
 
           {/* Pre-review Composer */}
           {stepCanPreReview && (
-            <div className="rounded-lg bg-t-surface border border-t-border/80 px-3 py-2.5 space-y-2 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+            <div className="py-2.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-semibold text-t-accent">审批人预审批注</span>
                 <span className="text-[10.5px] text-t-muted">留痕不改变当前站序</span>
@@ -2060,7 +2196,7 @@ export function VerticalMetroTimeline({
                   onChange={(event) => setPreReviewDraft(event.target.value)}
                   rows={2}
                   placeholder="提前录入重点审核意见..."
-                  className="flex-1 resize-none rounded-md border border-t-border-strong bg-t-subtle/45 px-2.5 py-1.5 text-xs text-t-text outline-none focus:border-t-accent focus:bg-t-surface transition-colors"
+                  className="flex-1 resize-none rounded-md border border-t-border-strong/70 bg-t-subtle/40 px-2.5 py-1.5 text-xs text-t-text outline-none focus:border-t-accent focus:bg-t-surface transition-colors"
                 />
                 <button
                   type="button"
@@ -2101,7 +2237,7 @@ export function VerticalMetroTimeline({
             !showTimingBlock &&
             !(step.attachments && step.attachments.length > 0) &&
             !step.preReview && (
-              <div className="rounded-lg bg-t-surface border border-dashed border-t-border-strong/70 py-4 px-3 text-center text-[11.5px] text-t-muted">
+              <div className="py-4 text-center text-[11.5px] text-t-muted">
                 站点推进至此环节后将实时同步执行详情与产出文件
               </div>
             )}
@@ -2112,15 +2248,15 @@ export function VerticalMetroTimeline({
           <div
             className={
               isInspector
-                ? 'shrink-0 px-4 py-2.5 border-t border-t-border bg-t-subtle/75 flex flex-wrap items-center justify-between gap-2'
-                : 'px-3.5 py-2 border-t border-t-border/70 bg-t-surface/90 flex items-center justify-between gap-2'
+                ? 'shrink-0 px-4 py-2.5 border-t border-t-border/60 bg-t-subtle/40 flex flex-wrap items-center justify-between gap-2'
+                : 'px-3.5 py-2 border-t border-t-border/45 flex items-center justify-between gap-2'
             }
           >
             {step.externalAction && onOpenExternalStep ? (
               <button
                 type="button"
                 onClick={() => onOpenExternalStep(step)}
-                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-semibold text-t-accent bg-t-accent-soft hover:brightness-97 rounded-md cursor-pointer transition-all"
+                className="inline-flex items-center justify-center gap-1.5 px-2 py-1 -ml-1.5 text-[11.5px] font-medium text-t-text-2 hover:text-t-accent hover:bg-t-subtle/75 rounded-md cursor-pointer transition-colors whitespace-nowrap"
               >
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 <span>{step.externalAction.label}</span>
@@ -2138,7 +2274,13 @@ export function VerticalMetroTimeline({
               <button
                 type="button"
                 onClick={() => onGuideToChat(step, getSuggestedRoleForStep(step))}
-                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-semibold text-t-accent bg-t-accent-soft/80 hover:bg-t-accent-soft border border-t-accent-border/75 rounded-md cursor-pointer transition-colors shrink-0"
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold rounded-md cursor-pointer transition-all hover:brightness-95 shrink-0 whitespace-nowrap"
+                style={{
+                  color: dialTextColor ?? (isPaused ? 'var(--t-text-2)' : pt.accent),
+                  backgroundColor: `color-mix(in srgb, ${statusAccent} ${
+                    isDark ? '18%' : '10%'
+                  }, transparent)`,
+                }}
               >
                 <MessageSquare className="w-3.5 h-3.5 shrink-0" />
                 <span>{getGuideLabelForStep(step)}</span>
@@ -2199,6 +2341,8 @@ export function VerticalMetroTimeline({
       ? pt.danger
       : isAwaiting || isStalled
       ? pt.warn
+      : isPaused
+      ? pt.muted
       : pt.accent;
     const detailAccentColor = isBlocked
       ? pt.danger
@@ -2210,6 +2354,19 @@ export function VerticalMetroTimeline({
     const solidHeroBadgeDarkText = isBrightHex(heroAccentColor);
 
     const isSelected = isCrossHighlighted || isExpanded;
+    const isCardHovered = hoveredStepId === step.id;
+    const useBeam = isCurrentTrain && !isRollbackTargetPreview;
+    const beamConfig = useBeam
+      ? getStationBeamConfig(step.status, {
+          paletteId: activePalette.id,
+          statusColor: heroAccentColor,
+          accentColor: pt.accent,
+          branchColor: lineIdentity.branchColor,
+          isDark,
+          isHovered: isCardHovered,
+          isSelected,
+        })
+      : null;
 
     const selectedAmbientShadow = `inset 0 1px 0 0 rgba(255, 255, 255, ${
       isDark ? '0.09' : '0.92'
@@ -2219,30 +2376,31 @@ export function VerticalMetroTimeline({
       isDark ? '44%' : '26%'
     }, transparent)`;
 
+    const beamWrapperShadow =
+      useBeam && !isPaused && beamConfig
+        ? isSelected || isCardHovered
+          ? `0 10px 28px -10px color-mix(in srgb, ${heroAccentColor} ${isDark ? '46%' : '32%'}, transparent), 0 4px 14px -6px color-mix(in srgb, ${beamConfig.secondaryColor} ${isDark ? '28%' : '20%'}, transparent)`
+          : `0 6px 18px -10px color-mix(in srgb, ${heroAccentColor} ${isDark ? '30%' : '20%'}, transparent), 0 2px 10px -6px color-mix(in srgb, ${beamConfig.secondaryColor} ${isDark ? '20%' : '14%'}, transparent)`
+        : undefined;
+
+    const radialWash =
+      useBeam && !isPaused && beamConfig
+        ? `radial-gradient(ellipse 80% 88% at 8% 0%, color-mix(in srgb, ${heroAccentColor} ${isDark ? '12%' : '5%'}, transparent), transparent 60%), radial-gradient(ellipse 65% 70% at 96% 100%, color-mix(in srgb, ${beamConfig.secondaryColor} ${isDark ? '8%' : '3.5%'}, transparent), transparent 58%)`
+        : undefined;
+
     const heroCardStyle =
-      isCurrentTrain && !isRollbackTargetPreview && !isPaused
-        ? isInlineExpanded
-          ? {
-              backgroundImage: `radial-gradient(ellipse 85% 95% at 6% 0%, color-mix(in srgb, ${heroAccentColor} ${isDark ? '18%' : '9%'}, transparent), transparent 64%)`,
-            }
-          : {
-              backgroundImage: `radial-gradient(ellipse 85% 95% at 6% 0%, color-mix(in srgb, ${heroAccentColor} ${isDark ? '18%' : '9%'}, transparent), transparent 64%)`,
-              borderColor: `color-mix(in srgb, ${heroAccentColor} 62%, var(--t-border))`,
-              boxShadow: `inset 0 2px 0 0 color-mix(in srgb, ${heroAccentColor} ${isDark ? '82%' : '72%'}, transparent), 0 8px 22px -8px color-mix(in srgb, ${heroAccentColor} ${isDark ? '40%' : '22%'}, transparent)`,
-            }
+      useBeam && !isPaused
+        ? {
+            backgroundImage: radialWash,
+          }
         : undefined;
 
     const selectedCardStyle =
-      !isInlineExpanded && isSelected
+      !isInlineExpanded && isSelected && !useBeam
         ? {
-            backgroundImage:
-              heroCardStyle?.backgroundImage ??
-              `radial-gradient(ellipse 72% 120% at 0% 0%, color-mix(in srgb, ${detailAccentColor} ${isDark ? '14%' : '6.5%'}, transparent), transparent 68%)`,
+            backgroundImage: `radial-gradient(ellipse 72% 120% at 0% 0%, color-mix(in srgb, ${detailAccentColor} ${isDark ? '14%' : '6.5%'}, transparent), transparent 68%)`,
             borderColor: `color-mix(in srgb, ${detailAccentColor} ${isDark ? '74%' : '62%'}, var(--t-border))`,
-            boxShadow:
-              isCurrentTrain && !isPaused
-                ? `inset 0 2px 0 0 color-mix(in srgb, ${heroAccentColor} ${isDark ? '85%' : '78%'}, transparent), 0 0 0 3px color-mix(in srgb, ${detailAccentColor} ${isDark ? '20%' : '11%'}, transparent), 0 10px 26px -8px color-mix(in srgb, ${detailAccentColor} ${isDark ? '44%' : '26%'}, transparent)`
-                : selectedAmbientShadow,
+            boxShadow: selectedAmbientShadow,
           }
         : undefined;
 
@@ -2253,28 +2411,280 @@ export function VerticalMetroTimeline({
 
     const inlineWrapperStyle = isInlineExpanded
       ? {
-          borderColor: `color-mix(in srgb, ${detailAccentColor} ${isDark ? '74%' : '62%'}, var(--t-border))`,
-          boxShadow:
-            isCurrentTrain && !isPaused
-              ? `inset 0 2px 0 0 color-mix(in srgb, ${heroAccentColor} ${isDark ? '85%' : '78%'}, transparent), 0 0 0 3px color-mix(in srgb, ${detailAccentColor} ${isDark ? '20%' : '11%'}, transparent), 0 10px 26px -8px color-mix(in srgb, ${detailAccentColor} ${isDark ? '44%' : '26%'}, transparent)`
-              : selectedAmbientShadow,
+          borderColor: `color-mix(in srgb, ${detailAccentColor} ${
+            useBeam && !isPaused ? (isDark ? '54%' : '42%') : isDark ? '74%' : '62%'
+          }, var(--t-border))`,
+          boxShadow: useBeam && !isPaused ? beamWrapperShadow : selectedAmbientShadow,
         }
       : undefined;
 
-    const cardSurfaceClass = isInlineExpanded
-      ? 'bg-transparent border-b border-t-border/65'
+    const hasInlineQuickFooter = Boolean(
+      useBeam && !isPaused && !isInlineExpanded && (onGuideToChat || (step.externalAction && onOpenExternalStep))
+    );
+
+    const cardSurfaceClass = useBeam
+      ? 'bg-transparent'
+      : isInlineExpanded
+      ? 'bg-transparent'
       : isRollbackTargetPreview
       ? 'bg-t-accent-soft border-[1.5px] border-dashed border-t-accent'
-      : isSelected || (isCurrentTrain && !isPaused)
+      : isSelected
       ? 'bg-t-surface border-[1.5px]'
-      : isPaused
-      ? 'bg-t-elevated/90 border border-dashed border-t-border-strong'
       : isCompleted
       ? 'bg-t-surface border border-t-border/90 shadow-2xs hover:border-t-border-strong'
       : 'bg-t-subtle/80 border border-dashed border-t-border-strong/60 hover:border-t-border-strong hover:bg-t-surface';
 
     const NodeIcon =
       step.nodeType === 'AI' ? Cpu : step.nodeType === 'AI_HUMAN' ? Sparkles : User;
+
+    const toggleExpand = () => {
+      const next = expandedStepId === step.id ? null : step.id;
+      setExpandedStepId(next);
+      onHighlightStep?.(next);
+    };
+
+    const cardNode = (
+      <div
+        ref={(el) => {
+          stationRefs.current[step.id] = el;
+        }}
+        data-step-id={step.id}
+        data-step-status={step.status}
+        onMouseEnter={() => setHoveredStepId(step.id)}
+        onMouseLeave={() => setHoveredStepId((curr) => (curr === step.id ? null : curr))}
+        onClick={toggleExpand}
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggleExpand();
+          }
+        }}
+        style={mergedCardStyle}
+        className={`relative w-full transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-t-accent/55 ${
+          useBeam || isInlineExpanded
+            ? 'rounded-none'
+            : 'rounded-xl active:scale-[0.995]'
+        } px-3.5 py-2.5 ${
+          pulseInfo ? 'animate-card-transition-glow' : ''
+        } ${isCrossPulsing && !isInlineExpanded && !useBeam ? 'ring-2 ring-t-accent/55' : ''} ${cardSurfaceClass}`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {compactParallel && step.branchLabel && (
+                <span
+                  className="inline-flex items-center h-[18px] px-1.5 rounded text-[10px] font-semibold leading-none shrink-0"
+                  style={{
+                    color: trackColor,
+                    backgroundColor: `color-mix(in srgb, ${trackColor} 14%, transparent)`,
+                  }}
+                >
+                  {step.branchLabel.split(' · ')[0]}
+                </span>
+              )}
+              <span
+                className={`leading-snug ${
+                  isCurrentTrain && !isPaused
+                    ? 'text-[13.5px] font-bold text-t-text tracking-tight'
+                    : isCompleted
+                    ? 'text-[13px] font-semibold text-t-text'
+                    : 'text-[13px] font-normal text-t-text-3'
+                }`}
+              >
+                {step.title}
+              </span>
+
+              {step.isAddedSign && (
+                <span className="text-[10px] font-medium text-t-warn shrink-0">
+                  · {step.isAddedSign === 'pre' ? '前加签' : '后加签'}
+                </span>
+              )}
+
+              {pulseInfo && (
+                <span className="text-[10px] font-semibold text-t-accent animate-panel-enter whitespace-nowrap">
+                  · {pulseInfo.origin === 'blocked' ? '已解阻' : '已流转'}
+                </span>
+              )}
+            </div>
+
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-t-muted">
+              {isRoleStation && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-t-accent-soft text-t-accent leading-none">
+                  待我{role === 'approver' ? '审' : '办'}
+                </span>
+              )}
+              <span className={`truncate ${isCurrentTrain ? 'text-t-text font-medium' : 'text-t-text-2'}`}>
+                {step.assigneeName}
+                {showMeSuffix ? '（我）' : ''}
+              </span>
+              <span className={`inline-flex items-center gap-1 whitespace-nowrap font-medium ${meta.textClass}`}>
+                <NodeIcon className="w-3 h-3 shrink-0" />
+                <span>{meta.label}</span>
+              </span>
+              {timeText && (
+                <span className="font-mono text-[10.5px] tabular-nums text-t-muted whitespace-nowrap">
+                  {timeText}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {isCurrentTrain && !isPaused ? (
+            <span
+              className={`inline-flex items-center gap-1 shrink-0 whitespace-nowrap h-5.5 px-2 rounded-md text-[10px] font-bold leading-none transition-transform duration-150 ${
+                isCardHovered ? 'scale-[1.03]' : ''
+              } ${solidHeroBadgeDarkText ? 'text-zinc-950' : 'text-white'}`}
+              style={{
+                backgroundColor: heroAccentColor,
+                boxShadow: `0 2px 8px -2px color-mix(in srgb, ${heroAccentColor} 45%, transparent)`,
+              }}
+            >
+              {isBlocked && <AlertTriangle className="w-3 h-3" />}
+              {isStalled && <Hourglass className="w-3 h-3" />}
+              {isRolledBack && <RotateCcw className="w-3 h-3" />}
+              {isAwaiting && <BellRing className="w-3 h-3" />}
+              {isActive && <Clock className="w-3 h-3" />}
+              <span>{getStatusText(step)}</span>
+            </span>
+          ) : (
+            <span
+              className={`inline-flex items-center gap-1 shrink-0 whitespace-nowrap py-0.5 text-[10.5px] font-medium leading-none ${
+                isCompleted ? 'text-t-ok' : 'text-t-muted'
+              }`}
+            >
+              {isCompleted && <Check className="w-3 h-3" />}
+              {isPaused && <Pause className="w-3 h-3" />}
+              <span>{getStatusText(step)}</span>
+            </span>
+          )}
+        </div>
+
+        {liveContext && !isInlineExpanded && (
+          <p className="mt-2 pt-2 border-t border-t-border/55 text-[11.5px] leading-relaxed text-t-text-2 line-clamp-2">
+            {liveContext}
+          </p>
+        )}
+      </div>
+    );
+
+    const quickFooterNode = hasInlineQuickFooter ? (
+      <div
+        onMouseEnter={() => setHoveredStepId(step.id)}
+        onMouseLeave={() => setHoveredStepId((curr) => (curr === step.id ? null : curr))}
+        className="px-3.5 pb-2 pt-1 border-t border-t-border/40 flex items-center justify-between gap-2 text-[10.5px]"
+      >
+        <button
+          type="button"
+          onClick={toggleExpand}
+          className="inline-flex items-center gap-1 text-t-muted hover:text-t-text font-medium transition-colors cursor-pointer"
+        >
+          <span>{isExpanded ? '收起详情' : '节点详情'}</span>
+          <ChevronDown
+            className={`w-3.5 h-3.5 transition-transform duration-150 ${
+              isExpanded ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {step.externalAction && onOpenExternalStep && (
+            <button
+              type="button"
+              onClick={() => onOpenExternalStep(step)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium text-t-text-2 hover:text-t-text hover:bg-t-elevated/60 transition-colors cursor-pointer"
+            >
+              <ExternalLink className="w-3 h-3 shrink-0" />
+              <span>{step.externalAction.label}</span>
+            </button>
+          )}
+          {onGuideToChat && (
+            <button
+              type="button"
+              onClick={() => onGuideToChat(step, getSuggestedRoleForStep(step))}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer hover:brightness-95"
+              style={{
+                color: isDark
+                  ? heroAccentColor
+                  : `color-mix(in srgb, ${heroAccentColor} 88%, #09090B)`,
+                backgroundColor: `color-mix(in srgb, ${heroAccentColor} ${
+                  isDark ? '16%' : '9%'
+                }, transparent)`,
+              }}
+            >
+              <MessageSquare className="w-3 h-3 shrink-0" />
+              <span>{getGuideLabelForStep(step)}</span>
+              <ArrowUpRight className="w-3 h-3 shrink-0 opacity-80" />
+            </button>
+          )}
+        </div>
+      </div>
+    ) : null;
+
+    const innerFrameBorderColor = !isPaused
+      ? `color-mix(in srgb, ${isSelected ? detailAccentColor : heroAccentColor} ${
+          isSelected || isCardHovered ? (isDark ? '42%' : '30%') : isDark ? '24%' : '18%'
+        }, var(--t-border))`
+      : inlineWrapperStyle?.borderColor;
+
+    if (useBeam && beamConfig) {
+      return (
+        <div
+          ref={(el) => {
+            plateBoxRefs.current[step.id] = el;
+          }}
+          className="relative z-20 flex-1 min-w-0"
+        >
+          <BorderBeam
+            size="md"
+            colorVariant={beamConfig.colorVariant}
+            strength={beamConfig.strength}
+            duration={beamConfig.duration}
+            active={beamConfig.active}
+            staticColors={beamConfig.staticColors}
+            hueRange={beamConfig.hueRange}
+            brightness={isDark ? undefined : 1.04}
+            saturation={isDark ? undefined : 1.85}
+            borderRadius={12}
+            theme={isDark ? 'dark' : 'light'}
+            data-beam-status={step.status}
+            data-beam-active={beamConfig.active ? 'true' : 'false'}
+            style={{
+              ...(beamConfig.beamVars as CSSProperties),
+              boxShadow: beamWrapperShadow,
+            }}
+            className={`w-full rounded-xl transition-transform duration-150 ${
+              !isInlineExpanded && !isPaused && isCardHovered ? '-translate-y-[1px]' : ''
+            } ${
+              isCrossPulsing && !isInlineExpanded ? 'ring-2 ring-t-accent/55' : ''
+            }`}
+          >
+            <div
+              style={
+                !isPaused
+                  ? {
+                      border: `${isInlineExpanded ? '1.5px' : '1px'} solid ${innerFrameBorderColor}`,
+                    }
+                  : inlineWrapperStyle
+              }
+              className={`w-full rounded-xl overflow-hidden transition-colors duration-150 ${
+                isPaused
+                  ? isInlineExpanded
+                    ? 'border-[1.5px] bg-t-surface'
+                    : 'bg-t-elevated/90 border border-dashed border-t-border-strong'
+                  : 'bg-t-surface'
+              }`}
+            >
+              {cardNode}
+              {quickFooterNode}
+              {isInlineExpanded && renderNodeDetailPanel(step, 'inline')}
+            </div>
+          </BorderBeam>
+        </div>
+      );
+    }
 
     return (
       <div
@@ -2288,136 +2698,7 @@ export function VerticalMetroTimeline({
             : ''
         }`}
       >
-        <div
-          ref={(el) => {
-            stationRefs.current[step.id] = el;
-          }}
-          data-step-id={step.id}
-          data-step-status={step.status}
-          onMouseEnter={() => setHoveredStepId(step.id)}
-          onMouseLeave={() => setHoveredStepId((curr) => (curr === step.id ? null : curr))}
-          onClick={() => {
-            const next = expandedStepId === step.id ? null : step.id;
-            setExpandedStepId(next);
-            onHighlightStep?.(next);
-          }}
-          role="button"
-          tabIndex={0}
-          aria-expanded={isExpanded}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              const next = expandedStepId === step.id ? null : step.id;
-              setExpandedStepId(next);
-              onHighlightStep?.(next);
-            }
-          }}
-          style={mergedCardStyle}
-          className={`relative w-full transition-all duration-150 cursor-pointer ${
-            isInlineExpanded ? 'rounded-none' : 'rounded-xl active:scale-[0.995]'
-          } px-3.5 py-2.5 ${
-            pulseInfo ? 'animate-card-transition-glow' : ''
-          } ${isCrossPulsing && !isInlineExpanded ? 'ring-2 ring-t-accent/55' : ''} ${cardSurfaceClass}`}
-        >
-
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {compactParallel && step.branchLabel && (
-                  <span
-                    className="inline-flex items-center h-[18px] px-1.5 rounded text-[10px] font-semibold leading-none shrink-0"
-                    style={{
-                      color: trackColor,
-                      backgroundColor: `color-mix(in srgb, ${trackColor} 14%, transparent)`,
-                    }}
-                  >
-                    {step.branchLabel.split(' · ')[0]}
-                  </span>
-                )}
-                <span
-                  className={`leading-snug ${
-                    isCurrentTrain && !isPaused
-                      ? 'text-[13.5px] font-bold text-t-text tracking-tight'
-                      : isCompleted
-                      ? 'text-[13px] font-semibold text-t-text'
-                      : 'text-[13px] font-normal text-t-text-3'
-                  }`}
-                >
-                  {step.title}
-                </span>
-
-                {step.isAddedSign && (
-                  <span className="text-[10px] font-medium text-t-warn shrink-0">
-                    · {step.isAddedSign === 'pre' ? '前加签' : '后加签'}
-                  </span>
-                )}
-
-                {pulseInfo && (
-                  <span className="text-[10px] font-semibold text-t-accent animate-panel-enter whitespace-nowrap">
-                    · {pulseInfo.origin === 'blocked' ? '已解阻' : '已流转'}
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-t-muted">
-                {isRoleStation && (
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-t-accent-soft text-t-accent leading-none">
-                    待我{role === 'approver' ? '审' : '办'}
-                  </span>
-                )}
-                <span className={`truncate ${isCurrentTrain ? 'text-t-text font-medium' : 'text-t-text-2'}`}>
-                  {step.assigneeName}
-                  {showMeSuffix ? '（我）' : ''}
-                </span>
-                <span className={`inline-flex items-center gap-1 whitespace-nowrap font-medium ${meta.textClass}`}>
-                  <NodeIcon className="w-3 h-3 shrink-0" />
-                  <span>{meta.label}</span>
-                </span>
-                {timeText && (
-                  <span className="font-mono text-[10.5px] tabular-nums text-t-muted whitespace-nowrap">
-                    {timeText}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {isCurrentTrain && !isPaused ? (
-              <span
-                className={`inline-flex items-center gap-1 shrink-0 whitespace-nowrap h-5.5 px-2 rounded-md text-[10px] font-bold leading-none ${
-                  solidHeroBadgeDarkText ? 'text-zinc-950' : 'text-white'
-                }`}
-                style={{
-                  backgroundColor: heroAccentColor,
-                  boxShadow: `0 2px 8px -2px color-mix(in srgb, ${heroAccentColor} 45%, transparent)`,
-                }}
-              >
-                {isBlocked && <AlertTriangle className="w-3 h-3" />}
-                {isStalled && <Hourglass className="w-3 h-3" />}
-                {isRolledBack && <RotateCcw className="w-3 h-3" />}
-                {isAwaiting && <BellRing className="w-3 h-3" />}
-                {isActive && <Clock className="w-3 h-3" />}
-                <span>{getStatusText(step)}</span>
-              </span>
-            ) : (
-              <span
-                className={`inline-flex items-center gap-1 shrink-0 whitespace-nowrap py-0.5 text-[10.5px] font-medium leading-none ${
-                  isCompleted ? 'text-t-ok' : 'text-t-muted'
-                }`}
-              >
-                {isCompleted && <Check className="w-3 h-3" />}
-                {isPaused && <Pause className="w-3 h-3" />}
-                <span>{getStatusText(step)}</span>
-              </span>
-            )}
-          </div>
-
-          {liveContext && !isInlineExpanded && (
-            <p className="mt-2 pt-2 border-t border-t-border/55 text-[11.5px] leading-relaxed text-t-text-2 line-clamp-2">
-              {liveContext}
-            </p>
-          )}
-        </div>
-
+        {cardNode}
         {isInlineExpanded && renderNodeDetailPanel(step, 'inline')}
       </div>
     );

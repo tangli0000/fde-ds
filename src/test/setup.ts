@@ -18,6 +18,19 @@ if (typeof globals.window === 'undefined') {
   };
 } else {
   (globals.window as { localStorage: unknown }).localStorage = stubLocalStorage;
+  const win = globals.window as Window & typeof globalThis;
+  if (typeof win.matchMedia !== 'function') {
+    win.matchMedia = (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    });
+  }
 }
 
 // React only silences/enables act() when this flag is present.
