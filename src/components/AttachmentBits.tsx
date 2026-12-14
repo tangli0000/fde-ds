@@ -179,6 +179,23 @@ export function ConversationFileSummary({
     (f) => !(getAttachmentFormat(f.name, f.mimeType) === 'image' && Boolean(f.dataUrl))
   );
 
+  if (files.length === 0) {
+    return (
+      <div
+        ref={rootRef}
+        aria-label="对话文件汇总"
+        className="relative z-20 shrink-0 border-b border-t-border/50 bg-t-subtle/50 px-4 py-0.5 flex items-center justify-between text-[11px] text-t-muted/80"
+      >
+        <div className="flex items-center gap-1.5 truncate">
+          <FileTypeIcon kind="folder" className="h-3.5 w-3.5 opacity-65 shrink-0" />
+          <span className="font-medium">文件</span>
+          <span className="font-mono tabular-nums">0</span>
+          <span className="truncate opacity-75">· 对话暂无文件，上传附件或正文提及文件名自动归集</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={rootRef}

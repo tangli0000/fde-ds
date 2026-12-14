@@ -47,6 +47,8 @@ import {
 import { AttachmentFormatTag, AttachmentTypeIcon } from './AttachmentBits';
 import { FileTypeIcon } from './FileTypeIcon';
 
+import { AgentBotAvatar } from './AgentBotAvatar';
+
 interface ChatComposerProps {
   input: string;
   onInputChange: (value: string) => void;
@@ -67,6 +69,8 @@ interface ChatComposerProps {
   onPaste: (e: ClipboardEvent<HTMLElement>) => void;
   onSubmit: () => void | Promise<void>;
   onQuickPrompt: (prompt: string) => void | Promise<void>;
+  agentId?: string;
+  agentName?: string;
 }
 
 const MAX_UNDO_HISTORY = 50;
@@ -76,6 +80,8 @@ interface QuickPromptsScrollerProps {
   disabled?: boolean;
   processingUpload?: boolean;
   onQuickPrompt: (prompt: string) => void | Promise<void>;
+  agentId?: string;
+  agentName?: string;
 }
 
 function QuickPromptsScroller({
@@ -83,6 +89,8 @@ function QuickPromptsScroller({
   disabled,
   processingUpload,
   onQuickPrompt,
+  agentId,
+  agentName,
 }: QuickPromptsScrollerProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -133,12 +141,12 @@ function QuickPromptsScroller({
     <div className="relative group/prompts py-0.5">
       {/* Left chevron button with fade gradient mask */}
       {canScrollLeft && (
-        <div className="absolute left-0 top-0 bottom-0 z-10 flex items-center pr-5 pl-0.5 bg-gradient-to-r from-t-subtle via-t-subtle/90 to-transparent pointer-events-none">
+        <div className="absolute left-0 top-0 bottom-0 z-10 flex items-center pr-4 pl-0.5 bg-gradient-to-r from-t-subtle via-t-subtle/95 to-transparent pointer-events-none">
           <button
             type="button"
             aria-label="向左滚动快捷提问"
             onClick={() => handleScroll(-220)}
-            className="pointer-events-auto w-6 h-6 rounded-full border border-black/[0.1] dark:border-white/[0.15] bg-t-surface/95 hover:bg-t-surface text-t-text-2 hover:text-t-text shadow-2xs hover:shadow-xs flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95 shrink-0"
+            className="pointer-events-auto w-6 h-6 rounded-full border border-black/[0.1] dark:border-white/[0.15] bg-t-surface/95 hover:bg-t-surface text-t-text-2 hover:text-t-text shadow-2xs flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95 shrink-0"
           >
             <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -149,7 +157,7 @@ function QuickPromptsScroller({
       <div
         ref={scrollRef}
         onScroll={checkScroll}
-        className="flex items-center gap-1.5 overflow-x-auto scroll-smooth py-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        className="flex items-center gap-1.5 overflow-x-auto scroll-smooth py-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden min-w-0"
       >
         {prompts.map((prompt) => (
           <button
@@ -166,12 +174,12 @@ function QuickPromptsScroller({
 
       {/* Right chevron button with fade gradient mask */}
       {canScrollRight && (
-        <div className="absolute right-0 top-0 bottom-0 z-10 flex items-center pl-5 pr-0.5 bg-gradient-to-l from-t-subtle via-t-subtle/90 to-transparent pointer-events-none">
+        <div className="absolute right-0 top-0 bottom-0 z-10 flex items-center pl-4 pr-0.5 bg-gradient-to-l from-t-subtle via-t-subtle/95 to-transparent pointer-events-none">
           <button
             type="button"
             aria-label="向右滚动快捷提问"
             onClick={() => handleScroll(220)}
-            className="pointer-events-auto w-6 h-6 rounded-full border border-black/[0.1] dark:border-white/[0.15] bg-t-surface/95 hover:bg-t-surface text-t-text-2 hover:text-t-text shadow-2xs hover:shadow-xs flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95 shrink-0"
+            className="pointer-events-auto w-6 h-6 rounded-full border border-black/[0.1] dark:border-white/[0.15] bg-t-surface/95 hover:bg-t-surface text-t-text-2 hover:text-t-text shadow-2xs flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95 shrink-0"
           >
             <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -201,6 +209,8 @@ export function ChatComposer({
   onPaste,
   onSubmit,
   onQuickPrompt,
+  agentId,
+  agentName,
 }: ChatComposerProps) {
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [activeFormats, setActiveFormats] = useState<ActiveFormatState>(EMPTY_ACTIVE_FORMATS);
@@ -626,7 +636,7 @@ export function ChatComposer({
         className={
           expanded
             ? 'mx-auto w-full max-w-[1080px] flex-1 min-h-0 flex flex-col gap-2.5'
-            : 'mx-auto w-full max-w-[1080px] space-y-2'
+            : 'mx-auto w-full max-w-[1080px] space-y-1'
         }
       >
         {!expanded && quickPrompts.length > 0 && (
@@ -635,6 +645,8 @@ export function ChatComposer({
             disabled={disabled}
             processingUpload={processingUpload}
             onQuickPrompt={onQuickPrompt}
+            agentId={agentId}
+            agentName={agentName}
           />
         )}
 

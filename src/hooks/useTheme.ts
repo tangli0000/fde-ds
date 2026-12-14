@@ -60,7 +60,7 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
       light: {
         linePrimary: '#B85322',
         lineBranch: '#1C1917',
-        extraBranches: ['#B85322', '#1C1917', '#15803D', '#B45309'],
+        extraBranches: ['#B85322', '#1C1917', '#0284C7', '#B45309'],
         softBg: '#FDF2EC',
         accent: '#B85322',
         cta: '#1C1917',
@@ -75,7 +75,7 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
       dark: {
         linePrimary: '#E88B5A',
         lineBranch: '#38BDF8',
-        extraBranches: ['#E88B5A', '#38BDF8', '#34D399', '#FBBF24'],
+        extraBranches: ['#E88B5A', '#38BDF8', '#60A5FA', '#FBBF24'],
         softBg: '#2F2018',
         accent: '#E88B5A',
         cta: '#C86432',
@@ -101,8 +101,8 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
     tokens: {
       light: {
         linePrimary: '#4F46E5',
-        lineBranch: '#0D9488',
-        extraBranches: ['#4F46E5', '#0D9488', '#1E1B4B', '#D97706'],
+        lineBranch: '#0284C7',
+        extraBranches: ['#4F46E5', '#0284C7', '#1E1B4B', '#D97706'],
         softBg: '#EEF2FF',
         accent: '#4F46E5',
         cta: '#1E1B4B',
@@ -116,8 +116,8 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
       },
       dark: {
         linePrimary: '#818CF8',
-        lineBranch: '#2DD4BF',
-        extraBranches: ['#818CF8', '#2DD4BF', '#60A5FA', '#FBBF24'],
+        lineBranch: '#38BDF8',
+        extraBranches: ['#818CF8', '#38BDF8', '#60A5FA', '#FBBF24'],
         softBg: '#1D2040',
         accent: '#818CF8',
         cta: '#4F46E5',
@@ -186,7 +186,7 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
       light: {
         linePrimary: '#18181B',
         lineBranch: '#D93829',
-        extraBranches: ['#18181B', '#D93829', '#16A34A', '#B45309'],
+        extraBranches: ['#18181B', '#D93829', '#2563EB', '#B45309'],
         softBg: '#FDF2F1',
         accent: '#D93829',
         cta: '#09090B',
@@ -201,7 +201,7 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
       dark: {
         linePrimary: '#E4E4E7',
         lineBranch: '#F87171',
-        extraBranches: ['#E4E4E7', '#F87171', '#34D399', '#FBBF24'],
+        extraBranches: ['#E4E4E7', '#F87171', '#60A5FA', '#FBBF24'],
         softBg: '#2B1717',
         accent: '#F87171',
         cta: '#D93829',
@@ -228,7 +228,7 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
       light: {
         linePrimary: '#7E22CE',
         lineBranch: '#4A154B',
-        extraBranches: ['#7E22CE', '#4A154B', '#059669', '#C27803'],
+        extraBranches: ['#7E22CE', '#4A154B', '#0284C7', '#C27803'],
         softBg: '#F5F0FF',
         accent: '#7E22CE',
         cta: '#4A154B',
@@ -243,7 +243,7 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
       dark: {
         linePrimary: '#D8B4FE',
         lineBranch: '#E879F9',
-        extraBranches: ['#D8B4FE', '#E879F9', '#34D399', '#FBBF24'],
+        extraBranches: ['#D8B4FE', '#E879F9', '#38BDF8', '#FBBF24'],
         softBg: '#2D1B36',
         accent: '#D8B4FE',
         cta: '#7E22CE',

@@ -194,8 +194,8 @@ export function H5TaskGuide({
                 {/* Card Body */}
                 <div className="p-3.5 space-y-3">
                   <div>
-                    <h3 className="text-[13px] font-semibold text-[#111827] leading-snug">
-                      {workflow.title}
+                    <h3 className="text-[13px] font-semibold text-[#111827] leading-snug truncate" title={workflow.title || '未命名流程'}>
+                      {workflow.title || '未命名流程'}
                     </h3>
                     <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[#5C5C5C]">
                       <span className="truncate font-medium text-[#1E1E1E]">

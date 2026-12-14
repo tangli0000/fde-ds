@@ -472,7 +472,7 @@ export function DraftGuideWorkspace({
         <div className="mx-auto w-full max-w-[1080px] space-y-1.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="text-[15px] font-semibold text-t-text leading-snug truncate">
+            <h1 className="text-[15px] font-semibold text-t-text leading-snug truncate" title={draft.title || `发起新的${draft.templateWorkflow.category}流程`}>
               {draft.title || `发起新的${draft.templateWorkflow.category}流程`}
             </h1>
             <div className="mt-1 flex items-center gap-2 text-xs text-t-muted min-w-0">
@@ -1120,6 +1120,8 @@ export function DraftGuideWorkspace({
         onPaste={handleComposerPaste}
         onSubmit={submitDraftChat}
         onQuickPrompt={submitDraftPrompt}
+        agentId={draft.agentId}
+        agentName={draft.agentName}
       />
 
       <AttachmentPreviewModal

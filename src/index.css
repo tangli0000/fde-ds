@@ -639,6 +639,33 @@
   background-size: 20px 20px;
 }
 
+@keyframes sla-surge {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.animate-sla-surge {
+  background-size: 200% 100%;
+  animation: sla-surge 1.8s linear infinite;
+}
+
+@keyframes ai-stream-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-ai-stream {
+  animation: ai-stream-shimmer 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -243,4 +243,94 @@ describe('VerticalMetroTimeline BorderBeam integration', () => {
     await act(async () => root.unmount());
     container.remove();
   });
+
+  it('auto-folds consecutive completed lead-in steps and keeps remaining steps readable', async () => {
+    const wf = makeWorkflow();
+    wf.steps = [
+      {
+        id: 'hist-1',
+        index: 1,
+        title: '发起诉讼立项',
+        nodeType: 'HUMAN',
+        assigneeName: '孙悦',
+        assigneeRole: '法务经理',
+        isMyStep: false,
+        status: 'completed',
+        completedAt: '11-08 10:20',
+      },
+      {
+        id: 'hist-2',
+        index: 2,
+        title: '账龄违约金测算',
+        nodeType: 'AI',
+        assigneeName: '法脉 AI',
+        assigneeRole: 'AI 引擎',
+        isMyStep: false,
+        status: 'completed',
+        completedAt: '11-08 10:22',
+      },
+      {
+        id: 'hist-3',
+        index: 3,
+        title: '诉讼策略审批',
+        nodeType: 'HUMAN',
+        assigneeName: '陈岚',
+        assigneeRole: '风控总监',
+        isMyStep: false,
+        status: 'completed',
+        completedAt: '11-11 17:45',
+      },
+      {
+        ...wf.steps[2],
+        id: 'curr-4',
+        index: 4,
+      },
+      {
+        ...wf.steps[5],
+        id: 'next-5',
+        index: 5,
+      },
+    ];
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<VerticalMetroTimeline workflow={wf} role="manager" />);
+    });
+
+    // 01-03 are auto-folded into a compact history summary while 04 and 05 render normally
+    expect(container.querySelector('[data-step-id="hist-1"]')).toBeNull();
+    expect(container.querySelector('[data-step-id="hist-2"]')).toBeNull();
+    expect(container.querySelector('[data-step-id="hist-3"]')).toBeNull();
+    expect(container.querySelector('[data-step-id="curr-4"]')).not.toBeNull();
+    expect(container.querySelector('[data-step-id="next-5"]')).not.toBeNull();
+    expect(container.textContent).toContain('已过站 01–03');
+    expect(container.textContent).toContain('滞站 36h');
+
+    // Expanding history reveals 01-03, and folding hides them again
+    const expandTrigger = Array.from(container.querySelectorAll('[role="button"]')).find((el) =>
+      (el.textContent ?? '').includes('展开历史')
+    ) as HTMLElement | undefined;
+    expect(expandTrigger).toBeDefined();
+    await act(async () => {
+      expandTrigger?.click();
+    });
+    expect(container.querySelector('[data-step-id="hist-1"]')).not.toBeNull();
+    expect(container.querySelector('[data-step-id="hist-2"]')).not.toBeNull();
+    expect(container.querySelector('[data-step-id="hist-3"]')).not.toBeNull();
+
+    const collapseTrigger = Array.from(container.querySelectorAll('button')).find((b) =>
+      (b.textContent ?? '').includes('收起历史')
+    );
+    expect(collapseTrigger).toBeDefined();
+    await act(async () => {
+      collapseTrigger?.click();
+    });
+    expect(container.querySelector('[data-step-id="hist-1"]')).toBeNull();
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
 });

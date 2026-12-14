@@ -1520,8 +1520,8 @@ export function SuperAgentWorkspace({
         <div className="mx-auto w-full max-w-[1080px] space-y-1.5">
           <div className="flex items-center justify-between gap-2.5">
             <div className="min-w-0 flex-1 flex items-center gap-2">
-              <h1 className="text-[14px] font-semibold text-t-text leading-tight truncate shrink-0 max-w-[240px] sm:max-w-[340px]">
-                {workflow.title}
+              <h1 className="text-[14px] font-semibold text-t-text leading-tight truncate shrink-0 max-w-[240px] sm:max-w-[340px]" title={workflow.title || '未命名流程'}>
+                {workflow.title || '未命名流程'}
               </h1>
               <span
                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono font-medium tabular-nums shrink-0 ${
@@ -1543,15 +1543,6 @@ export function SuperAgentWorkspace({
                 />
                 <span>{workflow.slaRemainingText}</span>
               </span>
-              <span aria-hidden="true" className="text-t-border-strong shrink-0 hidden md:inline">
-                ·
-              </span>
-              <p
-                className="text-xs text-t-muted truncate min-w-0 hidden md:inline"
-                title={workflow.instanceSummary}
-              >
-                {workflow.instanceSummary}
-              </p>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
@@ -2533,6 +2524,8 @@ export function SuperAgentWorkspace({
         onPaste={handleComposerPaste}
         onSubmit={submitChatMessage}
         onQuickPrompt={submitPrompt}
+        agentId={workflow.superAgent.agentId}
+        agentName={workflow.superAgent.name}
       />
 
       <AttachmentPreviewModal

@@ -140,14 +140,14 @@ export default function App() {
   const [highlightedStepId, setHighlightedStepId] = useState<string | null>(null);
   const [rightExternalStepId, setRightExternalStepId] = useState<string | null>(null);
   const [chatWidthPct, setChatWidthPct] = useState<number>(() => {
-    if (typeof window === 'undefined') return 58;
+    if (typeof window === 'undefined') return 60;
     try {
-      const saved = Number(window.localStorage.getItem('flowpulse_split_chat_pct'));
+      const saved = Number(window.localStorage.getItem('flowpulse_split_chat_pct_v2'));
       if (Number.isFinite(saved) && saved >= 30 && saved <= 75) return saved;
     } catch {
       // Ignore storage restrictions
     }
-    return 58;
+    return 60;
   });
   const [isResizingSplit, setIsResizingSplit] = useState(false);
   const splitContainerRef = useRef<HTMLElement>(null);
@@ -1107,7 +1107,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem('flowpulse_split_chat_pct', String(chatWidthPct));
+      window.localStorage.setItem('flowpulse_split_chat_pct_v2', String(chatWidthPct));
     } catch {
       // Ignore storage restrictions
     }
@@ -1848,8 +1848,9 @@ export default function App() {
                               className={`mt-1 text-[13px] leading-snug truncate ${
                                 isSelected ? 'font-semibold text-t-text' : 'font-normal text-t-text-2'
                               }`}
+                              title={wf.title || '未命名流程'}
                             >
-                              {wf.title}
+                              {wf.title || '未命名流程'}
                             </div>
                           </button>
                         );
@@ -2324,7 +2325,7 @@ export default function App() {
                     e.preventDefault();
                     setIsResizingSplit(true);
                   }}
-                  onDoubleClick={() => setChatWidthPct(58)}
+                  onDoubleClick={() => setChatWidthPct(60)}
                   onKeyDown={(e) => {
                     if (e.key === 'ArrowLeft') {
                       e.preventDefault();
@@ -2334,7 +2335,7 @@ export default function App() {
                       setChatWidthPct((p) => Math.min(75, Math.round((p + 2) * 10) / 10));
                     } else if (e.key === '0') {
                       e.preventDefault();
-                      setChatWidthPct(58);
+                      setChatWidthPct(60);
                     }
                   }}
                   title="拖拽调整左右宽度（双击恢复默认）"

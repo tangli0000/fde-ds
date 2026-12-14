@@ -348,8 +348,8 @@ function VirtualizedKanbanColumn({
 
                   {/* Title + Color-Coded Circular Progress Ring */}
                   <div className="flex items-start justify-between gap-3">
-                    <h3 className="text-[13px] font-semibold text-t-text leading-snug line-clamp-2">
-                      {wf.title}
+                    <h3 className="text-[13px] font-semibold text-t-text leading-snug line-clamp-2" title={wf.title || '未命名流程'}>
+                      {wf.title || '未命名流程'}
                     </h3>
                     <CircularProgressRing
                       percent={wf.progressPercent}
@@ -1079,8 +1079,8 @@ export function KanbanView({
                             <div className="font-mono text-[11px] text-t-muted truncate">
                               {wf.code} · {wf.currentStepIndex}. {wf.currentStepTitle}
                             </div>
-                            <div className="font-medium text-t-text truncate">
-                              {wf.title}
+                            <div className="font-medium text-t-text truncate" title={wf.title || '未命名流程'}>
+                              {wf.title || '未命名流程'}
                             </div>
                           </td>
                           <td className="py-2 px-3 whitespace-nowrap text-t-text-2">
