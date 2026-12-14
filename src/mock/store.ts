@@ -4,6 +4,7 @@ import type {
   AgentMessage,
   ChatAttachment,
   BottleneckPoint,
+  GroupBrowserScope,
   KanbanStage,
   PersonProfile,
   SupervisionCardMessage,
@@ -175,7 +176,7 @@ function findDirectoryPersonByName(name: string): PersonProfile | undefined {
   return PERSON_DIRECTORY.find((p) => p.name === name);
 }
 
-export function getWorkflowMembers(workflow: WorkflowItem): WorkflowMember[] {
+function buildWorkflowMembersRaw(workflow: WorkflowItem): WorkflowMember[] {
   const byId = new Map<string, WorkflowMember>();
   const agentSteps: WorkflowMember['steps'] = [];
 
@@ -241,6 +242,11 @@ export function getWorkflowMembers(workflow: WorkflowItem): WorkflowMember[] {
   return [agentMember, ...Array.from(byId.values())];
 }
 
+export function getWorkflowMembers(workflow: WorkflowItem): WorkflowMember[] {
+  const removed = new Set(workflow.removedMemberIds ?? []);
+  return buildWorkflowMembersRaw(workflow).filter((m) => !removed.has(m.id));
+}
+
 export function getAvailableWorkflowMembers(workflow: WorkflowItem): PersonProfile[] {
   const currentIds = new Set(getWorkflowMembers(workflow).map((m) => m.id));
   const currentNames = new Set(getWorkflowMembers(workflow).map((m) => m.name));
@@ -254,6 +260,22 @@ export function addWorkflowMember(
   const wf = getWorkflowById(workflowId);
   if (!wf) {
     throw new Error('未找到指定合同流程。');
+  }
+
+  const nowStr = formatNowTime();
+
+  // Support restoring the workflow's default Agent if previously removed
+  if (payload.memberId && payload.memberId === wf.superAgent.agentId) {
+    wf.removedMemberIds = (wf.removedMemberIds ?? []).filter((id) => id !== payload.memberId);
+    const restored = getWorkflowMembers(wf).find((m) => m.id === payload.memberId);
+    if (restored) {
+      touchedWorkflowIds.add(wf.id);
+      wf.updatedAt = `今天 ${nowStr}`;
+      wf.autoReminderLog.push(
+        `${nowStr} · ${getCurrentUser().name} 将「${restored.name}」恢复为群组 Agent 成员。`
+      );
+      return restored;
+    }
   }
 
   const trimmedName = payload.name?.trim() ?? '';
@@ -271,7 +293,20 @@ export function addWorkflowMember(
     throw new Error(`「${memberName}」已在当前合同流程成员中。`);
   }
 
-  const nowStr = formatNowTime();
+  // If the member existed in step definitions and was previously removed, un-remove them cleanly
+  const rawMatch = buildWorkflowMembersRaw(wf).find(
+    (m) => (dirMatch && m.id === dirMatch.id) || m.name === memberName
+  );
+  if (rawMatch && wf.removedMemberIds?.includes(rawMatch.id)) {
+    wf.removedMemberIds = wf.removedMemberIds.filter((id) => id !== rawMatch.id);
+    touchedWorkflowIds.add(wf.id);
+    wf.updatedAt = `今天 ${nowStr}`;
+    wf.autoReminderLog.push(
+      `${nowStr} · ${getCurrentUser().name} 将「${rawMatch.name}（${rawMatch.role}）」加回本群组。`
+    );
+    return rawMatch;
+  }
+
   const member: WorkflowMember = {
     id: dirMatch?.id ?? `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name: memberName,
@@ -285,6 +320,7 @@ export function addWorkflowMember(
   };
 
   wf.addedMembers = [...(wf.addedMembers ?? []), member];
+  touchedWorkflowIds.add(wf.id);
   wf.updatedAt = `今天 ${nowStr}`;
   wf.autoReminderLog.push(
     `${nowStr} · ${getCurrentUser().name} 将「${member.name}（${member.role}）」添加为本合同流程成员。`
@@ -294,16 +330,70 @@ export function addWorkflowMember(
 
 export function removeWorkflowMember(workflowId: string, memberId: string): boolean {
   const wf = getWorkflowById(workflowId);
-  if (!wf || !wf.addedMembers?.length) return false;
-  const target = wf.addedMembers.find((m) => m.id === memberId);
-  if (!target) return false;
-  wf.addedMembers = wf.addedMembers.filter((m) => m.id !== memberId);
+  if (!wf) return false;
+
+  const addedTarget = wf.addedMembers?.find((m) => m.id === memberId);
+  if (addedTarget) {
+    wf.addedMembers = wf.addedMembers!.filter((m) => m.id !== memberId);
+    const nowStr = formatNowTime();
+    touchedWorkflowIds.add(wf.id);
+    wf.updatedAt = `今天 ${nowStr}`;
+    wf.autoReminderLog.push(
+      `${nowStr} · ${getCurrentUser().name} 移除了群组成员「${addedTarget.name}」。`
+    );
+    return true;
+  }
+
+  const activeTarget = getWorkflowMembers(wf).find((m) => m.id === memberId);
+  if (!activeTarget) return false;
+
+  wf.removedMemberIds = Array.from(new Set([...(wf.removedMemberIds ?? []), memberId]));
   const nowStr = formatNowTime();
+  touchedWorkflowIds.add(wf.id);
   wf.updatedAt = `今天 ${nowStr}`;
   wf.autoReminderLog.push(
-    `${nowStr} · ${getCurrentUser().name} 移除了协同成员「${target.name}」。`
+    `${nowStr} · ${getCurrentUser().name} 移除了群组成员「${activeTarget.name}」。`
   );
   return true;
+}
+
+export function updateWorkflowGroupSettings(
+  workflowId: string,
+  payload: {
+    title?: string;
+    tagline?: string;
+    instruction?: string;
+    browserScope?: GroupBrowserScope;
+  }
+): WorkflowItem | null {
+  const wf = getWorkflowById(workflowId);
+  if (!wf) return null;
+
+  if (typeof payload.title === 'string' && payload.title.trim()) {
+    wf.title = payload.title.trim();
+  }
+
+  wf.groupSettings = {
+    tagline:
+      typeof payload.tagline === 'string'
+        ? payload.tagline
+        : wf.groupSettings?.tagline,
+    instruction:
+      typeof payload.instruction === 'string'
+        ? payload.instruction
+        : wf.groupSettings?.instruction,
+    browserScope:
+      payload.browserScope === 'all' ||
+      payload.browserScope === 'human' ||
+      payload.browserScope === 'agent'
+        ? payload.browserScope
+        : wf.groupSettings?.browserScope ?? 'all',
+  };
+
+  const nowStr = formatNowTime();
+  wf.updatedAt = `今天 ${nowStr}`;
+  touchedWorkflowIds.add(wf.id);
+  return wf;
 }
 
 /** Station ownership is stored as a person id; conversations are addressed by demo role. */
@@ -344,17 +434,101 @@ export function getRecommendedWorkflowId(role: DemoUserRole): string {
 const DIRECTOR_AVATAR = '/src/assets/images/avatar_director_1795499322119.jpg';
 const FINANCE_AVATAR = '/src/assets/images/avatar_finance_1795499322058.jpg';
 
-const FAMAI_AGENT_META = {
-  agentId: 'agent-famai',
-  name: '法脉',
-  title: '诉讼追偿 SuperAgent',
-  processType: '商事诉讼追偿流程',
+const CLOCK_AGENT_META = {
+  agentId: 'agent-clock',
+  name: '小钟',
+  title: '期限与提醒 SuperAgent',
+  processType: '诉讼时效与期限预警流程',
   persona:
-    '精通商事诉讼全生命周期（发起立项、AI证据核验、保全立案、AI线索穿透、庭前决策、调解审批、强执催收、AI回单认领与财务核销）的流程 SuperAgent。同一 SuperAgent 通过独立会话分别管控多起诉讼案件实例。',
+    '专注诉讼时效、保全查封窗口、开庭排期与停滞阈值监控的流程 SuperAgent。实时紧盯每条节点倒计时并自动触发逾期督办。',
   quickPrompts: [
-    '总结本案当前整体进展、卡点与剩余风险',
-    'AI 节点查出的工行尾款户线索具体情况是什么？',
+    '总结本案当前整体进展、期限卡点与剩余风险',
+    'AI 节点查出的工行尾款户线索与保全时限如何？',
     '我已核验完毕并确认追加查封，请推进到陈岚审批调解底线',
+  ],
+};
+
+const COUNSEL_AGENT_META = {
+  agentId: 'agent-counsel',
+  name: '小律',
+  title: '律所筛选与派单 SuperAgent',
+  processType: '律所筛选与代理派单流程',
+  persona:
+    '专注律所库匹配、利益冲突排查、代理费红线校验与派单接收追踪的流程 SuperAgent。',
+  quickPrompts: [
+    '为什么触发了代理报价与利益冲突拦截？',
+    '帮我在钉钉和微信群同时发一条律所派单督办卡',
+    '按预算红线重派或核减报价后推进财务终审',
+  ],
+};
+
+const SEAL_AGENT_META = {
+  agentId: 'agent-seal',
+  name: '小印',
+  title: '用印与档案借阅 SuperAgent',
+  processType: '用印与档案借阅流程',
+  persona:
+    '专注诉讼文书用印申请、合同档案原件借阅、用印起算 60 天立案红线追踪的流程 SuperAgent。',
+  quickPrompts: [
+    '本案当前用印与档案借阅还缺哪些材料？',
+    '用印起算已过去多少天，距立案底线还有多久？',
+    '帮我在群内确认用印类型并自动创建借阅单',
+  ],
+};
+
+const EXPENSE_AGENT_META = {
+  agentId: 'agent-expense',
+  name: '小财',
+  title: '缴费与报销 SuperAgent',
+  processType: '诉讼缴费与报销核销流程',
+  persona:
+    '专注诉讼受理费/保全费垫缴、多余诉讼费退费核对、外聘律师费报销与财务核销打款的流程 SuperAgent。',
+  quickPrompts: [
+    '汇总本案诉讼费缴纳、退费与律师费报销明细',
+    '查看财务审核与银行回单拆账情况',
+    '在微信群发一条催办财务核销的卡片',
+  ],
+};
+
+const PROGRESS_AGENT_META = {
+  agentId: 'agent-progress',
+  name: '小程',
+  title: '阶段核验与更新 SuperAgent',
+  processType: '阶段核验与进度更新流程',
+  persona:
+    '专注立案、审理、执行、终本各里程碑阶段核验与状态实时同步的流程 SuperAgent。',
+  quickPrompts: [
+    '汇报本案当前阶段节点与强制执行推进条件',
+    '执行立案后还需要同步更新哪些案件状态？',
+    '生成阶段更新通报卡推送到项目协同群',
+  ],
+};
+
+const LEDGER_AGENT_META = {
+  agentId: 'agent-ledger',
+  name: '小账',
+  title: '营收调整依据 SuperAgent',
+  processType: '回款台账与营收调整流程',
+  persona:
+    '专注法院回款池对账、结案状态判定（结清/未结清/终本）及月度营收调整依据生成的流程 SuperAgent。',
+  quickPrompts: [
+    '汇报当前回款池拆账差额与营收调整依据',
+    '我已核对回款明细，请推进到陈岚复核',
+    '向微信群发送回款台账核对督办卡片',
+  ],
+};
+
+const STORE_AGENT_META = {
+  agentId: 'agent-store',
+  name: '小铺',
+  title: '门店诉讼助手 SuperAgent',
+  processType: '门店诉讼协助流程',
+  persona:
+    '专注门店欠款起诉立案、门店商务用印协同、自助缴费报销与总部法务兜底的流程 SuperAgent。',
+  quickPrompts: [
+    '门店诉讼当前停靠在哪一站，需要门店商务做什么？',
+    '帮我核对门店用印资料与欠款合同领款进度',
+    '在群内提醒门店商务尽快提交材料',
   ],
 };
 
@@ -374,8 +548,8 @@ function createInitialWorkflows(): WorkflowItem[] {
       avgExpectedStageHours: 24,
       updatedAt: '今天 21:55',
       instanceSummary:
-        '本案经第 3 站并行分叉（A 线立案保全 + B 线 AI 财产穿透）并汇合至第 6/10 站。当前第 6 站已停靠 36h（超均值 24h，触发停滞预警），第 5 站法脉 AI 穿透发现被告新增 ¥210 万工行尾款账户，待林知远确认追加查封或回退补正。',
-      superAgent: FAMAI_AGENT_META,
+        '本案经第 3 站并行分叉（A 线立案保全 + B 线 AI 财产穿透）并汇合至第 6/10 站。当前第 6 站已停靠 36h（超均值 24h，触发停滞预警），第 5 站小钟 AI 穿透发现被告新增 ¥210 万工行尾款账户，待林知远确认追加查封或回退补正。',
+      superAgent: CLOCK_AGENT_META,
       steps: [
         {
           id: 'lit-s1',
@@ -406,7 +580,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '第 2 站',
           title: '账龄违约金测算与四流校验',
           nodeType: 'AI',
-          assigneeName: '法脉 AI 引擎',
+          assigneeName: '小钟 AI 引擎',
           assigneeRole: '自动化合规节点',
           isMyStep: false,
           status: 'completed',
@@ -448,7 +622,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '并行 A 线',
           title: '网上立案与首轮保全执行',
           nodeType: 'AI_HUMAN',
-          assigneeName: '法脉 AI + 周律师',
+          assigneeName: '小律 AI + 周律师',
           assigneeRole: 'AI 生成文书 / 主办律师递交',
           isMyStep: false,
           status: 'completed',
@@ -478,7 +652,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '并行 B 线',
           title: '新增可执行财产线索穿透',
           nodeType: 'AI',
-          assigneeName: '法脉 AI 引擎',
+          assigneeName: '小钟 AI 引擎',
           assigneeRole: '自动化财产查控节点',
           isMyStep: false,
           status: 'completed',
@@ -500,7 +674,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '汇合站 · 停滞预警',
           title: '庭前举证与追加查封决策',
           nodeType: 'AI_HUMAN',
-          assigneeName: '法脉 AI + 林知远',
+          assigneeName: '小钟 AI + 林知远',
           ownerUserId: 'emp-lin',
           assigneeRole: 'AI 备齐证据 / 执行人核验决策',
           assigneeAvatar: LIN_AVATAR,
@@ -549,7 +723,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '第 8 站',
           title: '裁判解析与强制执行推进',
           nodeType: 'AI_HUMAN',
-          assigneeName: '法脉 AI + 周律师/林知远',
+          assigneeName: '小程 AI + 周律师/林知远',
           assigneeRole: 'AI 抽取主文 / 人工联动法院强执',
           assigneeAvatar: LIN_AVATAR,
           isMyStep: false,
@@ -568,7 +742,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '第 9 站',
           title: '银行回单自动认领与拆分',
           nodeType: 'AI',
-          assigneeName: '法脉 AI 引擎',
+          assigneeName: '小账 AI 引擎',
           assigneeRole: '自动化资金认领节点',
           isMyStep: false,
           status: 'pending',
@@ -612,7 +786,7 @@ function createInitialWorkflows(): WorkflowItem[] {
         severity: 'warning',
         title: '资产覆盖缺口 & 节点停滞预警：第 6 站已停留 36h（超均值 50%）',
         detail:
-          '当前首轮保全仅冻结 ¥190 万，尚有 ¥196.4 万敞口。第 5 站法脉 AI 穿透发现被告 11-20 新中标项目即将回款至工行苏州分行（****8831），须在资金划转前确认追加保全。',
+          '当前首轮保全仅冻结 ¥190 万，尚有 ¥196.4 万敞口。第 5 站小钟 AI 穿透发现被告 11-20 新中标项目即将回款至工行苏州分行（****8831），须在资金划转前确认追加保全。',
         detectedAt: '21:10',
         suggestedAction:
           '建议在当前第 6 站（汇合节点）确认追加查封工行 ****8831 账户，推进至第 7 站陈岚审批调解底线。',
@@ -648,32 +822,25 @@ function createInitialWorkflows(): WorkflowItem[] {
       ],
       autoReminderLog: [
         '11-16 14:30 · 并行 A 线网上立案与首轮保全完成，冻结 ¥190 万。',
-        '21:10 · 并行 B 线法脉 AI 发现被告新增工行回款账户（¥210 万），双线汇合至第 6 站。',
+        '21:10 · 并行 B 线小钟 AI 发现被告新增工行回款账户（¥210 万），双线汇合至第 6 站。',
         '21:55 · [流程引擎] 第 6 站已停留 36h（超均值 24h），系统自动触发停滞预警。',
       ],
     },
     {
       id: 'wf-0945',
       code: 'CASE-2026-0945',
-      title: '宏远建材 142 万供货违约诉讼与回款案',
+      title: '宏远建材 142 万诉讼回款核销与退费闭环案',
       category: '诉讼追偿',
       stage: 'awaiting_approval',
       priority: '常规',
-      slaRemainingText: '等待财务终审回款',
+      slaRemainingText: '等待财务终审回款与退费',
       slaState: 'normal',
       currentStageDwellHours: 8,
       avgExpectedStageHours: 16,
       updatedAt: '今天 20:50',
       instanceSummary:
-        '本案为「法脉」管理的另一宗诉讼实例，已完成一审调解、强制执行及第 9 站 AI 银行回单自动认领（全额 ¥1,420,000 已到法院监管专户划转），当前停靠第 10 站等待财务顾明远核销归档。',
-      superAgent: {
-        ...FAMAI_AGENT_META,
-        quickPrompts: [
-          '汇总本案从立案到回款的历时与费用明细',
-          '查看第 9 站 AI 自动认领的银行回单拆分结果',
-          '向微信群发一条催办顾明远完成回款核销的卡片',
-        ],
-      },
+        '本案由「小财」统筹回款拆账与退还诉讼费闭环，已完成一审调解、强制执行及第 9 站 AI 银行回单自动认领（全额 ¥1,420,000 含退还诉讼费 ¥14,000 到账），当前停靠第 10 站等待审批核销归档。',
+      superAgent: EXPENSE_AGENT_META,
       steps: [
         {
           id: 'lit2-s1',
@@ -700,7 +867,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '第 2 站',
           title: '账龄违约金测算与四流校验',
           nodeType: 'AI',
-          assigneeName: '法脉 AI 引擎',
+          assigneeName: '小财 AI 引擎',
           assigneeRole: '自动化合规节点',
           isMyStep: false,
           status: 'completed',
@@ -730,7 +897,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '第 4 站',
           title: '网上立案与保全执行',
           nodeType: 'AI_HUMAN',
-          assigneeName: '法脉 AI + 周律师',
+          assigneeName: '小律 AI + 周律师',
           assigneeRole: 'AI 生成文书 / 律师递交',
           isMyStep: false,
           status: 'completed',
@@ -750,7 +917,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '第 5 站',
           title: '可执行财产线索穿透',
           nodeType: 'AI',
-          assigneeName: '法脉 AI 引擎',
+          assigneeName: '小钟 AI 引擎',
           assigneeRole: '自动化查控节点',
           isMyStep: false,
           status: 'completed',
@@ -764,7 +931,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '第 6 站',
           title: '庭前举证核验',
           nodeType: 'AI_HUMAN',
-          assigneeName: '法脉 AI + 林知远',
+          assigneeName: '小程 AI + 林知远',
           assigneeRole: 'AI 整理 / 执行人确认',
           assigneeAvatar: LIN_AVATAR,
           isMyStep: false,
@@ -798,7 +965,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '并行 A 线',
           title: '执行扣划跟进',
           nodeType: 'AI_HUMAN',
-          assigneeName: '法脉 AI + 林知远',
+          assigneeName: '小程 AI + 林知远',
           ownerUserId: 'emp-lin',
           assigneeRole: 'AI 履约监控 / 执行人跟进',
           assigneeAvatar: LIN_AVATAR,
@@ -819,7 +986,7 @@ function createInitialWorkflows(): WorkflowItem[] {
           stageTag: '并行 B 线',
           title: '银行回单自动认领与拆分',
           nodeType: 'AI',
-          assigneeName: '法脉 AI 引擎',
+          assigneeName: '小财 AI 引擎',
           assigneeRole: '自动化资金认领节点',
           isMyStep: false,
           status: 'completed',
@@ -879,292 +1046,270 @@ function createInitialWorkflows(): WorkflowItem[] {
       ],
       autoReminderLog: [
         '19:40 · 第 8 站林知远确认法院执行款全额到账。',
-        '20:45 · 第 9 站法脉 AI 自动完成回单拆账并推送至第 10 站财务顾明远终审。',
+        '20:45 · 第 9 站小财 AI 自动完成回单与退费拆账并推送至第 10 站终审。',
       ],
     },
     {
       id: 'wf-1042',
-      code: 'PROC-2026-1042',
-      title: '华东区 Q4 服务器集采履约与验收流程',
-      category: '采购履约',
+      code: 'CASE-2026-1042',
+      title: '华东大区季度诉讼回款台账与营收调整依据核对',
+      category: '营收调整依据',
       stage: 'pending_action',
       priority: '高优',
-      slaRemainingText: '剩余 1.8 小时',
+      slaRemainingText: '距月度关账剩余 1.8 小时',
       slaState: 'warning',
       currentStageDwellHours: 18.5,
       avgExpectedStageHours: 12,
       updatedAt: '今天 21:30',
       instanceSummary:
-        '本单停靠在第 3 站（AI+人协同节点）。第 2 站磐石 AI 比对送货单与质检报告发现缺少 2 台电源模块质检单，已关联供应商补发顺丰单号，当前等待林知远确认是否采用部分验收挂账推进。',
-      superAgent: {
-        agentId: 'agent-panshi',
-        name: '磐石',
-        title: '采购履约 SuperAgent',
-        processType: '供应链集采履约流程',
-        persona: '专注硬件集采履约、ERP入库对账、缺件风控与供应链时效管控的流程 SuperAgent。',
-        quickPrompts: [
-          '汇报当前卡点与实收明细',
-          '我已确认先部分验收，请推进到陈岚审批',
-          '向钉钉群发送缺件督办卡片',
-        ],
-      },
+        '本单停靠在第 3 站（AI+人协同节点）。第 2 站小账 AI 比对法院回款池、ERP 欠款合同与结案状态发现 2 笔「结案未结清」营收调整差额（¥128,000），当前等待林知远确认调整依据并推送复核。',
+      superAgent: LEDGER_AGENT_META,
       steps: [
         {
           id: 's1',
           index: 1,
           stageTag: '始发站',
-          title: '采购申请立项',
+          title: '同步案件结案状态与回款池数据',
           nodeType: 'HUMAN',
           assigneeName: '周敏',
-          assigneeRole: '基础架构部',
+          assigneeRole: '法务运营专员',
           isMyStep: false,
           status: 'completed',
           completedAt: '11-22 16:40',
           durationLabel: '耗时 0.5 天',
           routeKind: 'serial',
-          humanTask: '提交服务器规格配置与机房上架排期',
-          outputSummary: 'ERP 订单 PO-20261120-08 已生成，采购 48 台机架组件',
+          humanTask: '汇总本月结案结清、结案未结清及终本案件清单',
+          outputSummary: '已同步 18 宗结案案件，回款池待调整总额 ¥1,280,000',
         },
         {
           id: 's2',
           index: 2,
           stageTag: '第 2 站 · 分叉点',
-          title: '到货质检单与 ERP 自动比对',
+          title: '回款池拆账与营收调整依据自动比对',
           nodeType: 'AI',
-          assigneeName: '磐石 AI 引擎',
-          assigneeRole: '自动化核验节点',
+          assigneeName: '小账 AI 引擎',
+          assigneeRole: '自动化台账核验节点',
           isMyStep: false,
           status: 'completed',
           completedAt: '今天 20:45',
           durationLabel: '自动耗时 1 分钟',
           routeKind: 'parallel_fork',
           branchGroupId: 'proc-fork-1',
-          aiRoleTask: 'AI 自动比对送货单、ERP 请购单与出厂质检单',
-          aiOutput: '实收 46/48 件，缺少 2 台电源冗余模块质检单；已匹配顺丰补发单 SF14928374，并行启动现场清点与补发追踪。',
+          aiRoleTask: 'AI 自动比对判决本金、违约金、实际回款及应收冲回凭证',
+          aiOutput: '匹配 16 宗无差异，识别 2 宗「结案未结清」涉差额 ¥128,000，已生成调整依据明细表并并行核对薪资关联项。',
         },
         {
           id: 's3',
           index: 3,
           stageTag: '并行 A 线',
-          title: '现场清点与缺件处置确认',
+          title: '营收调整依据核对与差异确认',
           nodeType: 'AI_HUMAN',
-          assigneeName: '磐石 AI + 林知远',
+          assigneeName: '小账 AI + 林知远',
           ownerUserId: 'emp-lin',
-          assigneeRole: 'AI 预警缺件 / 执行人现场拍板',
+          assigneeRole: 'AI 预警差额 / 专员确认依据',
           assigneeAvatar: LIN_AVATAR,
           isMyStep: true,
           status: 'active',
-          slaHint: '需在 23:30 前完成核验提交',
+          slaHint: '需在 23:30 关账前完成核对提交',
           durationLabel: '运行中 · 4 小时',
           dwellHours: 4,
           expectedHours: 12,
           routeKind: 'parallel_branch',
           branchGroupId: 'proc-fork-1',
           lane: 0,
-          branchLabel: 'A 线 · 现场验收确认',
+          branchLabel: 'A 线 · 调整依据确认',
           rollbackToStepId: 's1',
-          rollbackLabel: '配置不符退回采购立项变更',
-          humanTask: '现场清点实收硬件数量并确定部分验收挂账或整单暂缓方案',
-          aiRoleTask: 'AI 核算挂账金额与机房上架排期影响',
-          aiOutput: '建议采用部分验收挂账推进，可保障核心机柜按时上架。',
+          rollbackLabel: '结案状态有误退回重拉台账',
+          humanTask: '核对 2 宗未结清案件的裁定书与银行回单，确认先按已回款部分挂账调整营收',
+          aiRoleTask: 'AI 测算本月应收冲回金额与下月待核销挂账比例',
+          aiOutput: '建议按实际到位 ¥1,152,000 生成本期营收调整依据，差额 ¥128,000 挂账追踪。',
         },
         {
           id: 's3b',
           index: 4,
           stageTag: '并行 B 线 · 暂停',
-          title: '补发电源模块在途签收追踪',
+          title: '员工薪资提成关联流程校验',
           nodeType: 'AI',
-          assigneeName: '磐石 AI 物流探针',
-          assigneeRole: '在途节点（等待签收）',
+          assigneeName: '小账 AI 薪资探针',
+          assigneeRole: '挂起节点（待依据确认）',
           isMyStep: false,
           status: 'paused',
-          pauseReason: '顺丰 SF14928374 预计次日 10:00 送达，补发支线已按规则挂起等待签收',
-          durationLabel: '引擎暂停 · 等物流',
+          pauseReason: '待 A 线确认未结清案件营收调整比例后，自动触发薪资提成重算',
+          durationLabel: '引擎暂停 · 等依据',
           dwellHours: 6,
           expectedHours: 12,
           routeKind: 'parallel_branch',
           branchGroupId: 'proc-fork-1',
           lane: 1,
-          branchLabel: 'B 线 · 补发物流追踪',
-          aiRoleTask: 'AI 定时轮询顺丰物流节点并在签收后自动解锁合并',
-          aiOutput: '已过苏州分拨中心，预计次日 10:00 送达机房库房。',
+          branchLabel: 'B 线 · 薪资关联校验',
+          aiRoleTask: 'AI 校验案件结清状态是否触发销售/商务绩效扣减或补发',
+          aiOutput: '已锁定 2 名经办人绩效关联单，等待 A 线调整依据落定。',
         },
         {
           id: 's4',
           index: 5,
           stageTag: '汇合站',
-          title: '供应链总监复核',
+          title: '法务风控总监复核调整依据',
           nodeType: 'HUMAN',
           assigneeName: '陈岚',
           ownerUserId: 'emp-chen',
-          assigneeRole: '供应链总监',
+          assigneeRole: '法务风控总监',
           assigneeAvatar: DIRECTOR_AVATAR,
           isMyStep: false,
           status: 'pending',
-          slaHint: 'A/B 并行线推进或手动恢复后自动合并进入复核',
+          slaHint: 'A/B 并行线确认后自动合并进入复核',
           routeKind: 'merge_join',
           branchGroupId: 'proc-fork-1',
           rollbackToStepId: 's3',
-          rollbackLabel: '清点差异退回重新验收',
-          humanTask: '复核部分验收风险与供应商违约条款',
+          rollbackLabel: '依据不足退回重新核算',
+          humanTask: '复核未结清案件营收调整依据与法律文书匹配度',
         },
         {
           id: 's5',
           index: 6,
           stageTag: '终点站',
-          title: '三单匹配与财务付款归档',
+          title: '财务营收账务调整归档',
           nodeType: 'AI_HUMAN',
-          assigneeName: '磐石 AI + 顾明远',
+          assigneeName: '小账 AI + 顾明远',
           ownerUserId: 'emp-gu',
-          assigneeRole: 'AI 验真入账 / 财务放款',
+          assigneeRole: 'AI 生成凭证 / 财务入账',
           assigneeAvatar: FINANCE_AVATAR,
           isMyStep: false,
           status: 'pending',
           routeKind: 'serial',
-          humanTask: '核对增值税专票并安排首期 80% 货款支付',
-          aiRoleTask: 'AI 自动完成发票验真与三单匹配入账',
+          humanTask: '审核营收调整凭证并完成财务系统过账归档',
+          aiRoleTask: 'AI 自动生成应收账款调整分录并关联判决/裁定附件',
         },
       ],
       metrics: [
-        { label: '合同总额', value: '¥1,280,000', highlight: 'normal' },
-        { label: '供应商', value: '锐捷精密科技', highlight: 'normal' },
-        { label: '到货清点进度', value: '46 / 48 件', highlight: 'warning' },
-        { label: 'ERP 关联单号', value: 'PO-20261120-08', highlight: 'normal' },
+        { label: '本期台账总额', value: '¥1,280,000', highlight: 'normal' },
+        { label: '结案未结清差额', value: '¥128,000 (2 宗)', highlight: 'warning' },
+        { label: '台账核验覆盖', value: '16 / 18 宗', highlight: 'normal' },
+        { label: '关联台账编号', value: 'TZ-20261120-08', highlight: 'normal' },
       ],
       anomaly: {
         active: true,
         severity: 'warning',
-        title: '缺件预警：缺少 2 台电源冗余模块质检单',
+        title: '营收调整差额预警：2 宗结案未结清案件差额 ¥128,000 待定',
         detail:
-          '批次号 S24-09 实收 46 件，供应商反馈 2 台冗余模块已顺丰补发（预计次日 10:00 达），可选择部分验收挂账推进或整单暂缓。',
+          '法院回款池实际到账较调解书少 ¥128,000，需确认是否先按实际回款生成营收调整依据，差额转入下期应收追踪。',
         detectedAt: '20:45',
-        suggestedAction: '建议核实单号后采用「部分验收并挂账补发」，避免耽误机房上架排期。',
+        suggestedAction: '建议核实回单后采用「按实收生成调整依据并挂账差额」，确保月度关账准时完成。',
       },
       h5Fields: [
         {
-          key: 'receivedCount',
-          label: '实收设备清点数量 (台)',
+          key: 'verifiedCases',
+          label: '已核对结案台账宗数 (宗)',
           type: 'number',
           required: true,
-          defaultValue: '46',
-          placeholder: '请输入实际清点台数',
+          defaultValue: '18',
+          placeholder: '请输入核对宗数',
         },
         {
-          key: 'shortagePlan',
-          label: '缺件处理方案确认',
+          key: 'adjustmentPlan',
+          label: '营收调整依据处理方案',
           type: 'select',
           required: true,
           options: [
-            '先部分验收并挂账补发（推荐）',
-            '整单暂缓入库等待补齐',
-            '触发供应商延迟交付扣款',
+            '按实收生成调整依据并挂账差额（推荐）',
+            '暂缓本月调整待余款到账',
+            '按终本裁定申请全额坏账核销',
           ],
-          defaultValue: '先部分验收并挂账补发（推荐）',
+          defaultValue: '按实收生成调整依据并挂账差额（推荐）',
         },
         {
           key: 'verificationNote',
-          label: '核验结论与补发物流备注',
+          label: '营收调整依据核对备注',
           type: 'textarea',
           required: true,
           defaultValue:
-            '已完成 46 台主机外观及序列号核验，2 台电源模块顺丰单号 SF14928374 已登记，申请流转陈岚复核。',
-          placeholder: '填写验货说明或异常备注...',
+            '已核对 18 宗结案案件回款池回单，2 宗未结清差额 ¥128,000 已附裁定说明，申请流转陈岚复核。',
+          placeholder: '填写调整依据或差异备注...',
         },
       ],
       autoReminderLog: [
-        '20:45 · 第 2 站磐石 AI 检测到批次 S24-09 实收少 2 件，已自动流转至第 3 站通知林知远确认。',
+        '20:45 · 第 2 站小账 AI 检测到 2 宗未结清差额 ¥128,000，已自动流转至第 3 站通知林知远确认。',
       ],
     },
     {
       id: 'wf-1105',
-      code: 'PROC-2026-1105',
-      title: '头部新能源车企年度 SaaS 续约特批流程',
-      category: '商机特批',
+      code: 'CASE-2026-1105',
+      title: '华东重点诉讼案件律所筛选与利益冲突派单',
+      category: '律所筛选与派单',
       stage: 'blocked',
       priority: '紧急',
-      slaRemainingText: '已逾期 35 分钟',
+      slaRemainingText: '派单已逾期 35 分钟',
       slaState: 'overdue',
       currentStageDwellHours: 28.6,
       avgExpectedStageHours: 8,
       updatedAt: '今天 21:42',
       instanceSummary:
-        '本单因第 2 站衡准 AI 测算毛利率仅 41.2%（低于 50% 公司红线）触发自动拦截，目前阻塞在第 3 站（AI+人协同评估），SLA 已逾期 35 分钟，亟需林知远核减免费人天或退回重报价。',
-      superAgent: {
-        agentId: 'agent-hengzhun',
-        name: '衡准',
-        title: '商机合规 SuperAgent',
-        processType: '大客户报价特批流程',
-        persona: '专注企业级大客户折扣红线、定制人天成本核算、毛利率合规校验及风控督办的流程 SuperAgent。',
-        quickPrompts: [
-          '为什么触发了毛利率红线预警？',
-          '帮我在钉钉和微信群同时发一条紧急督办卡',
-          '按缩减至 15 人天定制推进到财务终审',
-        ],
-      },
+        '本单因第 2 站小律 AI 检出首选律所存在关联方利益冲突且代理费报价超预算红线（¥28.5 万 > 上限 ¥22 万）触发自动拦截，目前阻塞在第 3 站，SLA 已逾期 35 分钟，亟需林知远重派备选律所或核减报价。',
+      superAgent: COUNSEL_AGENT_META,
       steps: [
         {
           id: 's1',
           index: 1,
           stageTag: '始发站',
-          title: '客户续约方案发起',
+          title: '诉讼派单需求立项',
           nodeType: 'HUMAN',
           assigneeName: '孙悦',
-          assigneeRole: '大客户销售部',
+          assigneeRole: '大客户业务经理',
           isMyStep: false,
           status: 'completed',
           completedAt: '今天 14:10',
           routeKind: 'serial',
-          humanTask: '录入三年续约报价与客户定制需求清单',
-          outputSummary: '提交三年续约意向书，总价 ¥2,450,000',
+          humanTask: '提交管辖法院、案由标的信息与律所专长要求',
+          outputSummary: '发起 ¥2,450,000 货款纠纷外聘律所筛选派单',
         },
         {
           id: 's2',
           index: 2,
           stageTag: '第 2 站 · 分叉点',
-          title: '折扣红线与毛利率测算',
+          title: '律所库筛选、报价红线与利冲校验',
           nodeType: 'AI',
-          assigneeName: '衡准 AI 引擎',
-          assigneeRole: '自动化合规拦截节点',
+          assigneeName: '小律 AI 引擎',
+          assigneeRole: '自动化筛选拦截节点',
           isMyStep: false,
           status: 'completed',
           completedAt: '今天 21:05',
           routeKind: 'parallel_fork',
           branchGroupId: 'biz-fork-1',
-          aiRoleTask: 'AI 自动匹配 SKU 成本并核算项目综合毛利率',
-          aiOutput: '折扣 68% + 45 人天免费定制导致毛利率降至 41.2%（红线 ≥50%），已触发风控预警。',
+          aiRoleTask: 'AI 自动匹配地域胜诉率、律所负载、利益冲突库与代理费阶梯报价',
+          aiOutput: '首选律所存在被告子公司顾问利冲且报价 ¥28.5 万（红线 ≤¥22 万），已触发派单拦截。',
         },
         {
           id: 's3',
           index: 3,
           stageTag: '并行 A 线 · 阻塞',
-          title: '定制工作量评估与风控处置',
+          title: '备选律所比选与代理费重议处置',
           nodeType: 'AI_HUMAN',
-          assigneeName: '衡准 AI + 林知远',
+          assigneeName: '小律 AI + 林知远',
           ownerUserId: 'emp-lin',
-          assigneeRole: 'AI 测算替代方案 / 执行人决策',
+          assigneeRole: 'AI 推荐备选律所 / 专员拍板派单',
           assigneeAvatar: LIN_AVATAR,
           isMyStep: true,
           status: 'blocked',
-          slaHint: 'SLA 已超时 35 分钟，存在利润率阻塞（停留 28.6h / 均值 8h）',
+          slaHint: 'SLA 已超时 35 分钟，存在派单阻塞（停留 28.6h / 均值 8h）',
           dwellHours: 28.6,
           expectedHours: 8,
           routeKind: 'parallel_branch',
           branchGroupId: 'biz-fork-1',
           lane: 0,
-          branchLabel: 'A 线 · 成本核减处置',
+          branchLabel: 'A 线 · 重派与议价处置',
           rollbackToStepId: 's1',
-          rollbackLabel: '退回销售部重新报价',
-          humanTask: '评估 45 人天定制交付成本并确定核减或退回方案',
-          aiRoleTask: 'AI 实时反算达标人天阈值',
-          aiOutput: '测算显示若核减免费定制至 15 人天以内，毛利率可回升至 51.4%。',
+          rollbackLabel: '退回业务补充案件管辖信息',
+          humanTask: '评估备选律所胜诉率与阶梯代理方案并确定最终派单对象',
+          aiRoleTask: 'AI 实时筛选无利冲且符合报价红线的备选律所 Top 3',
+          aiOutput: '推荐改派「苏州天衡联律所」，无利益冲突且全风险分段报价仅 ¥19.5 万（低于预算红线）。',
         },
         {
           id: 's3b',
           index: 4,
           stageTag: '并行 B 线',
-          title: '标准法务条款与 SLA 预审',
+          title: '律所授权范围与风险代理条款预审',
           nodeType: 'AI',
-          assigneeName: '衡准 AI 法审探针',
+          assigneeName: '小律 AI 审单探针',
           assigneeRole: '并行条款预审节点',
           isMyStep: false,
           status: 'completed',
@@ -1172,15 +1317,15 @@ function createInitialWorkflows(): WorkflowItem[] {
           routeKind: 'parallel_branch',
           branchGroupId: 'biz-fork-1',
           lane: 1,
-          branchLabel: 'B 线 · 法务条款预审',
-          aiRoleTask: 'AI 自动扫描客户补充协议中的违约赔付上限',
-          aiOutput: '违约赔付封顶 100% 年费，条款合规已放行，等待 A 线汇合。',
+          branchLabel: 'B 线 · 代理条款预审',
+          aiRoleTask: 'AI 自动校验授权委托书权限与风险代理回款分成比例',
+          aiOutput: '授权条款与风控红线一致已放行，等待 A 线重派汇合。',
         },
         {
           id: 's4',
           index: 5,
           stageTag: '汇合站',
-          title: '财务毛利合规终审',
+          title: '代理费预算合规终审',
           nodeType: 'HUMAN',
           assigneeName: '顾明远',
           ownerUserId: 'emp-gu',
@@ -1192,127 +1337,116 @@ function createInitialWorkflows(): WorkflowItem[] {
           routeKind: 'merge_join',
           branchGroupId: 'biz-fork-1',
           rollbackToStepId: 's3',
-          rollbackLabel: '毛利未达标退回重算',
-          humanTask: '审核特批毛利测算表与回款账期',
+          rollbackLabel: '代理费超限退回重选律所',
+          humanTask: '审核外聘律所代理费预算与分段付款节点',
         },
         {
           id: 's5',
           index: 6,
           stageTag: '终点站',
-          title: '法务电子签章归档',
+          title: '正式派单电子签约归档',
           nodeType: 'AI_HUMAN',
-          assigneeName: '衡准 AI + 法务中心',
-          assigneeRole: 'AI 差异比对 / 电子用印',
+          assigneeName: '小律 AI + 法务中心',
+          assigneeRole: 'AI 校验文本 / 派单发出',
           isMyStep: false,
           status: 'pending',
           routeKind: 'serial',
-          humanTask: '加盖电子骑缝章并归档',
-          aiRoleTask: 'AI 自动比对用印文本与审批终版差异',
+          humanTask: '签发律所委派函并同步案件材料包',
+          aiRoleTask: 'AI 自动向主办律师群发送案件需求卡片并跟踪接收回执',
         },
       ],
       metrics: [
-        { label: '合同总金额', value: '¥2,450,000', highlight: 'normal' },
-        { label: '当前报价折扣', value: '68% (红线 75%)', highlight: 'critical' },
-        { label: '承诺免费定制', value: '45 人天', highlight: 'critical' },
-        { label: '测算综合毛利率', value: '41.2% (标准 ≥50%)', highlight: 'critical' },
+        { label: '诉讼标的额', value: '¥2,450,000', highlight: 'normal' },
+        { label: '原律所报价', value: '¥285,000 (红线 ¥220,000)', highlight: 'critical' },
+        { label: '利冲排查状态', value: '发现关联顾问冲突', highlight: 'critical' },
+        { label: 'AI 备选推荐', value: '天衡联 ¥195,000 (达标)', highlight: 'normal' },
       ],
       anomaly: {
         active: true,
         severity: 'critical',
-        title: '合规阻塞：折扣率跌破 75% 红线且含超额免费定制',
+        title: '派单阻塞：首选律所存在利益冲突且报价超出 ¥22 万红线',
         detail:
-          '销售方案包含 45 人天免费驻场开发（折合交付成本 ¥18.9 万），导致项目测算毛利率降至 41.2%，低于公司 50% 最低标准。',
+          '首选律所曾任被告关联方常年顾问，且固定代理费报价 ¥28.5 万高于预算标准，小律已自动拦截派单并筛选出备选方案。',
         detectedAt: '21:05',
         suggestedAction:
-          '建议核减免费定制人天至 15 人天以内（毛利率可回升至 51.4%），或明确注明原因后转财务 VP 特批。',
+          '建议改派备选律所「苏州天衡联律所」（报价 ¥19.5 万、无利冲），或提交特别说明申请预算特批。',
       },
       h5Fields: [
         {
-          key: 'actualMandays',
-          label: '交付评估实际投入人天',
+          key: 'counselFeeLimit',
+          label: '核定代理费上限 (元)',
           type: 'number',
           required: true,
-          defaultValue: '15',
+          defaultValue: '195000',
         },
         {
-          key: 'marginStrategy',
-          label: '毛利偏低风控处置方案',
+          key: 'dispatchStrategy',
+          label: '律所筛选与重派处置方案',
           type: 'select',
           required: true,
           options: [
-            '核减免费定制至 15 人天以内（毛利达标）',
-            '保留 45 人天但附带战略客户特批说明',
-            '退回销售部门重新核算商务报价',
+            '改派无利冲备选律所（天衡联 ¥19.5 万，推荐）',
+            '维持原律所但要求剥离利冲团队并降价至 ¥22 万',
+            '退回业务部门补充管辖及紧急度说明',
           ],
-          defaultValue: '核减免费定制至 15 人天以内（毛利达标）',
+          defaultValue: '改派无利冲备选律所（天衡联 ¥19.5 万，推荐）',
         },
         {
           key: 'riskComment',
-          label: '交付工作量评估结论',
+          label: '律所筛选派单评估结论',
           type: 'textarea',
           required: true,
           defaultValue:
-            '已与交付架构师对齐，建议标准接口复用仅赠送 15 人天，其余按人天单价计费，确保毛利率回到 51% 以上。',
+            '已完成利益冲突复核，建议改派苏州天衡联律所周衡团队主办，全风险分段代理费控制在 ¥19.5 万以内。',
         },
       ],
       autoReminderLog: [
-        '21:05 · 第 2 站衡准 AI 拦截毛利率异常（41.2% < 50%），阻塞流转至第 3 站等待林知远处置。',
+        '21:05 · 第 2 站小律 AI 拦截利益冲突及代理费超限（¥28.5 万 > ¥22 万），阻塞流转至第 3 站等待林知远处置。',
         '21:42 · SLA 超时 35 分钟，已同步推送预警提示。',
       ],
     },
     {
       id: 'wf-1120',
-      code: 'PROC-2026-1120',
-      title: 'Q4 产研云资源增容预算核销流程',
-      category: '预算核销',
+      code: 'CASE-2026-1120',
+      title: '华东诉讼案件受理费垫缴与律师费报销核销流程',
+      category: '缴费与报销',
       stage: 'awaiting_approval',
       priority: '常规',
-      slaRemainingText: '等待财务审批',
+      slaRemainingText: '等待财务报销审批',
       slaState: 'normal',
       currentStageDwellHours: 5.5,
       avgExpectedStageHours: 12,
       updatedAt: '今天 21:20',
       instanceSummary:
-        '本单运行正常，第 3 站司南 AI 账单核对与林知远复核均已完成（¥184,600，利用率 89.4%），现停靠第 4 站等待财务顾明远核销打款。',
-      superAgent: {
-        agentId: 'agent-sinan',
-        name: '司南',
-        title: '预算风控 SuperAgent',
-        processType: '产研云资源核销流程',
-        persona: '专注算力资源利用率核查、云账单对账及财务审批进度跟踪督办的流程 SuperAgent。',
-        quickPrompts: [
-          '顾明远什么时候能审完？帮我催办一下',
-          '查看本次扩容的 GPU 利用率明细',
-          '在微信群发一条财务审批催办卡片',
-        ],
-      },
+        '本单运行正常，第 3 站小财 AI 缴费凭证验真与林知远复核均已完成（¥184,600，含诉讼受理费、保全费及首期律师费），现停靠第 4 站等待财务顾明远核销打款。',
+      superAgent: EXPENSE_AGENT_META,
       steps: [
         {
           id: 's1',
           index: 1,
           stageTag: '始发站 · 分叉点',
-          title: '集群扩容申请',
+          title: '发起诉讼缴费与报销申请',
           nodeType: 'HUMAN',
           assigneeName: '林知远',
-          assigneeRole: '交付运营专员',
+          assigneeRole: '总部诉讼专员',
           assigneeAvatar: LIN_AVATAR,
           isMyStep: false,
           status: 'completed',
           completedAt: '11-21 10:15',
           routeKind: 'parallel_fork',
           branchGroupId: 'cloud-fork-1',
-          humanTask: '提交推理集群 8 台 A100 节点扩容申请',
-          outputSummary: '申请 8 台 A100 推理节点增容，并行送审技术与账单核对',
+          humanTask: '上传法院缴费通知书、电子票据及律所首期代理费发票',
+          outputSummary: '提交 3 案合并诉讼费与律师费报销申请 ¥184,600',
         },
         {
           id: 's2',
           index: 2,
           stageTag: '并行 A 线',
-          title: '技术负责人初审',
+          title: '法务总监费用合规初审',
           nodeType: 'HUMAN',
           assigneeName: '陈岚',
           ownerUserId: 'emp-chen',
-          assigneeRole: '研发总监',
+          assigneeRole: '法务风控总监',
           assigneeAvatar: DIRECTOR_AVATAR,
           isMyStep: false,
           status: 'completed',
@@ -1320,19 +1454,19 @@ function createInitialWorkflows(): WorkflowItem[] {
           routeKind: 'parallel_branch',
           branchGroupId: 'cloud-fork-1',
           lane: 0,
-          branchLabel: 'A 线 · 技术规格审批',
-          humanTask: '审批节点规格与算力专项预算归属',
-          outputSummary: '同意扩容，纳入 Q4 模型推理专项预算',
+          branchLabel: 'A 线 · 费用预算初审',
+          humanTask: '审批诉讼费比例与代理合同付款里程碑一致',
+          outputSummary: '同意报销，费用归属 Q4 华东诉讼专项预算',
         },
         {
           id: 's3',
           index: 3,
           stageTag: '并行 B 线',
-          title: '算力账单明细与利用率核对',
+          title: '缴费回执与发票三单核验',
           nodeType: 'AI_HUMAN',
-          assigneeName: '司南 AI + 林知远',
+          assigneeName: '小财 AI + 林知远',
           ownerUserId: 'emp-lin',
-          assigneeRole: 'AI 自动对账 / 执行人复核',
+          assigneeRole: 'AI 自动验真 / 专员复核',
           assigneeAvatar: LIN_AVATAR,
           isMyStep: true,
           status: 'completed',
@@ -1340,17 +1474,17 @@ function createInitialWorkflows(): WorkflowItem[] {
           routeKind: 'parallel_branch',
           branchGroupId: 'cloud-fork-1',
           lane: 1,
-          branchLabel: 'B 线 · AI 账单利用率核对',
-          humanTask: '确认云厂商账单周期与发票抬头信息',
-          aiRoleTask: 'AI 自动核对按小时计费账单明细并检验节点利用率',
-          outputSummary: '已核对 11 月云账单明细 ¥184,600，利用率 89.4%',
-          aiOutput: '无闲置浪费节点，费用环比 +12.3% 处于预期区间。',
+          branchLabel: 'B 线 · AI 票据三单核验',
+          humanTask: '确认法院非税电子票据与律所增值税专票抬头一致',
+          aiRoleTask: 'AI 自动核验法院案号、缴费回执短信、发票真伪及是否存在重复报销',
+          outputSummary: '已核验 11 月诉讼缴费与律所专票明细 ¥184,600，零重复项',
+          aiOutput: '所有票据真伪校验通过，可安全进入财务打款归档。',
         },
         {
           id: 's4',
           index: 4,
           stageTag: '汇合终点 · 待审批',
-          title: '财务核销打款',
+          title: '财务报销核销打款',
           nodeType: 'HUMAN',
           assigneeName: '顾明远',
           ownerUserId: 'emp-gu',
@@ -1364,21 +1498,21 @@ function createInitialWorkflows(): WorkflowItem[] {
           routeKind: 'merge_join',
           branchGroupId: 'cloud-fork-1',
           rollbackToStepId: 's3',
-          rollbackLabel: '账单明细存疑退回核对',
-          humanTask: '审批核销单并完成对公付款打款',
+          rollbackLabel: '票据明细存疑退回核对',
+          humanTask: '审批报销核销单并完成对公付款打款',
         },
       ],
       metrics: [
-        { label: '本次核销金额', value: '¥184,600', highlight: 'normal' },
-        { label: 'GPU 节点规模', value: '8x A100-80G', highlight: 'normal' },
-        { label: '峰值算力利用率', value: '89.4%', highlight: 'normal' },
-        { label: '环比费用变动', value: '+12.3%', highlight: 'normal' },
+        { label: '本次报销总额', value: '¥184,600', highlight: 'normal' },
+        { label: '受理与保全费', value: '¥64,600 (3 案)', highlight: 'normal' },
+        { label: '外聘律师费', value: '¥120,000 (首期)', highlight: 'normal' },
+        { label: '票据验真率', value: '100% 通过', highlight: 'normal' },
       ],
       anomaly: null,
       h5Fields: [
         {
           key: 'billAmount',
-          label: '核销账单金额 (元)',
+          label: '核销报销金额 (元)',
           type: 'number',
           required: true,
           defaultValue: '184600',
@@ -1388,22 +1522,26 @@ function createInitialWorkflows(): WorkflowItem[] {
           label: '财务复核说明',
           type: 'textarea',
           required: true,
-          defaultValue: '账单明细与云厂商发票一致，无超额闲置节点。',
+          defaultValue: '法院电子票据与律所专票一致，无重复垫缴项。',
         },
       ],
       autoReminderLog: [
-        '21:20 · 第 3 站林知远与司南 AI 完成账单复核，看板已流转至「待下游审批」。',
+        '21:20 · 第 3 站林知远与小财 AI 完成票据验真复核，看板已流转至「待下游审批」。',
         '21:20 · 系统已自动向顾明远（财务部）推送待审批提醒卡片。',
       ],
     },
     // Modelled on 法务诉讼流程重塑图（To-Be）: see src/mock/litigationTobe.ts.
-    ...createTobeWorkflows(FAMAI_AGENT_META),
+    ...createTobeWorkflows({
+      sealAgent: SEAL_AGENT_META,
+      progressAgent: PROGRESS_AGENT_META,
+      storeAgent: STORE_AGENT_META,
+    }),
   ];
 }
 
 function createInitialChats(): Record<string, AgentMessage[]> {
   // A case is one conversation shared by everyone who touches it: the approver who clears
-  // the strategy, the manager who watches the money, the executor who submits, and 法脉.
+  // the strategy, the manager who watches the money, the executor who submits, and the SuperAgent.
   return {
     'wf-0918': [
       {
@@ -1513,7 +1651,7 @@ function createInitialGroupMessages(): SupervisionCardMessage[] {
       workflowId: 'wf-0918',
       workflowCode: 'CASE-2026-0918',
       workflowTitle: '华东精密机械 386 万货款逾期诉讼追偿案',
-      senderAgentName: '法脉 · SuperAgent',
+      senderAgentName: '小钟 · SuperAgent',
       cardType: 'anomaly_alert',
       headline: '诉讼第 6 站线索确认 · AI 发现被告新增工行尾款账户 ¥210 万',
       summary:
@@ -1530,20 +1668,20 @@ function createInitialGroupMessages(): SupervisionCardMessage[] {
     {
       id: 'g-1',
       channel: 'dingtalk',
-      groupName: '华东交付与供应链督办群',
+      groupName: '法务与财务回款台账协同群',
       workflowId: 'wf-1042',
-      workflowCode: 'PROC-2026-1042',
-      workflowTitle: '华东区 Q4 服务器集采履约与验收流程',
-      senderAgentName: '磐石 · SuperAgent',
+      workflowCode: 'CASE-2026-1042',
+      workflowTitle: '华东大区季度诉讼回款台账与营收调整依据核对',
+      senderAgentName: '小账 · SuperAgent',
       cardType: 'anomaly_alert',
-      headline: '缺件预警待核验 · 批次 S24-09 少 2 台电源模块',
+      headline: '营收调整差额待核对 · 2 宗未结清案件涉差额 ¥128,000',
       summary:
-        '实收 46/48 件，供应商已顺丰补发。请执行人确认是否采用部分验收挂账推进，以免影响机房上架 SLA。',
-      currentStepTitle: '现场清点与缺件处置确认',
+        '回款池实收与调解书存在差额。请执行人确认是否按实收生成营收调整依据，以免影响月度关账 SLA。',
+      currentStepTitle: '营收调整依据核对与差异确认',
       assigneeMention: '@林知远',
       slaText: '剩余 1.8 小时',
       severity: 'warning',
-      h5ActionLabel: '在微信群推进卡完成核验',
+      h5ActionLabel: '在微信群推进卡完成核对',
       timestamp: '20:46',
       webhookDelivered: false,
       webhookStatusText: '群内模拟卡片已送达（可配置真实企微/钉钉 Webhook）',
@@ -1551,16 +1689,16 @@ function createInitialGroupMessages(): SupervisionCardMessage[] {
     {
       id: 'g-2',
       channel: 'wechat',
-      groupName: '产研财务协同审批群',
+      groupName: '诉讼缴费与报销审批协同群',
       workflowId: 'wf-1120',
-      workflowCode: 'PROC-2026-1120',
-      workflowTitle: 'Q4 产研云资源增容预算核销流程',
-      senderAgentName: '司南 · SuperAgent',
+      workflowCode: 'CASE-2026-1120',
+      workflowTitle: '华东诉讼案件受理费垫缴与律师费报销核销流程',
+      senderAgentName: '小财 · SuperAgent',
       cardType: 'approval_reminder',
-      headline: '下游审批自动提醒 · 请财务部复核核销单',
+      headline: '下游审批自动提醒 · 请财务部复核缴费与律师费报销单',
       summary:
-        '林知远已完成算力账单明细复核（¥184,600，利用率 89.4%），流程已自动流转至下一审批环节。',
-      currentStepTitle: '财务核销打款',
+        '林知远已完成法院电子票据与律所专票核验（¥184,600），流程已自动流转至财务核销打款环节。',
+      currentStepTitle: '财务报销核销打款',
       assigneeMention: '@顾明远',
       slaText: '待审批中',
       severity: 'normal',
@@ -1592,7 +1730,15 @@ function generateScaleWorkflows(): WorkflowItem[] {
   const totalTarget = 1280;
   const result: WorkflowItem[] = [...flagships];
 
-  const templates = [flagships[0], flagships[2], flagships[3], flagships[4]];
+  const templates = [
+    flagships[0], // agent-clock (小钟)
+    flagships[3], // agent-counsel (小律)
+    flagships[5], // agent-seal (小印)
+    flagships[4], // agent-expense (小财)
+    flagships[6], // agent-progress (小程)
+    flagships[2], // agent-ledger (小账)
+    flagships[7], // agent-store (小铺)
+  ];
   const stagePool: KanbanStage[] = [
     'pending_action',
     'pending_action',
@@ -1826,6 +1972,11 @@ function restoreDemoState(): void {
   }
   if (!saved) return;
 
+  const LEGACY_AGENT_IDS = new Set(['agent-famai', 'agent-panshi', 'agent-hengzhun', 'agent-sinan']);
+  if (saved.workflows.some((w) => LEGACY_AGENT_IDS.has(w.superAgent?.agentId))) {
+    return;
+  }
+
   const baseIds = new Set(workflowsStore.map((w) => w.id));
   const created: WorkflowItem[] = [];
   for (const wf of saved.workflows) {
@@ -1980,19 +2131,35 @@ export function getAgentQueueStats(): AgentBriefStat[] {
     }
   }
 
-  return Array.from(map.values()).map((e) => ({
-    agentId: e.meta.agentId,
-    name: e.meta.name,
-    title: e.meta.title,
-    processType: e.meta.processType,
-    totalCount: e.totalCount,
-    blockedCount: e.blockedCount,
-    avgDwellHours:
-      e.activeCount > 0 ? Number((e.dwellSum / e.activeCount).toFixed(1)) : 0,
-    avgExpectedHours:
-      e.activeCount > 0 ? Number((e.expectedSum / e.activeCount).toFixed(1)) : 0,
-    templateWorkflowId: e.templateWorkflowId,
-  }));
+  const AGENT_DISPLAY_ORDER = [
+    'agent-clock',
+    'agent-counsel',
+    'agent-seal',
+    'agent-expense',
+    'agent-progress',
+    'agent-ledger',
+    'agent-store',
+  ];
+
+  return Array.from(map.values())
+    .sort((a, b) => {
+      const idxA = AGENT_DISPLAY_ORDER.indexOf(a.meta.agentId);
+      const idxB = AGENT_DISPLAY_ORDER.indexOf(b.meta.agentId);
+      return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+    })
+    .map((e) => ({
+      agentId: e.meta.agentId,
+      name: e.meta.name,
+      title: e.meta.title,
+      processType: e.meta.processType,
+      totalCount: e.totalCount,
+      blockedCount: e.blockedCount,
+      avgDwellHours:
+        e.activeCount > 0 ? Number((e.dwellSum / e.activeCount).toFixed(1)) : 0,
+      avgExpectedHours:
+        e.activeCount > 0 ? Number((e.expectedSum / e.activeCount).toFixed(1)) : 0,
+      templateWorkflowId: e.templateWorkflowId,
+    }));
 }
 
 /** 流程对某角色可见：至少有一个对该角色可见的节点（管理者可见全部）。 */
@@ -2389,7 +2556,10 @@ export function createNewInstanceForAgent(
       : undefined,
   };
 
-  if (template.superAgent.agentId === 'agent-famai' || template.category.includes('诉讼')) {
+  if (
+    template.superAgent.agentId.startsWith('agent-') ||
+    template.category.includes('诉讼')
+  ) {
     const firstAprStep =
       clonedSteps.find((s) => /审批|核销|终审/.test(s.title)) ||
       clonedSteps[clonedSteps.length - 1];

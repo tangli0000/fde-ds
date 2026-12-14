@@ -45,7 +45,7 @@ it('groups Left-2 by collapsible Agent sections in All view and flattens blocked
   for (
     let i = 0;
     i < 40 &&
-    (!container.querySelector('[data-agent-id="agent-famai"]') ||
+    (!container.querySelector('[data-agent-id="agent-clock"]') ||
       !container.querySelector('[aria-label="竖向流程地铁推进图"]'));
     i += 1
   ) {
@@ -56,22 +56,22 @@ it('groups Left-2 by collapsible Agent sections in All view and flattens blocked
   expect(sidebar).not.toBeNull();
 
   // All view: Agent groups are present and collapsible
-  const famaiGroup = sidebar?.querySelector('[data-agent-id="agent-famai"]') as HTMLElement | null;
-  expect(famaiGroup).not.toBeNull();
-  expect(famaiGroup?.querySelectorAll('[data-workflow-id]').length).toBeGreaterThan(0);
+  const clockGroup = sidebar?.querySelector('[data-agent-id="agent-clock"]') as HTMLElement | null;
+  expect(clockGroup).not.toBeNull();
+  expect(clockGroup?.querySelectorAll('[data-workflow-id]').length).toBeGreaterThan(0);
 
   // Selected workflow item uses borderless subtle tinted surface
   const selectedItem = sidebar?.querySelector('[data-workflow-id="wf-0918"]') as HTMLButtonElement | null;
   expect(selectedItem?.getAttribute('aria-current')).toBe('true');
   expect(selectedItem?.className).not.toContain('ring-');
 
-  const collapseBtn = famaiGroup?.querySelector('button[aria-expanded]') as HTMLButtonElement | null;
+  const collapseBtn = clockGroup?.querySelector('button[aria-expanded]') as HTMLButtonElement | null;
   expect(collapseBtn?.getAttribute('aria-expanded')).toBe('true');
   await act(async () => {
     collapseBtn?.click();
   });
   expect(collapseBtn?.getAttribute('aria-expanded')).toBe('false');
-  expect(famaiGroup?.querySelectorAll('[data-workflow-id]').length).toBe(0);
+  expect(clockGroup?.querySelectorAll('[data-workflow-id]').length).toBe(0);
 
   // Blocked view: flat urgency list with zero empty agent groups
   const blockedTab = Array.from(sidebar?.querySelectorAll('button') ?? []).find((btn) =>
@@ -113,7 +113,7 @@ it('groups Left-2 by collapsible Agent sections in All view and flattens blocked
   for (
     let i = 0;
     i < 40 &&
-    (!sidebar?.querySelector('[data-agent-id="agent-famai"]') ||
+    (!sidebar?.querySelector('[data-agent-id="agent-clock"]') ||
       (sidebar?.querySelectorAll('[data-workflow-id]').length ?? 0) === 0);
     i += 1
   ) {

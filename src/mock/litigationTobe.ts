@@ -86,7 +86,7 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '自动分配律所',
         stageTag: 'R7 · 替代原 003 人工分配',
         nodeType: 'AI',
-        assigneeName: '法脉 AI 引擎',
+        assigneeName: '小律 AI 引擎',
         assigneeRole: '规则化律所匹配（R7）',
         status: 'completed',
         completedAt: '11-19 15:12',
@@ -102,7 +102,7 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '微信告知案件需求',
         stageTag: '004 · 群内通知',
         nodeType: 'AI_HUMAN',
-        assigneeName: '法脉 AI + 林知远',
+        assigneeName: '小律 AI + 林知远',
         ownerUserId: 'emp-lin',
         assigneeRole: '群内同步 / 专员跟进',
         status: 'completed',
@@ -136,7 +136,7 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '查看-整理案件资料&了解案件详情',
         stageTag: '006 · 专员核验',
         nodeType: 'AI_HUMAN',
-        assigneeName: '林知远 + 法脉 AI',
+        assigneeName: '林知远 + 小印 AI',
         ownerUserId: 'emp-lin',
         assigneeRole: '总部诉讼专员 / AI 资料核验',
         status: 'completed',
@@ -174,7 +174,7 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '自动发起用印/借阅流程',
         stageTag: 'R7 · 替代原两个流程接口',
         nodeType: 'AI',
-        assigneeName: '法脉 AI 引擎',
+        assigneeName: '小印 AI 引擎',
         assigneeRole: '自动发起（用印 + 借阅合并）',
         expectedHours: 2,
         aiRoleTask: '按群内需求单自动发起用印与借阅流程，并回写审批编号',
@@ -209,7 +209,7 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '微信群通知诉讼费缴纳信息',
         stageTag: '012 · 缴费通知',
         nodeType: 'AI_HUMAN',
-        assigneeName: '林知远 + 法脉 AI',
+        assigneeName: '林知远 + 小财 AI',
         ownerUserId: 'emp-lin',
         assigneeRole: '总部诉讼专员 / 缴费跟进',
         expectedHours: 8,
@@ -221,7 +221,7 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '接受报销信息，发起报销流程',
         stageTag: 'R7 · 替代原 013 人工提单',
         nodeType: 'AI',
-        assigneeName: '法脉 AI 引擎',
+        assigneeName: '小财 AI 引擎',
         assigneeRole: '立案节点自动触发',
         expectedHours: 2,
         aiRoleTask: '立案通过后自动接住诉讼费与律师费信息，发起报销流程并回执律所',
@@ -244,7 +244,7 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '回款',
         stageTag: '015 · 回款领款',
         nodeType: 'AI_HUMAN',
-        assigneeName: '法脉 AI + 王蕾',
+        assigneeName: '小账 AI + 王蕾',
         assigneeRole: '回款识别 / 财务出纳',
         routeKind: 'parallel_branch',
         branchGroupId: 'tb-fork-1',
@@ -259,7 +259,7 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '将执行款/多余诉讼费打款至原告账户',
         stageTag: '016 · 法院划款',
         nodeType: 'AI_HUMAN',
-        assigneeName: '法脉 AI + 法院财务',
+        assigneeName: '小财 AI + 法院财务',
         assigneeRole: '划款核对',
         routeKind: 'parallel_branch',
         branchGroupId: 'tb-fork-1',
@@ -274,7 +274,7 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '在法院回款池领款',
         stageTag: 'R7 · 替代原 017–019 手工台账',
         nodeType: 'AI',
-        assigneeName: '法脉 AI 引擎',
+        assigneeName: '小账 AI 引擎',
         assigneeRole: '回款池自动建账',
         routeKind: 'parallel_branch',
         branchGroupId: 'tb-fork-1',
@@ -360,7 +360,7 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '阶段更新为【结案结清】',
         stageTag: '025 · 系统强制动作',
         nodeType: 'AI',
-        assigneeName: '法脉 AI 引擎',
+        assigneeName: '小程 AI 引擎',
         assigneeRole: '阶段更新与营收调整',
         expectedHours: 1,
         aiRoleTask:
@@ -462,7 +462,7 @@ function enforcementCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '回款（判决后首次到账）',
         stageTag: '015 · 回款不足',
         nodeType: 'AI_HUMAN',
-        assigneeName: '法脉 AI + 王蕾',
+        assigneeName: '小账 AI + 王蕾',
         assigneeRole: '回款识别 / 财务出纳',
         status: 'completed',
         completedAt: '11-20 11:05',
@@ -552,7 +552,7 @@ function enforcementCase(superAgent: SuperAgentMeta): WorkflowItem {
         title: '阶段更新与营收调整',
         stageTag: '025 · 系统强制动作',
         nodeType: 'AI',
-        assigneeName: '法脉 AI 引擎',
+        assigneeName: '小程 AI 引擎',
         assigneeRole: '阶段更新 / agent 后台调整营收',
         expectedHours: 1,
         aiRoleTask:
@@ -711,6 +711,14 @@ function storeLitigationCase(superAgent: SuperAgentMeta): WorkflowItem {
   };
 }
 
-export function createTobeWorkflows(superAgent: SuperAgentMeta): WorkflowItem[] {
-  return [fullChainCase(superAgent), enforcementCase(superAgent), storeLitigationCase(superAgent)];
+export function createTobeWorkflows(agents: {
+  sealAgent: SuperAgentMeta;
+  progressAgent: SuperAgentMeta;
+  storeAgent: SuperAgentMeta;
+}): WorkflowItem[] {
+  return [
+    fullChainCase(agents.sealAgent),
+    enforcementCase(agents.progressAgent),
+    storeLitigationCase(agents.storeAgent),
+  ];
 }

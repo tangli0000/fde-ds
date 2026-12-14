@@ -23,9 +23,9 @@ function buildWorkflow(): WorkflowItem {
   return {
     id: 'wf-sim-probe',
     steps: [
-      { id: 's1', index: 1, title: 'AI 校验', nodeType: 'AI', status: 'pending', assigneeName: '法脉 AI' },
+      { id: 's1', index: 1, title: 'AI 校验', nodeType: 'AI', status: 'pending', assigneeName: '小钟 AI' },
       { id: 's2', index: 2, title: '人工交付', nodeType: 'HUMAN', status: 'pending', assigneeName: '林知远' },
-      { id: 's3', index: 3, title: 'AI 归档', nodeType: 'AI', status: 'pending', assigneeName: '法脉 AI' },
+      { id: 's3', index: 3, title: 'AI 归档', nodeType: 'AI', status: 'pending', assigneeName: '小钟 AI' },
     ],
     autoReminderLog: [],
   } as unknown as WorkflowItem;

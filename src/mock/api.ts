@@ -20,6 +20,7 @@ import {
   setStepPreReview,
   addWorkflowMember,
   removeWorkflowMember,
+  updateWorkflowGroupSettings,
 } from './store';
 import { executeEngineTransition, simulateWorkflowStep } from './engine';
 import {
@@ -49,6 +50,7 @@ import type {
   ChatActionReceipt,
   ChatAttachment,
   EngineTransitionAction,
+  GroupBrowserScope,
   KanbanStage,
   LegalDecisionAction,
   SupervisionCardMessage,
@@ -1210,17 +1212,40 @@ async function dispatchMockRequest<T>(input: RequestInfo | URL, init: RequestIni
     }
   }
 
-  // Workflow members: remove added collaborator
+  // Workflow members: remove member (agent or human)
   const removeMemberMatch = path.match(/^\/api\/workflows\/([^/]+)\/members\/([^/]+)$/);
   if (method === 'DELETE' && removeMemberMatch) {
     const workflow = getWorkflowById(removeMemberMatch[1]);
     if (!workflow) return badRequest('未找到指定流程。');
     const removed = removeWorkflowMember(workflow.id, decodeURIComponent(removeMemberMatch[2]));
     if (!removed) {
-      return badRequest('仅可移除协作加入的成员，流程节点负责人由流程节点配置决定。');
+      return badRequest('未找到待移除的群组成员。');
     }
     return json({
       detail: getWorkflowDetail(workflow.id),
+    } as T);
+  }
+
+  // Workflow group settings: update name, tagline, instruction, and browser scope
+  const groupSettingsMatch = path.match(/^\/api\/workflows\/([^/]+)\/group-settings$/);
+  if (method === 'PATCH' && groupSettingsMatch) {
+    const workflow = getWorkflowById(groupSettingsMatch[1]);
+    if (!workflow) return badRequest('未找到指定流程。');
+    const updated = updateWorkflowGroupSettings(workflow.id, {
+      title: typeof body.title === 'string' ? body.title : undefined,
+      tagline: typeof body.tagline === 'string' ? body.tagline : undefined,
+      instruction: typeof body.instruction === 'string' ? body.instruction : undefined,
+      browserScope:
+        body.browserScope === 'all' ||
+        body.browserScope === 'human' ||
+        body.browserScope === 'agent'
+          ? (body.browserScope as GroupBrowserScope)
+          : undefined,
+    });
+    if (!updated) return badRequest('更新群组设置失败。');
+    return json({
+      detail: getWorkflowDetail(updated.id),
+      overview: getWorkbenchOverview(),
     } as T);
   }
 

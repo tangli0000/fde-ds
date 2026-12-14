@@ -1751,7 +1751,7 @@ export function SuperAgentWorkspace({
                   <AgentBotAvatar
                     agentId={workflow.superAgent.agentId}
                     agentName={workflow.superAgent.name}
-                    size={16}
+                    size={22}
                     hovered={aiCheckHovered}
                     thinking={sending}
                   />

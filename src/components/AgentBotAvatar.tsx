@@ -1,109 +1,146 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { BotAvatar } from 'bot-avatars';
-import type { BotAvatarState, BotAvatarType } from 'bot-avatars';
 import { useIsDark } from '../hooks/useTheme';
+import clockPortrait from '../assets/images/bot-clock-portrait.png';
+import counselPortrait from '../assets/images/bot-counsel-portrait.png';
+import sealPortrait from '../assets/images/bot-seal-portrait.png';
+import expensePortrait from '../assets/images/bot-expense-portrait.png';
+import progressPortrait from '../assets/images/bot-progress-portrait.png';
+import ledgerPortrait from '../assets/images/bot-ledger-portrait.png';
+import storePortrait from '../assets/images/bot-store-portrait.png';
+
+export type AgentBotId =
+  | 'agent-clock'
+  | 'agent-counsel'
+  | 'agent-seal'
+  | 'agent-expense'
+  | 'agent-progress'
+  | 'agent-ledger'
+  | 'agent-store';
+
+export type AgentBotState = 'default' | 'working' | 'sleeping';
 
 export interface AgentBotSpec {
-  type: BotAvatarType;
+  id: AgentBotId;
   label: string;
-  color?: string;
-  seed: number;
+  roleTitle: string;
+  src: string;
+  width: number;
+  height: number;
+  glowRgba: string;
+  motionKey: 'clock' | 'counsel' | 'seal' | 'expense' | 'progress' | 'ledger' | 'store';
 }
 
-const AGENT_BOT_SPECS: Record<string, AgentBotSpec> = {
-  'agent-famai': {
-    type: 'clover',
-    label: '法脉',
-    seed: 0.14,
+export const AGENT_BOT_SPECS: Record<AgentBotId, AgentBotSpec> = {
+  'agent-clock': {
+    id: 'agent-clock',
+    label: '小钟',
+    roleTitle: '期限与提醒',
+    src: clockPortrait,
+    width: 256,
+    height: 256,
+    glowRgba: 'rgba(13, 148, 136, 0.42)',
+    motionKey: 'clock',
   },
-  'agent-panshi': {
-    type: 'flower',
-    label: '磐石',
-    seed: 0.39,
+  'agent-counsel': {
+    id: 'agent-counsel',
+    label: '小律',
+    roleTitle: '律所筛选与派单',
+    src: counselPortrait,
+    width: 256,
+    height: 256,
+    glowRgba: 'rgba(37, 99, 235, 0.42)',
+    motionKey: 'counsel',
   },
-  'agent-hengzhun': {
-    type: 'ghost',
-    label: '衡准',
-    seed: 0.64,
+  'agent-seal': {
+    id: 'agent-seal',
+    label: '小印',
+    roleTitle: '用印与档案借阅',
+    src: sealPortrait,
+    width: 256,
+    height: 256,
+    glowRgba: 'rgba(124, 58, 237, 0.42)',
+    motionKey: 'seal',
   },
-  'agent-sinan': {
-    type: 'square',
-    label: '司南',
-    color: '#D8349C',
-    seed: 0.87,
+  'agent-expense': {
+    id: 'agent-expense',
+    label: '小财',
+    roleTitle: '缴费与报销',
+    src: expensePortrait,
+    width: 256,
+    height: 256,
+    glowRgba: 'rgba(234, 88, 12, 0.42)',
+    motionKey: 'expense',
+  },
+  'agent-progress': {
+    id: 'agent-progress',
+    label: '小程',
+    roleTitle: '阶段核验与更新',
+    src: progressPortrait,
+    width: 256,
+    height: 256,
+    glowRgba: 'rgba(101, 163, 13, 0.42)',
+    motionKey: 'progress',
+  },
+  'agent-ledger': {
+    id: 'agent-ledger',
+    label: '小账',
+    roleTitle: '营收调整依据',
+    src: ledgerPortrait,
+    width: 256,
+    height: 256,
+    glowRgba: 'rgba(21, 128, 61, 0.42)',
+    motionKey: 'ledger',
+  },
+  'agent-store': {
+    id: 'agent-store',
+    label: '小铺',
+    roleTitle: '门店诉讼助手',
+    src: storePortrait,
+    width: 256,
+    height: 256,
+    glowRgba: 'rgba(225, 29, 72, 0.42)',
+    motionKey: 'store',
   },
 };
 
 export function resolveAgentBotSpec(agentId?: string, agentName?: string): AgentBotSpec {
-  if (agentId && AGENT_BOT_SPECS[agentId]) {
-    return AGENT_BOT_SPECS[agentId];
+  if (agentId && agentId in AGENT_BOT_SPECS) {
+    return AGENT_BOT_SPECS[agentId as AgentBotId];
   }
   const name = (agentName || '').trim();
-  if (name.includes('磐石') || name.includes('采购')) {
-    return AGENT_BOT_SPECS['agent-panshi'];
+  if (name.includes('小律') || name.includes('律所') || name.includes('派单')) {
+    return AGENT_BOT_SPECS['agent-counsel'];
   }
-  if (name.includes('衡准') || name.includes('商机') || name.includes('合同')) {
-    return AGENT_BOT_SPECS['agent-hengzhun'];
+  if (name.includes('小印') || name.includes('用印') || name.includes('档案')) {
+    return AGENT_BOT_SPECS['agent-seal'];
   }
-  if (name.includes('司南') || name.includes('预算') || name.includes('财')) {
-    return AGENT_BOT_SPECS['agent-sinan'];
+  if (name.includes('小财') || name.includes('缴费') || name.includes('报销')) {
+    return AGENT_BOT_SPECS['agent-expense'];
   }
-  return AGENT_BOT_SPECS['agent-famai'];
+  if (name.includes('小程') || name.includes('阶段') || name.includes('核验')) {
+    return AGENT_BOT_SPECS['agent-progress'];
+  }
+  if (name.includes('小账') || name.includes('营收') || name.includes('账')) {
+    return AGENT_BOT_SPECS['agent-ledger'];
+  }
+  if (name.includes('小铺') || name.includes('门店')) {
+    return AGENT_BOT_SPECS['agent-store'];
+  }
+  return AGENT_BOT_SPECS['agent-clock'];
 }
 
-const DEFAULT_BACKDROP_TONE = {
-  lightTop: '#E4EEFF',
-  lightBottom: '#C7DCFF',
-  lightBorder: 'rgba(59, 130, 246, 0.24)',
-  darkTop: '#243B63',
-  darkBottom: '#162542',
-  darkBorder: 'rgba(96, 165, 250, 0.30)',
-};
-
-const AGENT_BACKDROP_TONES: Partial<Record<BotAvatarType, typeof DEFAULT_BACKDROP_TONE>> = {
-  clover: DEFAULT_BACKDROP_TONE,
-  flower: {
-    lightTop: '#DFFAE9',
-    lightBottom: '#BAEED1',
-    lightBorder: 'rgba(16, 185, 129, 0.25)',
-    darkTop: '#1A4233',
-    darkBottom: '#102B20',
-    darkBorder: 'rgba(52, 211, 153, 0.28)',
-  },
-  ghost: {
-    lightTop: '#EAE7FA',
-    lightBottom: '#D3CDF2',
-    lightBorder: 'rgba(109, 98, 198, 0.24)',
-    darkTop: '#312B50',
-    darkBottom: '#1F1B35',
-    darkBorder: 'rgba(167, 139, 250, 0.28)',
-  },
-  square: {
-    lightTop: '#FCE4F2',
-    lightBottom: '#F6C6E3',
-    lightBorder: 'rgba(216, 52, 156, 0.24)',
-    darkTop: '#4A1F3D',
-    darkBottom: '#2F1326',
-    darkBorder: 'rgba(244, 114, 182, 0.28)',
-  },
-};
-
+/** 保持透明原画呈现，不添加头像底板 */
 export function resolveAgentBackdropStyle(
-  agentId?: string,
-  agentName?: string,
-  isDark = false
+  _agentId?: string,
+  _agentName?: string,
+  _isDark = false
 ): CSSProperties {
-  const spec = resolveAgentBotSpec(agentId, agentName);
-  const tone = AGENT_BACKDROP_TONES[spec.type] ?? DEFAULT_BACKDROP_TONE;
   return {
-    backgroundImage: isDark
-      ? `radial-gradient(circle at 30% 25%, ${tone.darkTop}, ${tone.darkBottom})`
-      : `radial-gradient(circle at 30% 25%, ${tone.lightTop}, ${tone.lightBottom})`,
-    borderColor: isDark ? tone.darkBorder : tone.lightBorder,
-    boxShadow: isDark
-      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.14)'
-      : 'inset 0 1px 0 rgba(255, 255, 255, 0.72)',
+    backgroundColor: 'transparent',
+    backgroundImage: 'none',
+    borderColor: 'transparent',
+    boxShadow: 'none',
   };
 }
 
@@ -114,7 +151,8 @@ export interface AgentBotAvatarProps {
   thinking?: boolean;
   hovered?: boolean;
   activeOnHover?: boolean;
-  state?: BotAvatarState;
+  state?: AgentBotState;
+  paused?: boolean;
   interactive?: boolean;
   forceTheme?: 'dark' | 'light';
   className?: string;
@@ -122,17 +160,15 @@ export interface AgentBotAvatarProps {
   ariaLabel?: string;
 }
 
-const IDLE_REST_POSE = { yaw: 0, pitch: 0, roll: 0 } as const;
-
 export function AgentBotAvatar({
   agentId,
   agentName,
-  size = 32,
+  size = 44,
   thinking = false,
   hovered = false,
   activeOnHover = true,
   state = 'default',
-  interactive = true,
+  paused = false,
   forceTheme,
   className = '',
   slotClassName = '',
@@ -140,52 +176,76 @@ export function AgentBotAvatar({
 }: AgentBotAvatarProps) {
   const isDark = useIsDark();
   const [selfHovered, setSelfHovered] = useState(false);
-  const resolvedTheme = forceTheme ?? (isDark ? 'dark' : 'light');
+  void (forceTheme ?? (isDark ? 'dark' : 'light'));
   const spec = resolveAgentBotSpec(agentId, agentName);
 
+  const resolvedState: AgentBotState = thinking ? 'working' : state;
   const isHovered = Boolean(hovered || (activeOnHover && selfHovered));
-  const isMoving = thinking || isHovered || state !== 'default';
-  const resolvedState: BotAvatarState = thinking ? 'working' : state;
+  const isMoving = resolvedState !== 'default' || isHovered;
+  const isAwakeMotion = isMoving && resolvedState !== 'sleeping';
 
-  // Ghost is soft white (#F4F2FA); give it slightly richer shade & contact shadow on light surfaces
-  // so its plush silhouette stays crisp against white/pale backgrounds without boxing it in.
-  const isLightGhost = spec.type === 'ghost' && resolvedTheme === 'light';
+  const motionAttr =
+    resolvedState === 'working'
+      ? 'thinking'
+      : resolvedState === 'sleeping'
+      ? 'sleeping'
+      : isHovered
+      ? 'hover'
+      : 'idle';
+
+  const frameWidth = Math.round(size * (spec.width / spec.height) * 100) / 100;
+  const activeShadow = `drop-shadow(0 3px 7px ${spec.glowRgba})`;
 
   return (
     <span
-      data-avatar-motion={isMoving ? (thinking ? 'thinking' : 'hover') : 'idle'}
+      role="img"
+      aria-label={ariaLabel ?? `${agentName || spec.label}（${spec.roleTitle}）`}
+      data-agent-bot={spec.id}
+      data-avatar-motion={motionAttr}
+      data-state={resolvedState}
+      data-paused={paused ? 'true' : 'false'}
       onMouseEnter={activeOnHover ? () => setSelfHovered(true) : undefined}
       onMouseLeave={activeOnHover ? () => setSelfHovered(false) : undefined}
-      className={`relative inline-flex items-center justify-center shrink-0 select-none transition-transform duration-200 ${
-        isHovered ? 'scale-[1.08]' : ''
-      } ${slotClassName}`}
+      className={`agent-bot-root relative inline-flex items-center justify-center shrink-0 select-none transition-transform duration-200 ease-out ${
+        isHovered && !paused && resolvedState !== 'sleeping' ? 'scale-[1.08]' : ''
+      } ${resolvedState === 'sleeping' ? 'opacity-75 saturate-75' : ''} ${slotClassName}`}
       style={{ width: size, height: size }}
     >
-      <BotAvatar
-        type={spec.type}
-        size={size}
-        color={spec.color}
-        state={resolvedState}
-        paused={!isMoving}
-        pose={isMoving ? undefined : IDLE_REST_POSE}
-        face="eyes"
-        shading="fabric"
-        seed={spec.seed}
-        theme={resolvedTheme}
-        interactive={interactive && isMoving}
-        whirl={0.85}
-        brightness={isLightGhost ? 0.96 : undefined}
-        saturation={isLightGhost ? 1.75 : undefined}
-        shadow={isLightGhost ? 1.35 : undefined}
-        aria-label={ariaLabel ?? `${agentName || spec.label} SuperAgent`}
-        className={`${
-          isLightGhost
-            ? 'drop-shadow-[0_1.5px_3px_rgba(30,26,51,0.28)]'
-            : resolvedTheme === 'light'
-            ? 'drop-shadow-[0_1px_2px_rgba(15,23,42,0.14)]'
-            : ''
-        } ${className}`}
+      {/* Soft feathered character-toned halo only while hovered/working (no card or backdrop plate) */}
+      <span
+        aria-hidden="true"
+        className={`agent-bot-aura pointer-events-none absolute inset-[-10%] rounded-full transition-opacity duration-200 ${
+          isAwakeMotion ? 'opacity-100' : 'opacity-0'
+        }`}
+        style={{
+          background: `radial-gradient(circle, ${spec.glowRgba} 0%, transparent 68%)`,
+        }}
       />
+
+      <span
+        data-bot-character={spec.motionKey}
+        data-bot-active={isMoving ? 'true' : 'false'}
+        data-bot-state={resolvedState}
+        className={`agent-bot-body relative inline-block w-full h-full ${className}`}
+        style={{
+          width: frameWidth,
+          height: size,
+          transformOrigin: '50% 84%',
+          filter: isAwakeMotion ? activeShadow : undefined,
+        }}
+      >
+        <img
+          src={spec.src}
+          width={spec.width}
+          height={spec.height}
+          alt=""
+          aria-hidden="true"
+          loading="eager"
+          decoding="async"
+          draggable={false}
+          className="block w-full h-full object-contain select-none pointer-events-none"
+        />
+      </span>
     </span>
   );
 }

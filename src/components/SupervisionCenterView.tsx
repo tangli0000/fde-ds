@@ -270,7 +270,7 @@ export function SupervisionCenterView({
                           priorityWorkflows.find((w) => w.id === card.workflowId)?.agentId
                         }
                         agentName={card.senderAgentName}
-                        size={20}
+                        size={28}
                       />
                       <span className="font-medium text-t-text-2">{card.senderAgentName}</span>
                       <span aria-hidden="true">·</span>

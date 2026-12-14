@@ -33,6 +33,7 @@ import {
   RotateCcw,
   Scale,
   Search,
+  Settings,
   SquareKanban,
   Sun,
   Upload,
@@ -45,6 +46,7 @@ import type {
   ChannelType,
   ChatAttachment,
   EngineTransitionAction,
+  GroupBrowserScope,
   PausedThinkingTrace,
   SupervisionCardMessage,
   WorkbenchOverviewPayload,
@@ -56,10 +58,10 @@ import type {
   WorkflowStep,
   WorkflowSummaryItem,
 } from './types/workflow';
-import { AgentBotAvatar, resolveAgentBackdropStyle } from './components/AgentBotAvatar';
+import { AgentBotAvatar } from './components/AgentBotAvatar';
 import { AvatarWithFallback } from './components/AvatarWithFallback';
 import { BrandLockup } from './components/BrandLockup';
-import { WorkflowMembersDrawer } from './components/WorkflowMembersDrawer';
+import { GroupSettingsPanel } from './components/GroupSettingsPanel';
 import type { BatchActionType, KanbanQueryParams } from './components/KanbanView';
 const KanbanView = lazy(() =>
   import('./components/KanbanView').then((m) => ({ default: m.KanbanView }))
@@ -263,7 +265,7 @@ export default function App() {
   const [hoveredAgentId, setHoveredAgentId] = useState<string | null>(null);
   const [left3AgentHovered, setLeft3AgentHovered] = useState(false);
   const [membersTriggerHovered, setMembersTriggerHovered] = useState(false);
-  const [membersDrawerOpen, setMembersDrawerOpen] = useState(false);
+  const [groupSettingsTabOpen, setGroupSettingsTabOpen] = useState(false);
 
   const [rightPaneMode, setRightPaneMode] = useState<'split' | 'maximized' | 'collapsed'>('split');
   const [rightWebTabs, setRightWebTabs] = useState<RightWebTab[]>(() => {
@@ -285,7 +287,9 @@ export default function App() {
       return [];
     }
   });
-  const [activeRightTab, setActiveRightTab] = useState<'metro' | 'web-overview' | string>('metro');
+  const [activeRightTab, setActiveRightTab] = useState<
+    'metro' | 'group-settings' | 'web-overview' | string
+  >('metro');
 
   useEffect(() => {
     try {
@@ -546,7 +550,7 @@ export default function App() {
 
     const first = getFirstWorkflowInAll(overview);
     const targetId = first?.workflowId || 'wf-0918';
-    const targetAgentId = first?.agentId || 'agent-famai';
+    const targetAgentId = first?.agentId || 'agent-clock';
 
     const isCurrentPinned = overview?.agents.some((ag) =>
       overview.pinnedByAgent[ag.agentId]?.some((it) => it.id === selectedWorkflowId)
@@ -579,7 +583,7 @@ export default function App() {
     }
     setCreatingAgentId(agent.agentId);
     setDraftError(null);
-    setMembersDrawerOpen(false);
+    setGroupSettingsTabOpen(false);
     try {
       const templateWorkflow =
         selectedDetail?.workflow.id === agent.templateWorkflowId
@@ -1452,7 +1456,8 @@ export default function App() {
       setSelectedWorkflowId('wf-0918');
       setDraftSession(null);
       setDraftError(null);
-      setMembersDrawerOpen(false);
+      setGroupSettingsTabOpen(false);
+      setActiveRightTab('metro');
       setHighlightedStepId(null);
       setRightExternalStepId(null);
       setGuidedAnchor(null);
@@ -1512,6 +1517,30 @@ export default function App() {
       '移除流程成员失败'
     );
     setSelectedDetail(data.detail);
+  };
+
+  const handleUpdateGroupSettings = async (payload: {
+    title?: string;
+    tagline?: string;
+    instruction?: string;
+    browserScope?: GroupBrowserScope;
+  }) => {
+    const targetId = selectedDetail?.workflow.id;
+    if (!targetId) return;
+    const data = await apiFetchJson<{
+      detail: WorkflowDetailResponse;
+      overview: WorkbenchOverviewPayload;
+    }>(
+      `/api/workflows/${encodeURIComponent(targetId)}/group-settings`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      '更新群组设置失败'
+    );
+    setSelectedDetail(data.detail);
+    setOverview(data.overview);
   };
 
   const deferredQueryItems = useDeferredValue(queryResult.items);
@@ -2196,7 +2225,7 @@ export default function App() {
                 aria-label="流程实例队列"
                 className="w-full lg:w-[244px] shrink-0 bg-t-shell lg:border-r lg:border-t-border flex flex-col lg:h-full"
               >
-                <div className="h-11 px-3 bg-t-shell flex items-center justify-between gap-2 shrink-0">
+                <div className="h-11 pl-2.5 lg:pl-0 pr-2.5 bg-t-shell flex items-center justify-between gap-2 shrink-0">
                   <span className="font-display font-bold text-[13px] tracking-tight text-t-text whitespace-nowrap">
                     擎天智流
                   </span>
@@ -2429,7 +2458,7 @@ export default function App() {
                                 <AgentBotAvatar
                                   agentId={agent.agentId}
                                   agentName={agent.name}
-                                  size={22}
+                                  size={34}
                                   hovered={hoveredAgentId === agent.agentId}
                                   thinking={
                                     creatingAgentId === agent.agentId ||
@@ -2579,7 +2608,7 @@ export default function App() {
                       <AgentBotAvatar
                         agentId={draftSession ? draftSession.agentId : selectedWorkflow.superAgent.agentId}
                         agentName={draftSession ? draftSession.agentName : selectedWorkflow.superAgent.name}
-                        size={24}
+                        size={32}
                         hovered={left3AgentHovered}
                         thinking={draftSession ? sendingDraftChat : sendingChat || simulatingStep}
                       />
@@ -2599,11 +2628,17 @@ export default function App() {
                           <button
                             type="button"
                             data-testid="workflow-members-trigger"
-                            aria-label={`查看流程群组成员（共 ${workflowMembers.length} 人，含 ${humanMembers.length} 位真人、${agentMembers.length} 个 Agent）`}
-                            title="查看群组内的真人与 Agent 成员"
+                            aria-label={`打开群组设置（共 ${workflowMembers.length} 人，含 ${humanMembers.length} 位协作成员、${agentMembers.length} 个 Agent）`}
+                            title="打开群组设置与成员管理"
                             onMouseEnter={() => setMembersTriggerHovered(true)}
                             onMouseLeave={() => setMembersTriggerHovered(false)}
-                            onClick={() => setMembersDrawerOpen(true)}
+                            onClick={() => {
+                              setGroupSettingsTabOpen(true);
+                              setActiveRightTab('group-settings');
+                              setRightPaneMode((prev) =>
+                                prev === 'collapsed' ? 'split' : prev
+                              );
+                            }}
                             className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
                           >
                             <div className="flex items-center -space-x-1.5">
@@ -2612,17 +2647,12 @@ export default function App() {
                                   <span
                                     key={member.id}
                                     data-group-agent-id={member.agentId || member.id}
-                                    style={resolveAgentBackdropStyle(
-                                      member.agentId || member.id,
-                                      member.name,
-                                      isDark
-                                    )}
-                                    className="w-6 h-6 rounded-full border ring-2 ring-t-shell inline-flex items-center justify-center shrink-0 overflow-hidden"
+                                    className="w-7 h-7 inline-flex items-center justify-center shrink-0"
                                   >
                                     <AgentBotAvatar
                                       agentId={member.agentId || member.id}
                                       agentName={member.name}
-                                      size={21}
+                                      size={28}
                                       hovered={membersTriggerHovered}
                                       activeOnHover={false}
                                     />
@@ -2633,14 +2663,14 @@ export default function App() {
                                     src={member.avatarUrl}
                                     name={member.name}
                                     shape="circle"
-                                    sizeClass="w-6 h-6"
+                                    sizeClass="w-7 h-7"
                                     textSizeClass="text-[11px]"
                                     className="ring-2 ring-t-shell"
                                   />
                                 )
                               )}
                               {workflowMembers.length > 4 && (
-                                <span className="w-6 h-6 rounded-full bg-t-elevated text-t-text-2 text-[11px] font-mono font-semibold flex items-center justify-center ring-2 ring-t-shell shrink-0">
+                                <span className="w-7 h-7 rounded-full bg-t-elevated text-t-text-2 text-[11px] font-mono font-semibold flex items-center justify-center ring-2 ring-t-shell shrink-0">
                                   +{workflowMembers.length - 4}
                                 </span>
                               )}
@@ -2873,7 +2903,9 @@ export default function App() {
               {rightPaneMode !== 'collapsed' && (
                 <section
                   aria-label={
-                    activeRightTab !== 'metro'
+                    activeRightTab === 'group-settings' && groupSettingsTabOpen && !draftSession
+                      ? '群组设置'
+                      : activeRightTab !== 'metro'
                       ? '右侧网页浏览面板'
                       : activeExternalStep
                       ? '外部系统操作页面'
@@ -2925,6 +2957,39 @@ export default function App() {
                         >
                           {activeExternalStep.externalAction?.systemName || activeExternalStep.title}
                         </button>
+                      )}
+
+                      {groupSettingsTabOpen && !draftSession && (
+                        <div
+                          data-testid="right-tab-group-settings"
+                          className={`group/tab inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 ${
+                            activeRightTab === 'group-settings'
+                              ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:ring-1 dark:ring-white/10'
+                              : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setActiveRightTab('group-settings')}
+                            className="inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Settings className="w-3.5 h-3.5 text-t-accent shrink-0" />
+                            <span>群组设置</span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="关闭群组设置"
+                            onClick={() => {
+                              setGroupSettingsTabOpen(false);
+                              if (activeRightTab === 'group-settings') {
+                                setActiveRightTab('metro');
+                              }
+                            }}
+                            className="p-0.5 rounded text-t-muted hover:text-t-danger cursor-pointer"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
                       )}
 
                       {rightWebTabs.map((tab) => {
@@ -3046,7 +3111,22 @@ export default function App() {
                         : ''
                     }`}
                   >
-                    {activeRightTab !== 'metro' ? (
+                    {activeRightTab === 'group-settings' && groupSettingsTabOpen && !draftSession ? (
+                      <GroupSettingsPanel
+                        workflow={selectedWorkflow}
+                        members={workflowMembers}
+                        availableMembers={availableMembers}
+                        currentUserName={overview.currentUser.name}
+                        onUpdateSettings={handleUpdateGroupSettings}
+                        onAddMember={handleAddWorkflowMember}
+                        onRemoveMember={handleRemoveWorkflowMember}
+                        onFocusStep={(stepId) => {
+                          setHighlightedStepId(stepId);
+                          setRightExternalStepId(null);
+                          setActiveRightTab('metro');
+                        }}
+                      />
+                    ) : activeRightTab !== 'metro' && activeRightTab !== 'group-settings' ? (
                       <RightWebPanel
                         tabs={rightWebTabs}
                         activeTabId={activeRightTab}
@@ -3112,7 +3192,7 @@ export default function App() {
           <>
             <header className="h-11 bg-t-shell flex items-center justify-between gap-2 shrink-0 pr-3 pl-2 lg:pl-0">
               <div className="flex items-stretch h-full min-w-0 flex-1">
-                <div className="px-2 lg:px-3 flex items-center shrink-0">
+                <div className="pl-2 pr-2 lg:pl-0 lg:pr-3 flex items-center shrink-0">
                   <span className="font-display font-bold text-[13px] tracking-tight text-t-text whitespace-nowrap">
                     擎天智流
                   </span>
@@ -3234,25 +3314,6 @@ export default function App() {
           </>
         )}
       </div>
-
-      {!draftSession && (
-        <WorkflowMembersDrawer
-          open={membersDrawerOpen}
-          onClose={() => setMembersDrawerOpen(false)}
-          workflow={selectedWorkflow}
-          members={workflowMembers}
-          availableMembers={availableMembers}
-          currentUserName={overview.currentUser.name}
-          onAddMember={handleAddWorkflowMember}
-          onRemoveMember={handleRemoveWorkflowMember}
-          onFocusStep={(stepId) => {
-            setHighlightedStepId(stepId);
-            setRightExternalStepId(null);
-            setActiveRightTab('metro');
-            setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
-          }}
-        />
-      )}
     </div>
   );
 }

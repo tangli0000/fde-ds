@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from '../App';
+import { GroupSettingsPanel } from '../components/GroupSettingsPanel';
+import { getWorkflowById, getWorkflowMembers } from '../mock/store';
 
 if (!window.requestAnimationFrame) {
   window.requestAnimationFrame = (cb: FrameRequestCallback) =>
@@ -30,7 +32,20 @@ async function flushTicks(ms = 30) {
   });
 }
 
-it('displays contract workflow member avatars in Left-3 top bar and lets users open the sidebar to view and add members', async () => {
+function setNativeInputValue(
+  el: HTMLInputElement | HTMLTextAreaElement,
+  value: string
+) {
+  const proto =
+    el instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+  descriptor?.set?.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+it('opens Group Settings tab in Right-1 when clicking avatar group, supports custom browser dropdown, metadata editing, and two-step removal for agent and human members', async () => {
   window.localStorage.clear();
   window.history.replaceState({}, '', '/');
 
@@ -42,7 +57,11 @@ it('displays contract workflow member avatars in Left-3 top bar and lets users o
     root.render(<App />);
   });
 
-  for (let i = 0; i < 40 && !container.querySelector('[data-testid="workflow-members-trigger"]'); i += 1) {
+  for (
+    let i = 0;
+    i < 40 && !container.querySelector('[data-testid="workflow-members-trigger"]');
+    i += 1
+  ) {
     await flushTicks(25);
   }
 
@@ -54,7 +73,7 @@ it('displays contract workflow member avatars in Left-3 top bar and lets users o
   expect(trigger?.textContent).not.toContain('Agent');
   expect(trigger?.querySelector('[data-group-agent-id]')).not.toBeNull();
 
-  // Switch to another contract in Left-2 (wf-1203 has 法脉 Agent + 李昶 = 2人 total) and check avatar group updates
+  // Switch to wf-1203 (小铺 Agent + 李昶 = 2人 total)
   const targetWfBtn = container.querySelector(
     '[data-workflow-id="wf-1203"]'
   ) as HTMLButtonElement | null;
@@ -72,31 +91,113 @@ it('displays contract workflow member avatars in Left-3 top bar and lets users o
   ) {
     await flushTicks(25);
   }
-  const updatedTriggerText = container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent;
-  expect(updatedTriggerText).toContain('2人');
-  expect(updatedTriggerText).not.toContain('Agent');
+  expect(
+    container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
+  ).toContain('2人');
 
-  // Open the members sidebar
+  // Before clicking avatar group, the Group Settings tab does not exist in Right-1
+  expect(
+    container.querySelector('[data-testid="right-tab-group-settings"]')
+  ).toBeNull();
+
+  // Clicking the avatar group adds the 【群组设置】 tab in Right-1 and displays GroupSettingsPanel
   await act(async () => {
     (
-      container.querySelector('[data-testid="workflow-members-trigger"]') as HTMLButtonElement
+      container.querySelector(
+        '[data-testid="workflow-members-trigger"]'
+      ) as HTMLButtonElement
     )?.click();
   });
 
-  const drawer = container.querySelector('[aria-label="合同流程成员侧边栏"]') as HTMLElement | null;
-  expect(drawer).not.toBeNull();
-  expect(drawer?.textContent).toContain('1 真人 · 1 Agent');
-  const agentSection = drawer?.querySelector('[aria-label="群组 Agent 成员"]');
-  const humanSection = drawer?.querySelector('[aria-label="群组真人成员"]');
+  const groupTab = container.querySelector(
+    '[data-testid="right-tab-group-settings"]'
+  ) as HTMLElement | null;
+  expect(groupTab).not.toBeNull();
+  expect(groupTab?.textContent).toContain('群组设置');
+
+  const panel = container.querySelector(
+    '[data-testid="group-settings-panel"]'
+  ) as HTMLElement | null;
+  expect(panel).not.toBeNull();
+
+  // Verify 名称, 称号, 指令, and custom 浏览器 dropdown
+  const nameInput = panel?.querySelector(
+    'input[aria-label="名称"]'
+  ) as HTMLInputElement | null;
+  const taglineInput = panel?.querySelector(
+    'input[aria-label="称号"]'
+  ) as HTMLInputElement | null;
+  const instructionInput = panel?.querySelector(
+    'textarea[aria-label="指令"]'
+  ) as HTMLTextAreaElement | null;
+  const browserTrigger = panel?.querySelector(
+    '[role="combobox"][aria-label="浏览器"]'
+  ) as HTMLButtonElement | null;
+
+  expect(nameInput).not.toBeNull();
+  expect(taglineInput).not.toBeNull();
+  expect(instructionInput).not.toBeNull();
+  expect(browserTrigger).not.toBeNull();
+  expect(browserTrigger?.getAttribute('data-browser-value')).toBe('all');
+
+  // Open custom browser dropdown and verify options & selection
+  await act(async () => {
+    browserTrigger?.click();
+  });
+  const listbox = panel?.querySelector('[role="listbox"][aria-label="浏览器筛选选项"]');
+  expect(listbox).not.toBeNull();
+  expect(
+    Array.from(listbox?.querySelectorAll('[role="option"]') ?? []).map((o) => o.textContent)
+  ).toEqual(['所有成员', '真人', 'Agent']);
+
+  const agentOption = listbox?.querySelector('[data-browser-option="agent"]') as HTMLButtonElement | null;
+  await act(async () => {
+    agentOption?.click();
+  });
+  await flushTicks(30);
+  expect(browserTrigger?.getAttribute('data-browser-value')).toBe('agent');
+  expect(browserTrigger?.textContent).toContain('Agent');
+
+  // Edit 名称 and verify persistence in UI
+  await act(async () => {
+    if (nameInput) {
+      setNativeInputValue(nameInput, '华东门店租赁专项追偿群');
+      nameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    }
+  });
+  for (let i = 0; i < 30 && !panel?.textContent?.includes('群组设置已更新'); i += 1) {
+    await flushTicks(25);
+  }
+  expect(
+    container.querySelector('[data-workflow-id="wf-1203"]')?.textContent
+  ).toContain('华东门店租赁专项追偿群');
+
+  // Edit 称号 & 指令
+  await act(async () => {
+    if (taglineInput) {
+      setNativeInputValue(taglineInput, '门店违约证据与欠款催收协同');
+      taglineInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    }
+    if (instructionInput) {
+      setNativeInputValue(instructionInput, '优先核验租赁台账并同步律所进度');
+      instructionInput.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    }
+  });
+  await flushTicks(30);
+
+  // Verify Agent & human member sections: Agent has "Agent" tag, human members MUST NOT show "真人" tag
+  const agentSection = panel?.querySelector('[aria-label="群组 Agent 成员"]');
+  const humanSection = panel?.querySelector('[aria-label="群组协作人员"]');
   expect(agentSection).not.toBeNull();
-  expect(agentSection?.textContent).toContain('法脉');
+  expect(agentSection?.textContent).toContain('小铺');
   expect(agentSection?.textContent).toContain('Agent');
+
   expect(humanSection).not.toBeNull();
   expect(humanSection?.textContent).toContain('李昶');
-  expect(humanSection?.textContent).toContain('真人');
+  expect(humanSection?.textContent).not.toContain('真人');
 
-  // Open Add Member panel and add a directory member
-  const toggleAddBtn = drawer?.querySelector(
+  // Add a directory collaborator (沈清川)
+  const toggleAddBtn = panel?.querySelector(
     '[data-testid="toggle-add-member-panel"]'
   ) as HTMLButtonElement | null;
   expect(toggleAddBtn).not.toBeNull();
@@ -104,38 +205,159 @@ it('displays contract workflow member avatars in Left-3 top bar and lets users o
     toggleAddBtn?.click();
   });
 
-  const addShenBtn = drawer?.querySelector(
+  const addShenBtn = panel?.querySelector(
     '[data-add-member-id="emp-shen"]'
   ) as HTMLButtonElement | null;
   expect(addShenBtn).not.toBeNull();
   await act(async () => {
     addShenBtn?.click();
   });
-  for (let i = 0; i < 40 && !drawer?.textContent?.includes('沈清川'); i += 1) {
+  for (let i = 0; i < 40 && !panel?.textContent?.includes('沈清川'); i += 1) {
     await flushTicks(25);
   }
 
-  expect(drawer?.querySelector('[data-member-id="emp-shen"]')).not.toBeNull();
+  expect(panel?.querySelector('[data-member-id="emp-shen"]')).not.toBeNull();
   expect(
     container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
   ).toContain('3人');
 
-  // Remove the added collaborator cleanly
-  const removeShenBtn = drawer?.querySelector(
+  // Clicking 移除 opens secondary confirmation (取消 keeps member, 确认移除 deletes)
+  const removeShenBtn = panel?.querySelector(
     '[aria-label="移除 沈清川"]'
   ) as HTMLButtonElement | null;
-  expect(removeShenBtn).not.toBeNull();
+  expect(removeShenBtn?.textContent).toBe('移除');
   await act(async () => {
     removeShenBtn?.click();
   });
-  for (let i = 0; i < 40 && drawer?.querySelector('[data-member-id="emp-shen"]'); i += 1) {
+  const cancelShenBtn = panel?.querySelector(
+    '[aria-label="取消移除 沈清川"]'
+  ) as HTMLButtonElement | null;
+  expect(cancelShenBtn).not.toBeNull();
+  expect(panel?.querySelector('[data-member-id="emp-shen"]')).not.toBeNull();
+
+  await act(async () => {
+    cancelShenBtn?.click();
+  });
+  expect(panel?.querySelector('[aria-label="移除 沈清川"]')).not.toBeNull();
+
+  // Confirm removing 沈清川
+  await act(async () => {
+    (panel?.querySelector('[aria-label="移除 沈清川"]') as HTMLButtonElement)?.click();
+  });
+  await act(async () => {
+    (panel?.querySelector('[aria-label="确认移除 沈清川"]') as HTMLButtonElement)?.click();
+  });
+  for (
+    let i = 0;
+    i < 40 && panel?.querySelector('[data-member-id="emp-shen"]');
+    i += 1
+  ) {
     await flushTicks(25);
   }
-  expect(drawer?.querySelector('[data-member-id="emp-shen"]')).toBeNull();
+  expect(panel?.querySelector('[data-member-id="emp-shen"]')).toBeNull();
   expect(
     container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
   ).toContain('2人');
 
+  // Two-step remove Agent member (小铺)
+  await act(async () => {
+    (panel?.querySelector('[aria-label="移除 小铺"]') as HTMLButtonElement)?.click();
+  });
+  await act(async () => {
+    (panel?.querySelector('[aria-label="确认移除 小铺"]') as HTMLButtonElement)?.click();
+  });
+  for (
+    let i = 0;
+    i < 40 && panel?.querySelector('[data-member-id="agent-store"]');
+    i += 1
+  ) {
+    await flushTicks(25);
+  }
+  expect(panel?.querySelector('[data-member-id="agent-store"]')).toBeNull();
+  expect(
+    container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
+  ).toContain('1人');
+
+  // Two-step remove step-derived human member (李昶)
+  await act(async () => {
+    (panel?.querySelector('[aria-label="移除 李昶"]') as HTMLButtonElement)?.click();
+  });
+  await act(async () => {
+    (panel?.querySelector('[aria-label="确认移除 李昶"]') as HTMLButtonElement)?.click();
+  });
+  for (
+    let i = 0;
+    i < 40 && panel?.querySelector('[data-member-kind="human"]');
+    i += 1
+  ) {
+    await flushTicks(25);
+  }
+  expect(panel?.querySelector('[data-member-kind="human"]')).toBeNull();
+  expect(
+    container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
+  ).toContain('0人');
+
+  // Closing the Group Settings tab returns Right-1 back to 流程地铁图
+  const closeGroupTabBtn = groupTab?.querySelector(
+    '[aria-label="关闭群组设置"]'
+  ) as HTMLButtonElement | null;
+  expect(closeGroupTabBtn).not.toBeNull();
+  await act(async () => {
+    closeGroupTabBtn?.click();
+  });
+  expect(
+    container.querySelector('[data-testid="right-tab-group-settings"]')
+  ).toBeNull();
+  expect(
+    container.querySelector('[data-testid="group-settings-panel"]')
+  ).toBeNull();
+
   await act(async () => root.unmount());
   container.remove();
+});
+
+it('auto-dismisses GroupSettingsPanel status notice after fixed duration', async () => {
+  vi.useFakeTimers();
+  const wf = getWorkflowById('wf-0918')!;
+  const members = getWorkflowMembers(wf);
+
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(
+      <GroupSettingsPanel
+        workflow={wf}
+        members={members}
+        availableMembers={[]}
+        currentUserName="顾明远"
+        onUpdateSettings={async () => {}}
+        onAddMember={async () => {}}
+        onRemoveMember={async () => {}}
+      />
+    );
+  });
+
+  // Trigger a status notice via browser scope option selection
+  const trigger = container.querySelector('[role="combobox"][aria-label="浏览器"]') as HTMLButtonElement;
+  await act(async () => {
+    trigger.click();
+  });
+  const humanOpt = container.querySelector('[data-browser-option="human"]') as HTMLButtonElement;
+  await act(async () => {
+    humanOpt.click();
+  });
+
+  expect(container.querySelector('[data-testid="group-settings-notice"]')).not.toBeNull();
+
+  await act(async () => {
+    vi.advanceTimersByTime(2600);
+  });
+
+  expect(container.querySelector('[data-testid="group-settings-notice"]')).toBeNull();
+
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
 });

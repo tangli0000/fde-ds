@@ -31,8 +31,8 @@ function makeWorkflow(logCount: number): WorkflowItem {
     updatedAt: '今天 10:49',
     instanceSummary: '本案经第 3 站并行分叉（A 线立案保全 + B 线财产线索穿透）',
     superAgent: {
-      agentId: 'agent-famai',
-      name: '法脉',
+      agentId: 'agent-clock',
+      name: '小钟',
       title: '诉讼与追偿协同',
       processType: '诉讼追偿',
       persona: '严谨法务协理',

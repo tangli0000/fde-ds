@@ -25,11 +25,25 @@ if (!('ResizeObserver' in window)) {
   });
 }
 
-it('maps the four SuperAgents to clover, flower, ghost, and square and activates working state while thinking', async () => {
-  expect(resolveAgentBotSpec('agent-famai').type).toBe('clover');
-  expect(resolveAgentBotSpec('agent-panshi').type).toBe('flower');
-  expect(resolveAgentBotSpec('agent-hengzhun').type).toBe('ghost');
-  expect(resolveAgentBotSpec('agent-sinan').type).toBe('square');
+const EXPECTED_BOT_ENTRIES = [
+  { id: 'agent-clock', label: '小钟', motionKey: 'clock', file: 'bot-clock-portrait.png' },
+  { id: 'agent-counsel', label: '小律', motionKey: 'counsel', file: 'bot-counsel-portrait.png' },
+  { id: 'agent-seal', label: '小印', motionKey: 'seal', file: 'bot-seal-portrait.png' },
+  { id: 'agent-expense', label: '小财', motionKey: 'expense', file: 'bot-expense-portrait.png' },
+  { id: 'agent-progress', label: '小程', motionKey: 'progress', file: 'bot-progress-portrait.png' },
+  { id: 'agent-ledger', label: '小账', motionKey: 'ledger', file: 'bot-ledger-portrait.png' },
+  { id: 'agent-store', label: '小铺', motionKey: 'store', file: 'bot-store-portrait.png' },
+] as const;
+
+it('maps all 7 legal bots to transparent PNGs and supports default, hover, working, sleeping, and paused states', async () => {
+  for (const entry of EXPECTED_BOT_ENTRIES) {
+    const spec = resolveAgentBotSpec(entry.id);
+    expect(spec.label).toBe(entry.label);
+    expect(spec.motionKey).toBe(entry.motionKey);
+    expect(spec.width).toBe(256);
+    expect(spec.height).toBe(256);
+    expect(spec.src).toContain(entry.file);
+  }
 
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -38,10 +52,13 @@ it('maps the four SuperAgents to clover, flower, ghost, and square and activates
   await act(async () => {
     root.render(
       <div>
-        <AgentBotAvatar agentId="agent-famai" />
-        <AgentBotAvatar agentId="agent-panshi" thinking />
-        <AgentBotAvatar agentId="agent-hengzhun" />
-        <AgentBotAvatar agentId="agent-sinan" />
+        <AgentBotAvatar agentId="agent-clock" size={36} />
+        <AgentBotAvatar agentId="agent-counsel" size={48} thinking />
+        <AgentBotAvatar agentId="agent-seal" size={56} state="working" />
+        <AgentBotAvatar agentId="agent-expense" size={64} state="sleeping" />
+        <AgentBotAvatar agentId="agent-progress" size={72} state="working" paused />
+        <AgentBotAvatar agentId="agent-ledger" size={44} />
+        <AgentBotAvatar agentId="agent-store" size={44} />
       </div>
     );
   });
@@ -50,46 +67,77 @@ it('maps the four SuperAgents to clover, flower, ghost, and square and activates
   expect(wrappers.map((w) => w.getAttribute('data-avatar-motion'))).toEqual([
     'idle',
     'thinking',
+    'thinking',
+    'sleeping',
+    'thinking',
     'idle',
     'idle',
   ]);
 
-  const canvases = Array.from(container.querySelectorAll('canvas[data-bot-avatar]'));
-  expect(canvases.map((c) => c.getAttribute('data-bot-avatar'))).toEqual([
-    'clover',
-    'flower',
-    'ghost',
-    'square',
+  expect(wrappers.map((w) => w.getAttribute('data-state'))).toEqual([
+    'default',
+    'working',
+    'working',
+    'sleeping',
+    'working',
+    'default',
+    'default',
   ]);
-  expect(canvases[0].getAttribute('data-state')).toBe('default');
-  expect(canvases[1].getAttribute('data-state')).toBe('working');
 
-  // Hovering the third avatar activates only that avatar without moving the others
+  expect(wrappers[4].getAttribute('data-paused')).toBe('true');
+  expect(wrappers[0].getAttribute('data-paused')).toBe('false');
+
+  // Verify transparent PNGs render without canvas or backdrop plate
+  expect(container.querySelectorAll('canvas').length).toBe(0);
+  const imgs = Array.from(container.querySelectorAll('img'));
+  expect(imgs.length).toBe(7);
+  imgs.forEach((img, idx) => {
+    expect(img.getAttribute('src')).toContain(EXPECTED_BOT_ENTRIES[idx].file);
+  });
+
+  // Working and hover states activate character-toned aura without robot-visor SVG overlays
+  expect(container.querySelectorAll('svg').length).toBe(0);
+  expect(wrappers[0].querySelector('.agent-bot-aura')?.className).toContain('opacity-0');
+  expect((wrappers[0].querySelector('.agent-bot-body') as HTMLElement)?.style.filter).toBe('');
+  expect(wrappers[1].querySelector('.agent-bot-aura')?.className).toContain('opacity-100');
+  expect(wrappers[3].querySelector('.agent-bot-aura')?.className).toContain('opacity-0');
+  expect(wrappers[3].className).toContain('opacity-75');
+
+  // Hovering an idle avatar activates only that avatar without moving the others
   await act(async () => {
-    wrappers[2].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    wrappers[5].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
   });
   expect(wrappers.map((w) => w.getAttribute('data-avatar-motion'))).toEqual([
     'idle',
+    'thinking',
+    'thinking',
+    'sleeping',
     'thinking',
     'hover',
     'idle',
   ]);
+  expect(wrappers[5].querySelector('.agent-bot-aura')?.className).toContain('opacity-100');
+  expect(wrappers[5].querySelector('[data-bot-active]')?.getAttribute('data-bot-active')).toBe('true');
 
   await act(async () => {
-    wrappers[2].dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    wrappers[5].dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
   });
   expect(wrappers.map((w) => w.getAttribute('data-avatar-motion'))).toEqual([
     'idle',
     'thinking',
+    'thinking',
+    'sleeping',
+    'thinking',
     'idle',
     'idle',
   ]);
+  expect(wrappers[5].querySelector('.agent-bot-aura')?.className).toContain('opacity-0');
 
   await act(async () => root.unmount());
   container.remove();
 });
 
-it('renders all four distinct bot-avatar shapes inside the mounted workbench and keeps non-thinking agents idle until hovered', async () => {
+it('renders all 7 legal bot avatars inside the mounted workbench sidebar and keeps them idle until hovered', async () => {
   window.localStorage.clear();
   window.history.replaceState({}, '', '/');
 
@@ -103,7 +151,7 @@ it('renders all four distinct bot-avatar shapes inside the mounted workbench and
 
   for (
     let i = 0;
-    i < 40 && !container.querySelector('aside[aria-label="流程实例队列"] canvas[data-bot-avatar]');
+    i < 40 && !container.querySelector('aside[aria-label="流程实例队列"] [data-agent-bot]');
     i += 1
   ) {
     await act(async () => {
@@ -112,20 +160,18 @@ it('renders all four distinct bot-avatar shapes inside the mounted workbench and
   }
 
   const sidebar = container.querySelector('aside[aria-label="流程实例队列"]');
-  const renderedTypes = new Set(
-    Array.from(sidebar?.querySelectorAll('canvas[data-bot-avatar]') ?? []).map((el) =>
-      el.getAttribute('data-bot-avatar')
-    )
-  );
-  expect(renderedTypes).toEqual(new Set(['clover', 'flower', 'ghost', 'square']));
+  const renderedBotIds = Array.from(
+    sidebar?.querySelectorAll('[data-agent-bot]') ?? []
+  ).map((el) => el.getAttribute('data-agent-bot'));
+  expect(renderedBotIds).toEqual(EXPECTED_BOT_ENTRIES.map((e) => e.id));
 
   const sidebarMotions = Array.from(
     sidebar?.querySelectorAll('[data-avatar-motion]') ?? []
   ).map((el) => el.getAttribute('data-avatar-motion'));
-  expect(sidebarMotions).toEqual(['idle', 'idle', 'idle', 'idle']);
+  expect(sidebarMotions).toEqual(['idle', 'idle', 'idle', 'idle', 'idle', 'idle', 'idle']);
 
   const secondAgentHeader = sidebar
-    ?.querySelector('[data-agent-id="agent-panshi"]')
+    ?.querySelector('[data-agent-id="agent-counsel"]')
     ?.firstElementChild;
   expect(secondAgentHeader).toBeTruthy();
 
@@ -136,7 +182,7 @@ it('renders all four distinct bot-avatar shapes inside the mounted workbench and
   const hoveredMotions = Array.from(
     sidebar?.querySelectorAll('[data-avatar-motion]') ?? []
   ).map((el) => el.getAttribute('data-avatar-motion'));
-  expect(hoveredMotions).toEqual(['idle', 'hover', 'idle', 'idle']);
+  expect(hoveredMotions).toEqual(['idle', 'hover', 'idle', 'idle', 'idle', 'idle', 'idle']);
 
   await act(async () => {
     secondAgentHeader?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
@@ -145,7 +191,24 @@ it('renders all four distinct bot-avatar shapes inside the mounted workbench and
   const resetMotions = Array.from(
     sidebar?.querySelectorAll('[data-avatar-motion]') ?? []
   ).map((el) => el.getAttribute('data-avatar-motion'));
-  expect(resetMotions).toEqual(['idle', 'idle', 'idle', 'idle']);
+  expect(resetMotions).toEqual(['idle', 'idle', 'idle', 'idle', 'idle', 'idle', 'idle']);
+
+  // Left-3 conversation message agent avatars match 32px (w-8 h-8) human avatar size
+  for (
+    let i = 0;
+    i < 40 && !container.querySelector('[data-message-id] [data-agent-bot]');
+    i += 1
+  ) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+  }
+  const left3AgentMsgAvatar = container.querySelector(
+    '[data-message-id] [data-agent-bot]'
+  ) as HTMLElement | null;
+  expect(left3AgentMsgAvatar).toBeTruthy();
+  expect(left3AgentMsgAvatar?.style.width).toBe('32px');
+  expect(left3AgentMsgAvatar?.style.height).toBe('32px');
 
   await act(async () => root.unmount());
   container.remove();

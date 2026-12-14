@@ -1,11 +1,21 @@
 import type { WorkbenchRole, WorkflowItem, WorkflowStep } from '../types/workflow';
 
+const LEGAL_WORKFLOW_AGENT_IDS = new Set([
+  'agent-clock',
+  'agent-counsel',
+  'agent-seal',
+  'agent-expense',
+  'agent-progress',
+  'agent-ledger',
+  'agent-store',
+]);
+
 export function isLitigationLine(
   workflow?: Pick<WorkflowItem, 'category' | 'superAgent'> | null
 ): boolean {
   if (!workflow) return false;
   return (
-    workflow.superAgent?.agentId === 'agent-famai' ||
+    LEGAL_WORKFLOW_AGENT_IDS.has(workflow.superAgent?.agentId || '') ||
     (workflow.category || '').includes('诉讼')
   );
 }

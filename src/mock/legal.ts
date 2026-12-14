@@ -1205,11 +1205,11 @@ export function getLegalOverview(workflows: WorkflowItem[] = []): LegalOverviewP
 // ---------------------------------------------------------------------------
 
 const LEGAL_AGENT_META = {
-  agentId: 'agent-famai',
-  name: '法脉',
-  title: '诉讼追偿 SuperAgent',
+  agentId: 'agent-counsel',
+  name: '小律',
+  title: '律所筛选与派单 SuperAgent',
   processType: '商事诉讼追偿流程',
-  persona: '在合同准入通过后接管立案、举证、判决与执行，逐站留痕并对停滞自动预警。',
+  persona: '在合同准入通过后接管律所筛选派单、立案举证、用印归档与执行回款，逐站留痕并对停滞自动预警。',
   quickPrompts: ['本案当前卡在哪一站？', '证据还缺哪些材料？', '下一步该谁做什么？'],
 };
 
@@ -1226,7 +1226,7 @@ export function buildIntakeBlueprint(args: {
       stageTag: '始发站',
       title: '诉前评估与材料归集',
       nodeType: 'AI',
-      assigneeName: '法脉 AI 引擎',
+      assigneeName: '小律 AI 引擎',
       assigneeRole: 'SuperAgent',
       ownerUserId: 'emp-lin',
       isMyStep: false,
@@ -1274,7 +1274,7 @@ export function buildIntakeBlueprint(args: {
       stageTag: '第 4 站',
       title: '送达与答辩',
       nodeType: 'AI_HUMAN',
-      assigneeName: '法脉 AI + 林知远',
+      assigneeName: '小印 AI + 林知远',
       assigneeRole: 'SuperAgent + 法务专员',
       ownerUserId: 'emp-lin',
       isMyStep: true,
@@ -1304,7 +1304,7 @@ export function buildIntakeBlueprint(args: {
       stageTag: '第 6 站',
       title: '判决生效与执行申请',
       nodeType: 'AI_HUMAN',
-      assigneeName: '法脉 AI + 陈岚',
+      assigneeName: '小程 AI + 陈岚',
       assigneeRole: 'SuperAgent + 法务总监',
       ownerUserId: 'emp-chen',
       isMyStep: false,

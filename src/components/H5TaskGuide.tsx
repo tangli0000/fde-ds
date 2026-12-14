@@ -153,15 +153,12 @@ export function H5TaskGuide({
 
           {/* Bot Message Row with WeChat Group Advance Card */}
           <div className="flex items-start gap-2.5">
-            <div className="w-9 h-9 rounded-md bg-[#1B2232] flex items-center justify-center shrink-0 shadow-2xs">
-              <AgentBotAvatar
-                agentId={workflow.superAgent.agentId}
-                agentName={workflow.superAgent.name}
-                size={30}
-                forceTheme="dark"
-                thinking={submitting}
-              />
-            </div>
+            <AgentBotAvatar
+              agentId={workflow.superAgent.agentId}
+              agentName={workflow.superAgent.name}
+              size={42}
+              thinking={submitting}
+            />
 
             <div className="flex-1 min-w-0 space-y-1">
               <div className="text-[11px] text-[#7A7A7A]">
@@ -412,14 +409,11 @@ export function H5TaskGuide({
 
           {submittedSuccess && (
             <div className="flex items-start gap-2.5 animate-message-enter">
-              <div className="w-9 h-9 rounded-md bg-[#1B2232] flex items-center justify-center shrink-0 shadow-2xs">
-                <AgentBotAvatar
-                  agentId={workflow.superAgent.agentId}
-                  agentName={workflow.superAgent.name}
-                  size={30}
-                  forceTheme="dark"
-                />
-              </div>
+              <AgentBotAvatar
+                agentId={workflow.superAgent.agentId}
+                agentName={workflow.superAgent.name}
+                size={42}
+              />
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="text-[11px] text-[#7A7A7A]">
                   {workflow.superAgent.name}

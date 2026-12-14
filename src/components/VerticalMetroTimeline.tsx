@@ -529,7 +529,16 @@ function getMetroLineIdentity(
   const cat = workflow.category || '';
   const agentId = workflow.superAgent.agentId;
   const pt = paletteTokens;
-  if (agentId === 'agent-famai' || cat.includes('诉讼')) {
+  if (
+    agentId === 'agent-clock' ||
+    agentId === 'agent-counsel' ||
+    agentId === 'agent-seal' ||
+    agentId === 'agent-progress' ||
+    agentId === 'agent-store' ||
+    cat.includes('诉讼') ||
+    cat.includes('律所') ||
+    cat.includes('用印')
+  ) {
     return {
       code: '1号线',
       enCode: 'Line 1',
@@ -544,11 +553,11 @@ function getMetroLineIdentity(
       softBg: pt ? pt.softBg : isDark ? 'rgba(239, 68, 68, 0.14)' : '#FEF2F2',
     };
   }
-  if (agentId === 'agent-hetong' || cat.includes('合同')) {
+  if (agentId === 'agent-ledger' || cat.includes('营收') || cat.includes('台账')) {
     return {
       code: '2号线',
       enCode: 'Line 2',
-      lineName: '合同合规环线',
+      lineName: '营收台账环线',
       color: pt ? pt.accent : isDark ? '#60A5FA' : '#2563EB',
       branchColor: pt ? pt.cta : isDark ? '#38BDF8' : '#0F2942',
       extraBranchColors: pt
@@ -559,11 +568,11 @@ function getMetroLineIdentity(
       softBg: pt ? pt.softBg : isDark ? 'rgba(37, 99, 235, 0.16)' : '#EFF6FF',
     };
   }
-  if (agentId === 'agent-caishui' || cat.includes('财') || cat.includes('报销')) {
+  if (agentId === 'agent-expense' || cat.includes('缴费') || cat.includes('报销')) {
     return {
       code: '4号线',
       enCode: 'Line 4',
-      lineName: '财务结算干线',
+      lineName: '费用核销干线',
       color: pt ? pt.ok : isDark ? '#34D399' : '#059669',
       branchColor: pt ? pt.accent : isDark ? '#60A5FA' : '#2563EB',
       extraBranchColors: pt

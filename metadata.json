@@ -1,8 +1,0 @@
-{
-  "name": "擎天智流 · SuperAgent 流程协同工作台",
-  "description": "擎天智流：面向企业执行者的多轮对话式流程协同工作台，内置专属流程 SuperAgent、实时进度看板、自动下游审批提醒及钉钉/微信群督办卡片与 H5 任务引导页。",
-  "permissions": [],
-  "capabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}

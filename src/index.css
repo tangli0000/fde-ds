@@ -731,10 +731,135 @@
   animation: composer-send-up 350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* ---- 7 Legal Agent Portraits: Distinct Hover & Working Choreography ---- */
+
+@keyframes bot-body-clock {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  22% { transform: translate3d(-1.4px, -1.8px, 0) rotate(-2.4deg); }
+  50% { transform: translate3d(0, -0.5px, 0) rotate(0deg); }
+  74% { transform: translate3d(1.4px, -1.8px, 0) rotate(2.4deg); }
+}
+
+@keyframes bot-body-counsel {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  18%, 34% { transform: translate3d(-1.8px, -1px, 0) rotate(-2.6deg); }
+  50% { transform: translate3d(0, -0.4px, 0) rotate(0deg); }
+  66%, 82% { transform: translate3d(1.8px, -1px, 0) rotate(2.6deg); }
+}
+
+@keyframes bot-body-seal {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  25% { transform: translate3d(-1.2px, -1.4px, 0) rotate(-2deg) scale(1.01); }
+  48% { transform: translate3d(0.4px, 2px, 0) rotate(1.4deg) scale(0.98); }
+  64% { transform: translate3d(0, -1px, 0) rotate(-0.5deg) scale(1.02); }
+}
+
+@keyframes bot-body-expense {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  22% { transform: translate3d(-1.8px, -1.2px, 0) rotate(-2.5deg); }
+  48% { transform: translate3d(0, 0.4px, 0) rotate(0deg); }
+  74% { transform: translate3d(1.8px, -1.2px, 0) rotate(2.5deg); }
+}
+
+@keyframes bot-body-progress {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  35%, 58% { transform: translate3d(0.8px, -2.8px, 0) rotate(2.2deg) scale(1.025); }
+  78% { transform: translate3d(-0.6px, -1px, 0) rotate(-1deg) scale(1.01); }
+}
+
+@keyframes bot-body-ledger {
+  0%, 14%, 88%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  36%, 60% { transform: translate3d(1.2px, 1.6px, 0) rotate(2.5deg); }
+  76% { transform: translate3d(-0.4px, -1.4px, 0) rotate(-1deg); }
+}
+
+@keyframes bot-body-store {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  24% { transform: translate3d(-1.6px, -1.5px, 0) rotate(-2.5deg) scale(1.02); }
+  52% { transform: translate3d(1.6px, -1.4px, 0) rotate(2.5deg) scale(1.02); }
+  74% { transform: translate3d(0, -1.8px, 0) rotate(0deg) scale(1.05); }
+}
+
+@keyframes bot-sleep-breathe {
+  0%, 100% { transform: translate3d(0, 0, 0) scaleY(1); }
+  50% { transform: translate3d(0, 1.4px, 0) scaleY(0.98); }
+}
+
+@keyframes bot-aura-pulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.55; }
+  50% { transform: scale(1.08); opacity: 0.9; }
+}
+
+/* Default hover / active motion */
+[data-bot-active="true"][data-bot-character="clock"] {
+  animation: bot-body-clock 2.2s ease-in-out infinite;
+}
+[data-bot-active="true"][data-bot-character="counsel"] {
+  animation: bot-body-counsel 2.6s ease-in-out infinite;
+}
+[data-bot-active="true"][data-bot-character="seal"] {
+  animation: bot-body-seal 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+[data-bot-active="true"][data-bot-character="expense"] {
+  animation: bot-body-expense 2.1s ease-in-out infinite;
+}
+[data-bot-active="true"][data-bot-character="progress"] {
+  animation: bot-body-progress 2.2s ease-in-out infinite;
+}
+[data-bot-active="true"][data-bot-character="ledger"] {
+  animation: bot-body-ledger 2.8s ease-in-out infinite;
+}
+[data-bot-active="true"][data-bot-character="store"] {
+  animation: bot-body-store 2.3s ease-in-out infinite;
+}
+
+[data-avatar-motion="hover"] .agent-bot-aura,
+[data-avatar-motion="thinking"] .agent-bot-aura {
+  animation: bot-aura-pulse 2s ease-in-out infinite;
+}
+
+/* Working state: slightly brisker focused tempo */
+[data-bot-active="true"][data-bot-state="working"][data-bot-character="clock"] {
+  animation-duration: 1.65s;
+}
+[data-bot-active="true"][data-bot-state="working"][data-bot-character="counsel"] {
+  animation-duration: 1.95s;
+}
+[data-bot-active="true"][data-bot-state="working"][data-bot-character="seal"] {
+  animation-duration: 1.85s;
+}
+[data-bot-active="true"][data-bot-state="working"][data-bot-character="expense"] {
+  animation-duration: 1.6s;
+}
+[data-bot-active="true"][data-bot-state="working"][data-bot-character="progress"] {
+  animation-duration: 1.7s;
+}
+[data-bot-active="true"][data-bot-state="working"][data-bot-character="ledger"] {
+  animation-duration: 2.1s;
+}
+[data-bot-active="true"][data-bot-state="working"][data-bot-character="store"] {
+  animation-duration: 1.75s;
+}
+
+/* Sleeping state: calm breathing */
+[data-bot-active="true"][data-bot-state="sleeping"] {
+  animation: bot-sleep-breathe 3.6s ease-in-out infinite;
+}
+
+/* Explicit pause support */
+[data-paused="true"] .agent-bot-body,
+[data-paused="true"] .agent-bot-aura {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .agent-bot-body,
+  .agent-bot-aura {
+    animation: none !important;
   }
 }

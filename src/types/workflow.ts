@@ -155,6 +155,14 @@ export interface SuperAgentMeta {
   quickPrompts: string[];
 }
 
+export type GroupBrowserScope = 'all' | 'human' | 'agent';
+
+export interface WorkflowGroupSettings {
+  tagline?: string;
+  instruction?: string;
+  browserScope?: GroupBrowserScope;
+}
+
 export interface WorkflowItem {
   id: string;
   code: string;
@@ -179,6 +187,8 @@ export interface WorkflowItem {
   uploadedFiles?: WorkflowAttachment[];
   autoReminderLog: string[];
   addedMembers?: WorkflowMember[];
+  removedMemberIds?: string[];
+  groupSettings?: WorkflowGroupSettings;
 }
 
 export type ChatCardKind = 'executor_task' | 'approver_decision' | 'manager_dispatch';

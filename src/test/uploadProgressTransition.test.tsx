@@ -34,8 +34,8 @@ function makeMinimalWorkflow(): WorkflowItem {
     updatedAt: '刚刚',
     instanceSummary: '用于验证上传进度与气泡过渡',
     superAgent: {
-      agentId: 'agent-famai',
-      name: '法脉',
+      agentId: 'agent-clock',
+      name: '小钟',
       title: '诉讼与追偿协同',
       processType: '诉讼追偿',
       persona: '严谨法务协理',

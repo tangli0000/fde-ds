@@ -426,7 +426,7 @@ export function AttachmentPreviewModal({
                   <AgentBotAvatar
                     agentId={agentId}
                     agentName={agentName}
-                    size={18}
+                    size={24}
                     thinking={classifying}
                   />
                   <span className="truncate">AI 类型分组</span>
