@@ -8,6 +8,14 @@ import type { WorkflowItem } from '../types/workflow';
 if (!HTMLElement.prototype.scrollIntoView) {
   HTMLElement.prototype.scrollIntoView = () => {};
 }
+if (!('ResizeObserver' in window)) {
+  class NoopResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.defineProperty(window, 'ResizeObserver', { writable: true, value: NoopResizeObserver });
+}
 
 function makeWorkflow(logCount: number): WorkflowItem {
   const autoReminderLog = Array.from({ length: logCount }, (_, i) =>

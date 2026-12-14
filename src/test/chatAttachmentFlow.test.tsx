@@ -248,22 +248,41 @@ it('tucks image/file triggers under + menu, renders attachments inside the form,
   const form = composer.querySelector('form') as HTMLFormElement;
   expect(form).toBeTruthy();
 
-  // Image and file triggers are tucked inside the + popover until opened
-  expect(composer.querySelector('[data-testid="composer-upload-image"]')).toBeNull();
-  expect(composer.querySelector('[data-testid="composer-upload-file"]')).toBeNull();
-
+  const surface = composer.querySelector('[data-testid="composer-surface"]') as HTMLElement;
+  const gooey = composer.querySelector('[data-testid="composer-attach-gooey"]') as HTMLElement;
   const plusBtn = composer.querySelector('[data-testid="composer-attach-trigger"]') as HTMLButtonElement;
+  const imgBtn = composer.querySelector('[data-testid="composer-upload-image"]') as HTMLButtonElement;
+  const fileBtn = composer.querySelector('[data-testid="composer-upload-file"]') as HTMLButtonElement;
+
+  expect(surface).toBeTruthy();
+  expect(surface.className).toContain('overflow-hidden');
+  expect(gooey).toBeTruthy();
+  expect(surface.contains(gooey)).toBe(true);
   expect(plusBtn).toBeTruthy();
+  expect(gooey.getAttribute('data-open')).toBe('false');
+  expect(imgBtn.getAttribute('aria-hidden')).toBe('true');
+  expect(imgBtn.tabIndex).toBe(-1);
+  expect(fileBtn.getAttribute('aria-hidden')).toBe('true');
+  expect(fileBtn.tabIndex).toBe(-1);
+
   await act(async () => {
     plusBtn.click();
   });
-  expect(composer.querySelector('[data-testid="composer-upload-image"]')).not.toBeNull();
-  expect(composer.querySelector('[data-testid="composer-upload-file"]')).not.toBeNull();
+  expect(gooey.getAttribute('data-open')).toBe('true');
+  expect(form.contains(gooey)).toBe(true);
+  expect(imgBtn.getAttribute('aria-hidden')).toBe('false');
+  expect(imgBtn.getAttribute('data-position')).toBe('top');
+  expect((imgBtn.textContent || '').trim()).toBe('');
+  expect(fileBtn.getAttribute('aria-hidden')).toBe('false');
+  expect(fileBtn.getAttribute('data-position')).toBe('top-right');
+  expect((fileBtn.textContent || '').trim()).toBe('');
 
   // Close menu and upload a file: attachment renders inside the composer form itself
   await act(async () => {
     plusBtn.click();
   });
+  expect(gooey.getAttribute('data-open')).toBe('false');
+  expect(imgBtn.getAttribute('aria-hidden')).toBe('true');
   const input = container.querySelector('input[type="file"][accept*=".csv"]') as HTMLInputElement;
   const file = new File(['客户,金额\n丁公司,50000'], '回执.csv', { type: 'text/csv' });
   Object.defineProperty(input, 'files', { configurable: true, value: [file] });

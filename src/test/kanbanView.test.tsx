@@ -175,24 +175,49 @@ it('renders horizontal deviation chart, modern non-flashing cards, and custom fi
     );
   });
 
-  // 1. Unified Module 1 KPI + SVG dumbbell chart renders top8 rows with expected/actual readouts and click navigation
+  // 1. Unified Module 1 Arc Gauge + Layered Bullet Variance Chart renders top8 rows with tooltip & click navigation
   const chartSection = container.querySelector('[aria-label="瓶颈停留分析"]');
   expect(chartSection).not.toBeNull();
+  expect(chartSection?.textContent).toContain('队列顺畅率');
   expect(chartSection?.textContent).toContain('今日全司流转');
   expect(chartSection?.textContent).toContain('1,280');
+  expect(chartSection?.textContent).toContain('智能体阻塞压力');
+  const leftOverview = container.querySelector('[data-testid="kanban-overview-left"]') as HTMLElement | null;
+  expect(leftOverview).not.toBeNull();
+  expect(leftOverview?.querySelectorAll('button.border-t-border\\/75')).toHaveLength(0);
+  const heroOverview = container.querySelector('[data-testid="kanban-overview-hero"]') as HTMLElement | null;
+  expect(heroOverview).not.toBeNull();
+  expect(heroOverview?.className).not.toContain('bg-t-subtle');
+
+  const toolbar = container.querySelector('[data-testid="kanban-toolbar"]') as HTMLElement | null;
+  expect(toolbar).not.toBeNull();
+  expect(toolbar?.className).not.toContain('bg-t-surface');
+  expect(toolbar?.className).not.toContain('border-b');
+
+  const blockedColumn = container.querySelector('[data-testid="kanban-column-blocked"]') as HTMLElement | null;
+  expect(blockedColumn).not.toBeNull();
+  expect(blockedColumn?.className).not.toContain('border ');
+
   const topRow = container.querySelector('[data-testid="deviation-row-wf-1"]') as HTMLButtonElement | null;
   expect(topRow).not.toBeNull();
+  expect(topRow?.querySelector('svg rect')).not.toBeNull();
   expect(topRow?.querySelector('svg line')).not.toBeNull();
   expect(topRow?.textContent).toContain('CASE-2026-0918');
   expect(topRow?.textContent).toContain('38.4h');
   expect(topRow?.textContent).toContain('+24.4h');
 
   await act(async () => {
+    topRow?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    topRow?.focus();
+  });
+  expect(container.querySelector('[data-testid="kanban-chart-tooltip"]')).not.toBeNull();
+
+  await act(async () => {
     topRow?.click();
   });
   expect(onSelectWorkflow).toHaveBeenCalledWith('wf-1');
 
-  // Switch to Agent average mode and filter by agent on click
+  // Switch to Agent average mode (4D SLA Quadrant Bubble Chart) and filter by agent on click
   const agentAvgBtn = Array.from(chartSection?.querySelectorAll('button') ?? []).find((b) =>
     b.textContent?.includes('Agent 均值')
   );
@@ -200,6 +225,9 @@ it('renders horizontal deviation chart, modern non-flashing cards, and custom fi
   await act(async () => {
     agentAvgBtn?.click();
   });
+
+  expect(chartSection?.textContent).toContain('智能体 SLA 效能四象限');
+  expect(chartSection?.textContent).toContain('超时滞留区');
 
   const clockAvgRow = container.querySelector(
     '[data-testid="deviation-row-agent-clock"]'
@@ -260,7 +288,59 @@ it('renders horizontal deviation chart, modern non-flashing cards, and custom fi
   });
   expect(onUpdateQuery).toHaveBeenCalledWith({ sortBy: 'dwell', page: 1 });
 
-  // 4. Table view switch works cleanly
+  // 4. Capsule badge styling on "全选本页" button + count badge interaction
+  const selectAllBtn = container.querySelector(
+    '[data-testid="kanban-select-all-btn"]'
+  ) as HTMLButtonElement | null;
+  const selectAllBadge = container.querySelector(
+    '[data-testid="kanban-select-all-badge"]'
+  ) as HTMLElement | null;
+  expect(selectAllBtn).not.toBeNull();
+  expect(selectAllBtn?.className).toContain('rounded-full');
+  expect(selectAllBtn?.getAttribute('aria-pressed')).toBe('false');
+  expect(selectAllBadge?.className).toContain('rounded-full');
+  expect(selectAllBadge?.textContent?.trim()).toBe('2');
+
+  await act(async () => {
+    selectAllBtn?.click();
+  });
+  expect(selectAllBtn?.getAttribute('aria-pressed')).toBe('true');
+  expect(selectAllBadge?.className).toContain('bg-t-accent');
+
+  // Floating batch action bar appears at the bottom with refined light glass surface (no dark bg-t-cta block)
+  const floatingBar = container.querySelector(
+    '[data-testid="kanban-floating-batch-bar"]'
+  ) as HTMLElement | null;
+  expect(floatingBar).not.toBeNull();
+  expect(floatingBar?.parentElement?.className).toContain('sticky bottom-4');
+  expect(floatingBar?.className).not.toContain('bg-t-cta');
+
+  // Clear selection via second click on "全选本页"
+  await act(async () => {
+    selectAllBtn?.click();
+  });
+  expect(container.querySelector('[data-testid="kanban-floating-batch-bar"]')).toBeNull();
+
+  // "勾选阻塞" supports toggle select & unselect on second click
+  const selectBlockedBtn = container.querySelector(
+    '[data-testid="kanban-select-blocked-btn"]'
+  ) as HTMLButtonElement | null;
+  expect(selectBlockedBtn).not.toBeNull();
+  expect(selectBlockedBtn?.getAttribute('aria-pressed')).toBe('false');
+
+  await act(async () => {
+    selectBlockedBtn?.click();
+  });
+  expect(selectBlockedBtn?.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('[data-testid="kanban-floating-batch-bar"]')).not.toBeNull();
+
+  await act(async () => {
+    selectBlockedBtn?.click();
+  });
+  expect(selectBlockedBtn?.getAttribute('aria-pressed')).toBe('false');
+  expect(container.querySelector('[data-testid="kanban-floating-batch-bar"]')).toBeNull();
+
+  // 5. Table view switch works cleanly and blocked rows do not flood the row with red background
   const tableBtn = Array.from(container.querySelectorAll('button')).find((b) =>
     b.textContent?.trim() === '列表'
   );
@@ -268,7 +348,54 @@ it('renders horizontal deviation chart, modern non-flashing cards, and custom fi
     tableBtn?.click();
   });
   expect(container.querySelector('table')).not.toBeNull();
+  const blockedTableRow = container.querySelector(
+    'tr[data-workflow-id="wf-1"][data-stage="blocked"]'
+  ) as HTMLTableRowElement | null;
+  expect(blockedTableRow).not.toBeNull();
+  expect(blockedTableRow?.className).not.toContain('bg-t-danger-soft');
+
+  // Switch back to kanban and verify single-stage layout fills full width with responsive grid
+  const kanbanBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+    b.textContent?.trim() === '看板'
+  );
+  await act(async () => {
+    kanbanBtn?.click();
+  });
+
+  await act(async () => {
+    root.render(
+      <KanbanView
+        overview={mockOverview}
+        queryResult={{
+          ...mockQueryResult,
+          items: [mockQueryResult.items[1]],
+          total: 1,
+        }}
+        queryParams={{ ...defaultQueryParams, stage: 'pending_action' }}
+        loadingQuery={false}
+        selectedWorkflowId="wf-2"
+        onUpdateQuery={onUpdateQuery}
+        onSelectWorkflow={onSelectWorkflow}
+        onOpenH5={onOpenH5}
+        onQuickSupervise={onQuickSupervise}
+        onBatchAction={onBatchAction}
+      />
+    );
+  });
+
+  const boardGrid = container.querySelector('[data-testid="kanban-board-grid"]') as HTMLElement | null;
+  expect(boardGrid).not.toBeNull();
+  expect(boardGrid?.className).toContain('w-full');
+  expect(boardGrid?.className).not.toContain('max-w-2xl');
+
+  const singleStageGrid = container.querySelector(
+    '[data-testid="single-stage-card-grid"]'
+  ) as HTMLElement | null;
+  expect(singleStageGrid).not.toBeNull();
+  expect(singleStageGrid?.className).toContain('md:grid-cols-2');
+  expect(singleStageGrid?.className).toContain('xl:grid-cols-4');
 
   await act(async () => root.unmount());
   container.remove();
 });
+

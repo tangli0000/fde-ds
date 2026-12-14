@@ -7,6 +7,15 @@ import { AttachmentPreviewModal } from '../components/AttachmentPreviewModal';
 import { ChatComposer } from '../components/ChatComposer';
 import { FileTypeIcon, resolveFileIconKind } from '../components/FileTypeIcon';
 
+if (!('ResizeObserver' in window)) {
+  class NoopResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.defineProperty(window, 'ResizeObserver', { writable: true, value: NoopResizeObserver });
+}
+
 it('maps extensions and MIME types across the 21 icon categories', () => {
   expect(resolveFileIconKind('对账单.xlsx')).toBe('excel');
   expect(resolveFileIconKind('催告函.pdf')).toBe('pdf');
@@ -55,7 +64,7 @@ it('renders multi-color SVG paths for FileTypeIcon and AttachmentTypeIcon', asyn
   expect(pdfSvg?.querySelectorAll('path[fill]').length).toBeGreaterThanOrEqual(3);
 });
 
-it('uses colorful image and folder icons in ChatComposer upload menu and ConversationFileSummary', async () => {
+it('uses linear icons without text in ChatComposer gooey menu and colorful icons in ConversationFileSummary', async () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -104,10 +113,17 @@ it('uses colorful image and folder icons in ChatComposer upload menu and Convers
     trigger.click();
   });
 
-  const imgBtn = container.querySelector('[data-testid="composer-upload-image"]');
-  const fileBtn = container.querySelector('[data-testid="composer-upload-file"]');
-  expect(imgBtn?.querySelector('svg[data-file-icon="image"]')).not.toBeNull();
-  expect(fileBtn?.querySelector('svg[data-file-icon="folder"]')).not.toBeNull();
+  const gooey = container.querySelector('[data-testid="composer-attach-gooey"]');
+  expect(gooey?.getAttribute('data-open')).toBe('true');
+
+  const imgBtn = container.querySelector('[data-testid="composer-upload-image"]') as HTMLButtonElement;
+  const fileBtn = container.querySelector('[data-testid="composer-upload-file"]') as HTMLButtonElement;
+  expect(imgBtn.getAttribute('data-position')).toBe('top');
+  expect(fileBtn.getAttribute('data-position')).toBe('top-right');
+  expect((imgBtn.textContent || '').trim()).toBe('');
+  expect((fileBtn.textContent || '').trim()).toBe('');
+  expect(imgBtn.querySelector('svg')).not.toBeNull();
+  expect(fileBtn.querySelector('svg')).not.toBeNull();
 });
 
 it('renders colorful file icons inside AttachmentPreviewModal header and PDF viewer bar', async () => {

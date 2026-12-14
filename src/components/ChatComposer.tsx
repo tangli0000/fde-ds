@@ -15,6 +15,8 @@ import {
   ChevronRight,
   Clock,
   Code,
+  FileText,
+  Image as ImageIcon,
   Italic,
   Link2,
   List,
@@ -30,6 +32,7 @@ import {
   Underline,
   X,
 } from 'lucide-react';
+import { Liquid } from 'liquid-gooey';
 import { ThinkingOrb } from 'thinking-orbs';
 import type { ChatAttachment } from '../types/workflow';
 import type { PreviewableAttachment } from '../utils/chatAttachments';
@@ -231,7 +234,6 @@ export function ChatComposer({
   const [editingExistingLink, setEditingExistingLink] = useState(false);
 
   const attachButtonRef = useRef<HTMLDivElement>(null);
-  const attachPopoverRef = useRef<HTMLDivElement>(null);
   const linkButtonRef = useRef<HTMLDivElement>(null);
   const linkPopoverRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -297,10 +299,7 @@ export function ChatComposer({
     if (!attachMenuOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (
-        !attachButtonRef.current?.contains(target) &&
-        !attachPopoverRef.current?.contains(target)
-      ) {
+      if (!attachButtonRef.current?.contains(target)) {
         setAttachMenuOpen(false);
       }
     };
@@ -716,8 +715,9 @@ export function ChatComposer({
 
   const composerSurface = (
     <div
-      className={`relative bg-t-surface border border-black/[0.08] dark:border-white/[0.12] focus-within:border-t-accent rounded-[20px] shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-none transition-colors flex flex-col ${
-        expanded ? 'h-full flex-1 min-h-0' : ''
+      data-testid="composer-surface"
+      className={`relative overflow-hidden bg-t-surface border border-black/[0.08] dark:border-white/[0.12] focus-within:border-t-accent rounded-[20px] shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-none transition-colors flex flex-col ${
+        expanded ? 'h-full flex-1 min-h-0' : 'min-h-[128px]'
       }`}
     >
           {/* Top bar: WYSIWYG formatting toolbar (when expanded) & expand/collapse button */}
@@ -1145,35 +1145,123 @@ export function ChatComposer({
               placeholder={placeholder}
               className={`w-full resize-none px-4 pr-11 text-[13px] text-t-text placeholder:text-t-muted/80 bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed ${
                 pendingAttachments.length > 0
-                  ? 'pt-2 pb-1 min-h-[48px] max-h-[140px]'
-                  : 'pt-3 pb-1 min-h-[52px] max-h-[140px]'
+                  ? 'pt-2 pb-1 min-h-[60px] max-h-[140px]'
+                  : 'pt-3 pb-1 min-h-[80px] max-h-[140px]'
               }`}
             />
           )}
 
           {/* Bottom toolbar — no divider line */}
-          <div className="px-3 pb-2.5 pt-1 flex items-center justify-between gap-2 shrink-0">
-            <div ref={attachButtonRef} className="relative flex items-center gap-2">
-              <button
-                type="button"
-                data-testid="composer-attach-trigger"
-                disabled={disabled || processingUpload}
-                onClick={() => setAttachMenuOpen((prev) => !prev)}
-                aria-label="添加图片或文件"
-                aria-haspopup="menu"
-                aria-expanded={attachMenuOpen}
-                title="添加图片或文件"
-                className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 ${
-                  attachMenuOpen
-                    ? 'bg-t-accent-soft text-t-accent'
-                    : 'text-t-text-2 hover:text-t-text hover:bg-t-elevated'
-                }`}
+          <div className="px-3 pb-2.5 pt-1 flex items-center justify-between gap-2 min-w-0 shrink-0">
+            <div
+              ref={attachButtonRef}
+              className="relative z-20 flex items-center gap-2 min-w-0 flex-1 [--t-goo:#ffffff] dark:[--t-goo:var(--t-elevated)]"
+            >
+              <Liquid
+                blur={6}
+                contrast={18}
+                filterPadding={72}
+                fill="var(--t-goo)"
+                shadow="0 2px 6px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.10)"
+                className="relative inline-flex items-center shrink-0"
+                data-testid="composer-attach-gooey"
+                data-open={attachMenuOpen ? 'true' : 'false'}
               >
-                <Plus className="w-[18px] h-[18px]" />
-              </button>
+                <Liquid.Item x={0} y={0} radius={16} style={{ position: 'relative', zIndex: 20 }}>
+                  <button
+                    type="button"
+                    data-testid="composer-attach-trigger"
+                    disabled={disabled || processingUpload}
+                    onClick={() => setAttachMenuOpen((prev) => !prev)}
+                    aria-label="添加图片或文件"
+                    aria-haspopup="menu"
+                    aria-expanded={attachMenuOpen}
+                    title={attachMenuOpen ? '收起上传选项' : '添加图片或文件'}
+                    className="w-8 h-8 rounded-full bg-transparent flex items-center justify-center text-t-text-2 hover:text-t-text transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-t-accent"
+                  >
+                    <Plus
+                      className={`w-[18px] h-[18px] stroke-[1.75] transition-transform duration-200 ${
+                        attachMenuOpen ? 'rotate-45 text-t-text' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </Liquid.Item>
+
+                <Liquid.Item
+                  x={0}
+                  y={attachMenuOpen ? -58 : 0}
+                  transition="bouncy"
+                  radius={16}
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    zIndex: attachMenuOpen ? 15 : 5,
+                    pointerEvents: attachMenuOpen ? 'auto' : 'none',
+                  }}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="composer-upload-image"
+                    data-position="top"
+                    aria-label="上传图片"
+                    aria-hidden={!attachMenuOpen}
+                    tabIndex={attachMenuOpen ? 0 : -1}
+                    title="上传图片"
+                    onClick={() => {
+                      if (!attachMenuOpen) return;
+                      setAttachMenuOpen(false);
+                      onPickImages();
+                    }}
+                    className={`w-8 h-8 rounded-full bg-transparent flex items-center justify-center text-t-text-2 hover:text-t-accent transition-opacity duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-t-accent ${
+                      attachMenuOpen ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  >
+                    <ImageIcon className="w-[17px] h-[17px] stroke-[1.75]" aria-hidden="true" />
+                  </button>
+                </Liquid.Item>
+
+                <Liquid.Item
+                  x={attachMenuOpen ? 54 : 0}
+                  y={attachMenuOpen ? -34 : 0}
+                  transition="bouncy"
+                  delay={attachMenuOpen ? 40 : 0}
+                  radius={16}
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    zIndex: attachMenuOpen ? 15 : 5,
+                    pointerEvents: attachMenuOpen ? 'auto' : 'none',
+                  }}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="composer-upload-file"
+                    data-position="top-right"
+                    aria-label="上传文件"
+                    aria-hidden={!attachMenuOpen}
+                    tabIndex={attachMenuOpen ? 0 : -1}
+                    title="上传文件"
+                    onClick={() => {
+                      if (!attachMenuOpen) return;
+                      setAttachMenuOpen(false);
+                      onPickFiles();
+                    }}
+                    className={`w-8 h-8 rounded-full bg-transparent flex items-center justify-center text-t-text-2 hover:text-t-accent transition-opacity duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-t-accent ${
+                      attachMenuOpen ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  >
+                    <FileText className="w-[17px] h-[17px] stroke-[1.75]" aria-hidden="true" />
+                  </button>
+                </Liquid.Item>
+              </Liquid>
 
               {processingUpload && (
-                <span className="text-xs text-t-accent inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-t-accent-soft border border-t-accent-border/50">
+                <span className="text-xs text-t-accent inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-t-accent-soft border border-t-accent-border/50 shrink-0">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>
                     {pendingAttachments.some((a) => a.isUploading || a.status === 'queued')
@@ -1187,7 +1275,7 @@ export function ChatComposer({
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
-              {expanded && (
+              {expanded && !attachMenuOpen && (
                 <div className="hidden sm:flex items-center gap-2 text-[11px] text-t-muted">
                   {input.length > 0 && (
                     <span className="font-mono tabular-nums">{input.length} 字</span>
@@ -1261,42 +1349,6 @@ export function ChatComposer({
           className={`relative flex flex-col ${expanded ? 'flex-1 min-h-0' : ''}`}
         >
           {composerSurface}
-
-          {attachMenuOpen && (
-            <div
-              ref={attachPopoverRef}
-              role="menu"
-              aria-label="选择上传类型"
-              className="absolute bottom-[50px] left-3 w-40 rounded-xl bg-t-surface border border-t-border shadow-[0_10px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)] p-1 z-30 animate-panel-enter"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="composer-upload-image"
-                onClick={() => {
-                  setAttachMenuOpen(false);
-                  onPickImages();
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-t-text hover:bg-t-elevated transition-colors cursor-pointer text-left"
-              >
-                <FileTypeIcon kind="image" className="w-4 h-4" />
-                <span>上传图片</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="composer-upload-file"
-                onClick={() => {
-                  setAttachMenuOpen(false);
-                  onPickFiles();
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-t-text hover:bg-t-elevated transition-colors cursor-pointer text-left"
-              >
-                <FileTypeIcon kind="folder" className="w-4 h-4" />
-                <span>上传文件</span>
-              </button>
-            </div>
-          )}
 
           {expanded && linkPopoverOpen && (
             <div
