@@ -173,10 +173,10 @@ export function ConversationFileSummary({
       ? files
       : files.filter((f) => getAttachmentFormat(f.name, f.mimeType) === filterFormat);
   const imageItems = filteredFiles.filter(
-    (f) => getAttachmentFormat(f.name, f.mimeType) === 'image' && Boolean(f.dataUrl)
+    (f) => getAttachmentFormat(f.name, f.mimeType) === 'image'
   );
   const docItems = filteredFiles.filter(
-    (f) => !(getAttachmentFormat(f.name, f.mimeType) === 'image' && Boolean(f.dataUrl))
+    (f) => getAttachmentFormat(f.name, f.mimeType) !== 'image'
   );
 
   if (files.length === 0) {
@@ -363,11 +363,18 @@ export function ConversationFileSummary({
                       className="group relative rounded-lg border border-t-border bg-t-subtle overflow-hidden text-left hover:border-t-accent transition-all cursor-pointer"
                     >
                       <div className="relative aspect-[4/3] w-full bg-t-elevated overflow-hidden">
-                        <img
-                          src={file.dataUrl}
-                          alt={file.name}
-                          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
-                        />
+                        {file.dataUrl ? (
+                          <img
+                            src={file.dataUrl}
+                            alt={file.name}
+                            className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-t-elevated/70 text-t-muted">
+                            <FileTypeIcon kind="image" className="w-7 h-7 opacity-85" />
+                            <span className="text-[10px] font-mono tabular-nums">{file.sizeLabel}</span>
+                          </div>
+                        )}
                         <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
                           <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
                         </span>

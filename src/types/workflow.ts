@@ -200,6 +200,9 @@ export interface ChatAttachment {
   dataUrl?: string;
   textSnippet?: string;
   origin?: 'attachment' | 'upload' | 'mention';
+  uploadProgress?: number;
+  isUploading?: boolean;
+  status?: 'queued' | 'uploading' | 'ready' | 'sending' | 'error';
 }
 
 export interface StepSimulationMeta {
@@ -210,6 +213,13 @@ export interface StepSimulationMeta {
   nodeType?: NodeType;
   actorName?: string;
   phase: 'init' | 'running' | 'completed';
+}
+
+export interface PausedThinkingTrace {
+  stoppedPhase: string;
+  elapsedLabel: string;
+  readAttachmentNames?: string[];
+  totalAttachments?: number;
 }
 
 export interface AgentMessage {
@@ -223,6 +233,8 @@ export interface AgentMessage {
   actionReceipt?: ChatActionReceipt;
   interactiveCard?: ChatCardKind;
   stepSimulation?: StepSimulationMeta;
+  status?: 'sending' | 'sent' | 'error';
+  pausedTrace?: PausedThinkingTrace;
 }
 
 export interface SupervisionCardMessage {

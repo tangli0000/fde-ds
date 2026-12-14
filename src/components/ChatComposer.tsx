@@ -10,8 +10,10 @@ import {
 import {
   ArrowUp,
   Bold,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Code,
   Italic,
   Link2,
@@ -22,11 +24,13 @@ import {
   Minimize2,
   Plus,
   Quote,
+  Square,
   SquareCode,
   Strikethrough,
   Underline,
   X,
 } from 'lucide-react';
+import { ThinkingOrb } from 'thinking-orbs';
 import type { ChatAttachment } from '../types/workflow';
 import type { PreviewableAttachment } from '../utils/chatAttachments';
 import {
@@ -55,6 +59,8 @@ interface ChatComposerProps {
   ariaLabel: string;
   placeholder: string;
   disabled?: boolean;
+  thinking?: boolean;
+  onStopThinking?: () => void;
   processingUpload?: boolean;
   quickPrompts: string[];
   pendingAttachments: ChatAttachment[];
@@ -163,7 +169,7 @@ function QuickPromptsScroller({
           <button
             key={prompt}
             type="button"
-            disabled={disabled || processingUpload}
+            disabled={disabled}
             onClick={() => void onQuickPrompt(prompt)}
             className="px-3.5 py-1 text-xs font-normal text-t-text-2 bg-t-surface hover:bg-t-accent-soft hover:text-t-accent border border-black/[0.08] dark:border-white/[0.1] shadow-2xs rounded-full transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
           >
@@ -195,6 +201,8 @@ export function ChatComposer({
   ariaLabel,
   placeholder,
   disabled = false,
+  thinking = false,
+  onStopThinking,
   processingUpload = false,
   quickPrompts,
   pendingAttachments,
@@ -213,6 +221,7 @@ export function ChatComposer({
   agentName,
 }: ChatComposerProps) {
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [orbHovered, setOrbHovered] = useState(false);
   const [activeFormats, setActiveFormats] = useState<ActiveFormatState>(EMPTY_ACTIVE_FORMATS);
   const [editorHasBlocks, setEditorHasBlocks] = useState(false);
 
@@ -221,12 +230,16 @@ export function ChatComposer({
   const [linkUrl, setLinkUrl] = useState('');
   const [editingExistingLink, setEditingExistingLink] = useState(false);
 
-  const attachMenuRef = useRef<HTMLDivElement>(null);
+  const attachButtonRef = useRef<HTMLDivElement>(null);
+  const attachPopoverRef = useRef<HTMLDivElement>(null);
+  const linkButtonRef = useRef<HTMLDivElement>(null);
   const linkPopoverRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const linkUrlInputRef = useRef<HTMLInputElement>(null);
   const linkTextInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
+  const [linkPopoverLeft, setLinkPopoverLeft] = useState<number>(12);
 
   const lastSyncedMarkdownRef = useRef<string>(input);
   const linkSavedRangeRef = useRef<Range | null>(null);
@@ -275,9 +288,19 @@ export function ChatComposer({
   }, [expanded]);
 
   useEffect(() => {
+    if (!thinking) {
+      setOrbHovered(false);
+    }
+  }, [thinking]);
+
+  useEffect(() => {
     if (!attachMenuOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
-      if (attachMenuRef.current && !attachMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        !attachButtonRef.current?.contains(target) &&
+        !attachPopoverRef.current?.contains(target)
+      ) {
         setAttachMenuOpen(false);
       }
     };
@@ -297,7 +320,11 @@ export function ChatComposer({
   useEffect(() => {
     if (!linkPopoverOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
-      if (linkPopoverRef.current && !linkPopoverRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        !linkButtonRef.current?.contains(target) &&
+        !linkPopoverRef.current?.contains(target)
+      ) {
         setLinkPopoverOpen(false);
       }
     };
@@ -329,6 +356,8 @@ export function ChatComposer({
     document.addEventListener('selectionchange', handleSelectionChange);
     return () => document.removeEventListener('selectionchange', handleSelectionChange);
   }, [expanded]);
+
+
 
   // Hydrate contentEditable when expanding or when external input resets (e.g., on submit)
   useEffect(() => {
@@ -370,6 +399,8 @@ export function ChatComposer({
       setActiveFormats(getActiveFormats(editor));
     }
   }, [expanded, input]);
+
+
 
   const restoreHistoryAt = (targetIdx: number) => {
     const editor = editorRef.current;
@@ -413,6 +444,13 @@ export function ChatComposer({
     setEditingExistingLink(Boolean(info.existingAnchor));
     setLinkText(info.text);
     setLinkUrl(info.url);
+    if (formRef.current && linkButtonRef.current) {
+      const formRect = formRef.current.getBoundingClientRect();
+      const btnRect = linkButtonRef.current.getBoundingClientRect();
+      const rawLeft = btnRect.left - formRect.left;
+      const maxLeft = Math.max(12, formRect.width - 300);
+      setLinkPopoverLeft(Math.max(12, Math.min(rawLeft, maxLeft)));
+    }
     setLinkPopoverOpen(true);
     window.setTimeout(() => {
       if (info.text.trim()) {
@@ -564,7 +602,7 @@ export function ChatComposer({
       }
       if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
         e.preventDefault();
-        void onSubmit();
+        triggerSubmit();
         return;
       }
     }
@@ -600,20 +638,27 @@ export function ChatComposer({
     }
   };
 
+  const canSend =
+    !disabled && (input.trim().length > 0 || pendingAttachments.length > 0);
+
+  const triggerSubmit = () => {
+    if (!canSend) return;
+    setAttachMenuOpen(false);
+    setLinkPopoverOpen(false);
+    void onSubmit();
+  };
+
   const handleCompactKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void onSubmit();
+      triggerSubmit();
     }
   };
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void onSubmit();
+    triggerSubmit();
   };
-
-  const canSend =
-    !disabled && !processingUpload && (input.trim().length > 0 || pendingAttachments.length > 0);
 
   const getToolbarBtnClass = (active: boolean) =>
     `w-7 h-7 rounded-md flex items-center justify-center border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default ${
@@ -624,38 +669,57 @@ export function ChatComposer({
 
   const showPlaceholder = input.length === 0 && !editorHasBlocks;
 
-  return (
-    <div
-      className={
-        expanded
-          ? 'flex-1 min-h-0 flex flex-col px-5 pt-3 pb-4 bg-t-subtle'
-          : 'px-5 pt-1.5 pb-3.5 bg-t-subtle shrink-0'
-      }
+  const actionButton = thinking ? (
+    <button
+      type="button"
+      data-testid="composer-stop-thinking"
+      data-hovered={orbHovered ? 'true' : 'false'}
+      aria-label="暂停思考"
+      title="Agent 思考中，点击暂停"
+      onClick={() => onStopThinking?.()}
+      onMouseEnter={() => setOrbHovered(true)}
+      onMouseLeave={() => setOrbHovered(false)}
+      onFocus={() => setOrbHovered(true)}
+      onBlur={() => setOrbHovered(false)}
+      className="group/orb relative w-8 h-8 rounded-full flex items-center justify-center bg-[#18181C] hover:bg-[#27272E] text-white border border-black/15 dark:border-white/15 shadow-xs transition-all shrink-0 cursor-pointer active:scale-95"
     >
-      <div
-        className={
-          expanded
-            ? 'mx-auto w-full max-w-[1080px] flex-1 min-h-0 flex flex-col gap-2.5'
-            : 'mx-auto w-full max-w-[1080px] space-y-1'
-        }
+      <span
+        className={`flex items-center justify-center transition-all duration-150 ${
+          orbHovered ? 'opacity-0 scale-75' : 'opacity-100 scale-100'
+        }`}
       >
-        {!expanded && quickPrompts.length > 0 && (
-          <QuickPromptsScroller
-            prompts={quickPrompts}
-            disabled={disabled}
-            processingUpload={processingUpload}
-            onQuickPrompt={onQuickPrompt}
-            agentId={agentId}
-            agentName={agentName}
-          />
-        )}
+        <ThinkingOrb state="working" size={20} theme="dark" paused={orbHovered} />
+      </span>
+      <span
+        className={`absolute inset-0 flex items-center justify-center transition-all duration-150 ${
+          orbHovered
+            ? 'opacity-100 scale-100'
+            : 'opacity-0 scale-75 pointer-events-none'
+        }`}
+      >
+        <Square className="w-3 h-3 fill-current text-white" aria-hidden="true" />
+      </span>
+      <span className="sr-only">暂停思考</span>
+    </button>
+  ) : (
+    <button
+      type="submit"
+      disabled={!canSend}
+      aria-label="发送"
+      title={expanded ? '发送 (⌘/Ctrl + Enter)' : '发送 (Enter)'}
+      className="w-8 h-8 rounded-full flex items-center justify-center text-white bg-t-cta hover:bg-t-cta-hover transition-all shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-default active:scale-95"
+    >
+      <ArrowUp className="w-4 h-4" />
+      <span className="sr-only">发送</span>
+    </button>
+  );
 
-        <form
-          onSubmit={handleFormSubmit}
-          className={`relative bg-t-surface border border-black/[0.08] dark:border-white/[0.12] focus-within:border-t-accent rounded-[20px] shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-none transition-colors flex flex-col ${
-            expanded ? 'flex-1 min-h-0' : ''
-          }`}
-        >
+  const composerSurface = (
+    <div
+      className={`relative bg-t-surface border border-black/[0.08] dark:border-white/[0.12] focus-within:border-t-accent rounded-[20px] shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-none transition-colors flex flex-col ${
+        expanded ? 'h-full flex-1 min-h-0' : ''
+      }`}
+    >
           {/* Top bar: WYSIWYG formatting toolbar (when expanded) & expand/collapse button */}
           <div
             className={
@@ -794,7 +858,7 @@ export function ChatComposer({
 
                 <span aria-hidden="true" className="w-px h-4 bg-t-border mx-1 shrink-0" />
 
-                <div ref={linkPopoverRef} className="relative">
+                <div ref={linkButtonRef} className="relative">
                   <button
                     type="button"
                     data-testid="format-link"
@@ -815,97 +879,6 @@ export function ChatComposer({
                   >
                     <Link2 className="w-4 h-4" />
                   </button>
-
-                  {linkPopoverOpen && (
-                    <div
-                      role="dialog"
-                      aria-label="插入链接"
-                      data-testid="composer-link-popover"
-                      className="absolute top-full left-0 mt-1.5 w-72 rounded-xl bg-t-surface border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.55)] p-3 z-30 space-y-2.5 animate-panel-enter"
-                    >
-                      <div className="space-y-1">
-                        <label
-                          htmlFor="composer-link-text"
-                          className="block text-[11px] font-medium text-t-text-2"
-                        >
-                          链接文本
-                        </label>
-                        <input
-                          ref={linkTextInputRef}
-                          id="composer-link-text"
-                          type="text"
-                          value={linkText}
-                          onChange={(e) => setLinkText(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              confirmInsertLink();
-                            }
-                          }}
-                          placeholder="输入显示文字（可选）"
-                          className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label
-                          htmlFor="composer-link-url"
-                          className="block text-[11px] font-medium text-t-text-2"
-                        >
-                          链接地址
-                        </label>
-                        <input
-                          ref={linkUrlInputRef}
-                          id="composer-link-url"
-                          type="text"
-                          value={linkUrl}
-                          onChange={(e) => setLinkUrl(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              confirmInsertLink();
-                            }
-                          }}
-                          placeholder="https://example.com"
-                          className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                        <div>
-                          {editingExistingLink && (
-                            <button
-                              type="button"
-                              data-testid="composer-link-remove"
-                              onClick={handleRemoveLink}
-                              className="px-2 py-1 text-xs text-t-danger hover:bg-t-danger-soft rounded-md transition-colors cursor-pointer"
-                            >
-                              移除链接
-                            </button>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLinkPopoverOpen(false);
-                              editorRef.current?.focus();
-                            }}
-                            className="px-2.5 py-1 text-xs text-t-text-2 hover:bg-t-elevated rounded-md transition-colors cursor-pointer"
-                          >
-                            取消
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="composer-link-confirm"
-                            disabled={!linkUrl.trim()}
-                            onClick={confirmInsertLink}
-                            className="px-2.5 py-1 text-xs font-medium text-white bg-t-cta hover:bg-t-cta-hover rounded-md transition-colors cursor-pointer disabled:opacity-40"
-                          >
-                            插入
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
             )}
@@ -953,63 +926,182 @@ export function ChatComposer({
               data-testid="composer-attachments"
               className={`px-3.5 pt-3 ${
                 expanded ? '' : 'pr-11'
-              } pb-1 flex flex-wrap items-center gap-2.5 shrink-0`}
+              } pb-1 flex flex-wrap items-center gap-2 shrink-0`}
             >
-              {pendingAttachments.map((att) =>
-                att.kind === 'image' && att.dataUrl ? (
-                  <div key={att.id} className="relative group w-16 h-16 shrink-0">
+              {pendingAttachments.map((att) => {
+                const isQueued = att.status === 'queued';
+                const isActiveUpload = Boolean(att.isUploading && !isQueued);
+                const isBlocked = Boolean(att.isUploading || isQueued);
+
+                return att.kind === 'image' && (att.dataUrl || isBlocked) ? (
+                  <div
+                    key={att.id}
+                    className="relative group w-16 h-16 shrink-0 rounded-xl overflow-hidden border border-black/[0.08] dark:border-white/[0.12] bg-t-subtle shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                  >
                     <button
                       type="button"
-                      onClick={() => onPreviewAttachment(att)}
-                      title={`预览图片 ${att.name}`}
-                      className="w-full h-full rounded-xl overflow-hidden border border-black/[0.08] dark:border-white/[0.12] bg-t-subtle block cursor-pointer"
+                      disabled={isBlocked}
+                      onClick={() => !isBlocked && onPreviewAttachment(att)}
+                      aria-label={
+                        isQueued
+                          ? `排队中 ${att.name}`
+                          : isActiveUpload
+                          ? `上传中 ${att.name}`
+                          : `预览图片 ${att.name}`
+                      }
+                      title={
+                        isQueued
+                          ? `排队等待上传 ${att.name}`
+                          : isActiveUpload
+                          ? `上传中 ${att.name}`
+                          : `预览图片 ${att.name}`
+                      }
+                      className="w-full h-full block cursor-pointer disabled:cursor-default relative"
                     >
-                      <img
-                        src={att.dataUrl}
-                        alt={att.name}
-                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
-                      />
+                      {att.dataUrl ? (
+                        <img
+                          src={att.dataUrl}
+                          alt={att.name}
+                          className={`w-full h-full object-cover transition-transform duration-200 group-hover:scale-105 ${
+                            isQueued ? 'opacity-55' : ''
+                          }`}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-t-elevated text-t-muted">
+                          <FileTypeIcon kind="image" className="w-6 h-6" />
+                        </div>
+                      )}
+
+                      {isQueued && (
+                        <div className="absolute inset-0 bg-black/45 backdrop-blur-[1px] flex flex-col items-center justify-center text-white z-10">
+                          <Clock className="w-3.5 h-3.5 text-white/90 mb-0.5" />
+                          <span className="text-[9px] font-medium tracking-tight text-white/95">
+                            排队中
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Fast upload progress ring overlay for active image */}
+                      {isActiveUpload && (
+                        <div className="absolute inset-0 bg-black/55 backdrop-blur-[1.5px] flex flex-col items-center justify-center text-white z-10">
+                          <div className="relative w-8 h-8 flex items-center justify-center">
+                            <svg className="w-8 h-8 -rotate-90 transform" viewBox="0 0 32 32">
+                              <circle
+                                cx="16"
+                                cy="16"
+                                r="12"
+                                stroke="currentColor"
+                                strokeWidth="2.5"
+                                fill="transparent"
+                                className="text-white/25"
+                              />
+                              <circle
+                                cx="16"
+                                cy="16"
+                                r="12"
+                                stroke="currentColor"
+                                strokeWidth="2.5"
+                                fill="transparent"
+                                strokeDasharray={75.4}
+                                strokeDashoffset={
+                                  75.4 - (75.4 * Math.min(100, Math.max(8, att.uploadProgress ?? 15))) / 100
+                                }
+                                strokeLinecap="round"
+                                className="text-t-accent transition-all duration-150 ease-out"
+                              />
+                            </svg>
+                            <span className="absolute text-[9px] font-mono font-bold tabular-nums text-white">
+                              {Math.round(att.uploadProgress ?? 15)}%
+                            </span>
+                          </div>
+                          <span className="text-[8px] text-white/90 mt-0.5 tracking-tight font-medium">
+                            {att.uploadProgress && att.uploadProgress >= 100 ? '已完成' : '上传中'}
+                          </span>
+                        </div>
+                      )}
                     </button>
                     <button
                       type="button"
                       onClick={() => onRemoveAttachment(att.id)}
                       aria-label={`移除 ${att.name}`}
-                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-zinc-800/85 hover:bg-zinc-900 text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                      className="absolute top-1 right-1 w-[18px] h-[18px] rounded-full bg-black/55 hover:bg-black/80 backdrop-blur-[2px] text-white/95 flex items-center justify-center shadow-xs transition-all cursor-pointer z-20 opacity-85 group-hover:opacity-100"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-2.5 h-2.5 stroke-[2.5]" />
                     </button>
                   </div>
                 ) : (
-                  <div key={att.id} className="relative group h-16 min-w-[168px] max-w-[236px] shrink-0">
+                  <div key={att.id} className="relative group h-16 min-w-[172px] max-w-[236px] shrink-0">
                     <button
                       type="button"
-                      onClick={() => onPreviewAttachment(att)}
-                      title={`预览摘要 ${att.name}`}
-                      className="w-full h-full px-3 pr-6 rounded-xl border border-black/[0.07] dark:border-white/[0.1] bg-t-subtle/90 hover:bg-t-elevated/80 transition-colors flex items-center gap-2.5 text-left cursor-pointer"
+                      disabled={isBlocked}
+                      onClick={() => !isBlocked && onPreviewAttachment(att)}
+                      title={
+                        isQueued
+                          ? `排队等待上传 ${att.name}`
+                          : isActiveUpload
+                          ? `正在上传 ${att.name}`
+                          : `预览摘要 ${att.name}`
+                      }
+                      className={`w-full h-full px-3 pr-7 rounded-xl border border-black/[0.08] dark:border-white/[0.11] bg-t-subtle/90 hover:bg-t-elevated/80 transition-colors flex items-center gap-2.5 text-left cursor-pointer disabled:cursor-default shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
+                        isQueued ? 'opacity-75' : ''
+                      }`}
                     >
                       <AttachmentTypeIcon
                         name={att.name}
                         mimeType={att.mimeType}
-                        className="w-7 h-7"
+                        className="w-7 h-7 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-medium text-t-text truncate">{att.name}</div>
-                        <div className="mt-0.5 flex items-center gap-1 text-[11px] font-mono text-t-muted tabular-nums">
-                          <span>{att.sizeLabel}</span>
-                        </div>
+                        {isQueued ? (
+                          <div className="mt-1 w-full">
+                            <div className="flex items-center justify-between text-[10px] text-t-muted mb-0.5 font-mono">
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-2.5 h-2.5" />
+                                <span>排队中</span>
+                              </span>
+                              <span>等待</span>
+                            </div>
+                            <div className="w-full h-1 bg-black/10 dark:bg-white/10 rounded-full overflow-hidden" />
+                          </div>
+                        ) : isActiveUpload ? (
+                          <div className="mt-1 w-full">
+                            <div className="flex items-center justify-between text-[10px] text-t-muted mb-0.5 font-mono">
+                              <span className="text-t-accent font-medium inline-flex items-center gap-1">
+                                <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                <span>上传中</span>
+                              </span>
+                              <span className="tabular-nums font-semibold text-t-accent">
+                                {Math.round(att.uploadProgress ?? 15)}%
+                              </span>
+                            </div>
+                            <div className="w-full h-1 bg-black/10 dark:bg-white/10 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-gradient-to-r from-t-accent to-emerald-500 rounded-full transition-all duration-150 relative overflow-hidden"
+                                style={{ width: `${Math.min(100, Math.max(8, att.uploadProgress ?? 15))}%` }}
+                              >
+                                <div className="absolute inset-0 animate-progress-shimmer" />
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="mt-0.5 flex items-center gap-1 text-[11px] font-mono text-t-muted tabular-nums">
+                            <span>{att.sizeLabel}</span>
+                          </div>
+                        )}
                       </div>
                     </button>
                     <button
                       type="button"
                       onClick={() => onRemoveAttachment(att.id)}
                       aria-label={`移除 ${att.name}`}
-                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-zinc-600/85 hover:bg-zinc-800 dark:bg-zinc-500 dark:hover:bg-zinc-400 text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                      className="absolute top-1.5 right-1.5 w-[18px] h-[18px] rounded-full bg-black/[0.08] hover:bg-black/[0.16] dark:bg-white/[0.12] dark:hover:bg-white/[0.22] text-t-text-2 hover:text-t-text flex items-center justify-center transition-colors cursor-pointer z-20"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-2.5 h-2.5 stroke-[2.5]" />
                     </button>
                   </div>
-                )
-              )}
+                );
+              })}
             </div>
           )}
 
@@ -1061,7 +1153,7 @@ export function ChatComposer({
 
           {/* Bottom toolbar — no divider line */}
           <div className="px-3 pb-2.5 pt-1 flex items-center justify-between gap-2 shrink-0">
-            <div ref={attachMenuRef} className="relative flex items-center gap-2">
+            <div ref={attachButtonRef} className="relative flex items-center gap-2">
               <button
                 type="button"
                 data-testid="composer-attach-trigger"
@@ -1080,45 +1172,16 @@ export function ChatComposer({
                 <Plus className="w-[18px] h-[18px]" />
               </button>
 
-              {attachMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="选择上传类型"
-                  className="absolute bottom-full left-0 mb-2 w-40 rounded-xl bg-t-surface border border-t-border shadow-[0_10px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)] p-1 z-30 animate-panel-enter"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid="composer-upload-image"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      onPickImages();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-t-text hover:bg-t-elevated transition-colors cursor-pointer text-left"
-                  >
-                    <FileTypeIcon kind="image" className="w-4 h-4" />
-                    <span>上传图片</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid="composer-upload-file"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      onPickFiles();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-t-text hover:bg-t-elevated transition-colors cursor-pointer text-left"
-                  >
-                    <FileTypeIcon kind="folder" className="w-4 h-4" />
-                    <span>上传文件</span>
-                  </button>
-                </div>
-              )}
-
               {processingUpload && (
-                <span className="text-xs text-t-accent inline-flex items-center gap-1">
+                <span className="text-xs text-t-accent inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-t-accent-soft border border-t-accent-border/50">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>解析中...</span>
+                  <span>
+                    {pendingAttachments.some((a) => a.isUploading || a.status === 'queued')
+                      ? `${pendingAttachments.length > 1 ? '排队上传中' : '上传中'} (${
+                          pendingAttachments.filter((a) => !a.isUploading && a.status !== 'queued').length
+                        }/${pendingAttachments.length})...`
+                      : '解析中...'}
+                  </span>
                 </span>
               )}
             </div>
@@ -1132,18 +1195,201 @@ export function ChatComposer({
                   <span>Enter 换行 · ⌘/Ctrl+Enter 发送</span>
                 </div>
               )}
-              <button
-                type="submit"
-                disabled={!canSend}
-                aria-label="发送"
-                title={expanded ? '发送 (⌘/Ctrl + Enter)' : '发送 (Enter)'}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-white bg-t-cta hover:bg-t-cta-hover transition-colors shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-default"
-              >
-                <ArrowUp className="w-4 h-4" />
-                <span className="sr-only">发送</span>
-              </button>
+              {actionButton}
             </div>
           </div>
+    </div>
+  );
+
+  const composerRevealedSurface = (
+    <div
+      className={`relative bg-t-surface border border-black/[0.08] dark:border-white/[0.12] rounded-[20px] flex flex-col justify-between ${
+        expanded ? 'h-full flex-1 min-h-0' : 'min-h-[104px] h-full'
+      }`}
+    >
+      <div className="px-4 pt-3.5 pb-1 pr-11 flex items-center gap-2.5">
+        <span className="w-5 h-5 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+        </span>
+        <span className="text-[13px] font-medium text-t-text">
+          {thinking ? '已发送指令' : '已发送'}
+        </span>
+        <span className="text-xs text-t-muted truncate">
+          {thinking
+            ? `${agentName || 'Agent'} 正在读取材料并研判，可随时点击右侧暂停`
+            : '正在准备下一轮输入...'}
+        </span>
+      </div>
+      <div className="px-3 pb-2.5 pt-1 flex items-center justify-between gap-2 shrink-0">
+        <span className="pl-1.5 text-[11px] text-t-muted">
+          {thinking ? '思考中' : '已完成发送'}
+        </span>
+        <div className="w-8 h-8 shrink-0" aria-hidden="true" />
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      className={
+        expanded
+          ? 'flex-1 min-h-0 flex flex-col px-5 pt-3 pb-4 bg-t-subtle'
+          : 'px-5 pt-1.5 pb-3.5 bg-t-subtle shrink-0'
+      }
+    >
+      <div
+        className={
+          expanded
+            ? 'mx-auto w-full max-w-[1080px] flex-1 min-h-0 flex flex-col gap-2.5'
+            : 'mx-auto w-full max-w-[1080px] space-y-1'
+        }
+      >
+        {!expanded && quickPrompts.length > 0 && (
+          <QuickPromptsScroller
+            prompts={quickPrompts}
+            disabled={disabled}
+            processingUpload={processingUpload}
+            onQuickPrompt={onQuickPrompt}
+            agentId={agentId}
+            agentName={agentName}
+          />
+        )}
+
+        <form
+          ref={formRef}
+          onSubmit={handleFormSubmit}
+          className={`relative flex flex-col ${expanded ? 'flex-1 min-h-0' : ''}`}
+        >
+          {composerSurface}
+
+          {attachMenuOpen && (
+            <div
+              ref={attachPopoverRef}
+              role="menu"
+              aria-label="选择上传类型"
+              className="absolute bottom-[50px] left-3 w-40 rounded-xl bg-t-surface border border-t-border shadow-[0_10px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)] p-1 z-30 animate-panel-enter"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="composer-upload-image"
+                onClick={() => {
+                  setAttachMenuOpen(false);
+                  onPickImages();
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-t-text hover:bg-t-elevated transition-colors cursor-pointer text-left"
+              >
+                <FileTypeIcon kind="image" className="w-4 h-4" />
+                <span>上传图片</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="composer-upload-file"
+                onClick={() => {
+                  setAttachMenuOpen(false);
+                  onPickFiles();
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-t-text hover:bg-t-elevated transition-colors cursor-pointer text-left"
+              >
+                <FileTypeIcon kind="folder" className="w-4 h-4" />
+                <span>上传文件</span>
+              </button>
+            </div>
+          )}
+
+          {expanded && linkPopoverOpen && (
+            <div
+              ref={linkPopoverRef}
+              role="dialog"
+              aria-label="插入链接"
+              data-testid="composer-link-popover"
+              style={{ left: linkPopoverLeft }}
+              className="absolute top-[46px] w-72 rounded-xl bg-t-surface border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.55)] p-3 z-30 space-y-2.5 animate-panel-enter"
+            >
+              <div className="space-y-1">
+                <label
+                  htmlFor="composer-link-text"
+                  className="block text-[11px] font-medium text-t-text-2"
+                >
+                  链接文本
+                </label>
+                <input
+                  ref={linkTextInputRef}
+                  id="composer-link-text"
+                  type="text"
+                  value={linkText}
+                  onChange={(e) => setLinkText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      confirmInsertLink();
+                    }
+                  }}
+                  placeholder="输入显示文字（可选）"
+                  className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="composer-link-url"
+                  className="block text-[11px] font-medium text-t-text-2"
+                >
+                  链接地址
+                </label>
+                <input
+                  ref={linkUrlInputRef}
+                  id="composer-link-url"
+                  type="text"
+                  value={linkUrl}
+                  onChange={(e) => setLinkUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      confirmInsertLink();
+                    }
+                  }}
+                  placeholder="https://example.com"
+                  className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                <div>
+                  {editingExistingLink && (
+                    <button
+                      type="button"
+                      data-testid="composer-link-remove"
+                      onClick={handleRemoveLink}
+                      className="px-2 py-1 text-xs text-t-danger hover:bg-t-danger-soft rounded-md transition-colors cursor-pointer"
+                    >
+                      移除链接
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLinkPopoverOpen(false);
+                      editorRef.current?.focus();
+                    }}
+                    className="px-2.5 py-1 text-xs text-t-text-2 hover:bg-t-elevated rounded-md transition-colors cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="composer-link-confirm"
+                    disabled={!linkUrl.trim()}
+                    onClick={confirmInsertLink}
+                    className="px-2.5 py-1 text-xs font-medium text-white bg-t-cta hover:bg-t-cta-hover rounded-md transition-colors cursor-pointer disabled:opacity-40"
+                  >
+                    插入
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </form>
       </div>
     </div>

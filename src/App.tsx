@@ -45,6 +45,7 @@ import type {
   ChannelType,
   ChatAttachment,
   EngineTransitionAction,
+  PausedThinkingTrace,
   SupervisionCardMessage,
   WorkbenchOverviewPayload,
   WorkbenchRole,
@@ -108,6 +109,70 @@ function getFirstWorkflowInAll(
   return null;
 }
 
+function createAbortError(): Error {
+  const err = new Error('已暂停当前思考');
+  err.name = 'AbortError';
+  return err;
+}
+
+function waitAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return Promise.reject(createAbortError());
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+      reject(createAbortError());
+    };
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function buildPausedTrace(meta: {
+  attachments: ChatAttachment[];
+  startedAt: number;
+  settledUpload: boolean;
+  settledAt?: number;
+}): PausedThinkingTrace {
+  const total = meta.attachments.length;
+  const elapsedMs = Math.max(200, Date.now() - meta.startedAt);
+  const elapsedLabel = `${(elapsedMs / 1000).toFixed(1)}s`;
+  if (!meta.settledUpload) {
+    return {
+      stoppedPhase: total > 0 ? '接收材料阶段' : '准备上下文阶段',
+      elapsedLabel,
+      totalAttachments: total > 0 ? total : undefined,
+    };
+  }
+  const perFileMs = total > 0 ? Math.max(600, Math.min(950, Math.floor(4200 / total))) : 0;
+  const thinkElapsed = meta.settledAt ? Math.max(0, Date.now() - meta.settledAt) : 0;
+  const readPhaseMs = total * perFileMs;
+  const readCount =
+    total > 0 ? Math.min(total, Math.floor(thinkElapsed / Math.max(1, perFileMs)) + 1) : 0;
+  const readAttachmentNames = meta.attachments.slice(0, readCount).map((a) => a.name);
+
+  let stoppedPhase = '组织最终回答';
+  if (total > 0 && thinkElapsed < readPhaseMs) {
+    stoppedPhase = `读取材料 (${readCount}/${total})`;
+  } else if (thinkElapsed < readPhaseMs + 950) {
+    stoppedPhase = total > 0 ? '梳理材料要点并思考' : '理解当前问题';
+  } else if (thinkElapsed < readPhaseMs + 1900) {
+    stoppedPhase = '关联上下文进行推理';
+  }
+
+  return {
+    stoppedPhase,
+    elapsedLabel,
+    readAttachmentNames: readAttachmentNames.length > 0 ? readAttachmentNames : undefined,
+    totalAttachments: total > 0 ? total : undefined,
+  };
+}
+
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
   const { palette, paletteOption, setPalette } = usePalette();
@@ -137,6 +202,32 @@ export default function App() {
   const [sendingDraftChat, setSendingDraftChat] = useState<boolean>(false);
   const [launchingDraft, setLaunchingDraft] = useState<boolean>(false);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const chatActiveMetaRef = useRef<{
+    workflowId: string;
+    userMessageId: string;
+    attachments: ChatAttachment[];
+    startedAt: number;
+    settledUpload: boolean;
+    settledAt?: number;
+  } | null>(null);
+  const draftAbortRef = useRef<AbortController | null>(null);
+  const draftActiveMetaRef = useRef<{
+    draftId: string;
+    userMessageId: string;
+    attachments: ChatAttachment[];
+    startedAt: number;
+    settledUpload: boolean;
+    settledAt?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      chatAbortRef.current?.abort('unmount');
+      draftAbortRef.current?.abort('unmount');
+    };
+  }, []);
+
   const [highlightedStepId, setHighlightedStepId] = useState<string | null>(null);
   const [rightExternalStepId, setRightExternalStepId] = useState<string | null>(null);
   const [chatWidthPct, setChatWidthPct] = useState<number>(() => {
@@ -416,6 +507,14 @@ export default function App() {
   }, []);
 
   const handleSelectInstance = async (id: string, targetView: ActiveView = 'workspace') => {
+    chatAbortRef.current?.abort('navigation');
+    chatAbortRef.current = null;
+    chatActiveMetaRef.current = null;
+    setSendingChat(false);
+    draftAbortRef.current?.abort('navigation');
+    draftAbortRef.current = null;
+    draftActiveMetaRef.current = null;
+    setSendingDraftChat(false);
     setDraftSession(null);
     setDraftError(null);
     setSelectedWorkflowId(id);
@@ -599,6 +698,54 @@ export default function App() {
     }
   };
 
+  const handleStopDraftChat = useCallback(() => {
+    const controller = draftAbortRef.current;
+    const meta = draftActiveMetaRef.current;
+    draftAbortRef.current = null;
+    draftActiveMetaRef.current = null;
+    controller?.abort('user_paused');
+    setSendingDraftChat(false);
+
+    if (!meta) return;
+    const pausedTrace = buildPausedTrace(meta);
+    const pausedMsg: AgentMessage = {
+      id: `agent-draft-paused-${Date.now()}`,
+      role: 'agent',
+      ownerRole: 'executor',
+      timestamp: new Date().toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }),
+      content: '已暂停当前思考。你可以继续补充业务诉求或上传材料，我会继续帮你预填引导卡。',
+      pausedTrace,
+    };
+
+    setDraftSession((current) => {
+      if (!current || current.draftId !== meta.draftId) return current;
+      return {
+        ...current,
+        messages: [
+          ...current.messages.map((m) =>
+            m.id === meta.userMessageId
+              ? {
+                  ...m,
+                  status: 'sent' as const,
+                  attachments: m.attachments?.map((att) => ({
+                    ...att,
+                    status: 'ready' as const,
+                    isUploading: false,
+                    uploadProgress: 100,
+                  })),
+                }
+              : m
+          ),
+          pausedMsg,
+        ],
+      };
+    });
+  }, []);
+
   const handleSendDraftMessage = async (
     text: string,
     attachments?: ChatAttachment[]
@@ -612,6 +759,16 @@ export default function App() {
       hour12: false,
     });
     const cleanText = text.trim();
+    const initialQueueAttachments: ChatAttachment[] | undefined =
+      attachments && attachments.length > 0
+        ? attachments.map((att, idx) => ({
+            ...att,
+            status: idx === 0 ? 'uploading' : 'queued',
+            isUploading: true,
+            uploadProgress: idx === 0 ? 22 : 0,
+          }))
+        : undefined;
+
     const userMessage: AgentMessage = {
       id: `u-draft-${Date.now()}`,
       role: 'user',
@@ -619,10 +776,11 @@ export default function App() {
       timestamp: nowStr,
       content:
         cleanText ||
-        (attachments && attachments.length > 0
-          ? `已上传 ${attachments.length} 份参考材料`
+        (initialQueueAttachments && initialQueueAttachments.length > 0
+          ? `已上传 ${initialQueueAttachments.length} 份参考材料`
           : ''),
-      attachments: attachments && attachments.length > 0 ? attachments : undefined,
+      attachments: initialQueueAttachments,
+      status: 'sending',
     };
 
     const archivedAttachments =
@@ -644,11 +802,123 @@ export default function App() {
       messages: [...activeDraft.messages, userMessage],
     };
 
+    draftAbortRef.current?.abort('superseded');
+    const controller = new AbortController();
+    const meta = {
+      draftId: optimisticDraft.draftId,
+      userMessageId: userMessage.id,
+      attachments: attachments ?? [],
+      startedAt: Date.now(),
+      settledUpload: false,
+      settledAt: undefined as number | undefined,
+    };
+    draftAbortRef.current = controller;
+    draftActiveMetaRef.current = meta;
+
     setDraftSession(optimisticDraft);
     setSendingDraftChat(true);
     setDraftError(null);
 
     try {
+      const isTestEnv =
+        (typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test') ||
+        (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
+
+      const queueProgressTask = async () => {
+        if (isTestEnv) {
+          await waitAbortable(15, controller.signal);
+          return;
+        }
+        if (!initialQueueAttachments || initialQueueAttachments.length === 0) {
+          await waitAbortable(320, controller.signal);
+          return;
+        }
+        const steps = [48, 86];
+        const tickMs = 60;
+        for (let i = 0; i < initialQueueAttachments.length; i++) {
+          for (const pct of steps) {
+            setDraftSession((current) => {
+              if (!current || current.draftId !== optimisticDraft.draftId) return current;
+              return {
+                ...current,
+                messages: current.messages.map((m) =>
+                  m.id === userMessage.id && m.attachments
+                    ? {
+                        ...m,
+                        attachments: m.attachments.map((att, idx) =>
+                          idx === i
+                            ? { ...att, status: 'uploading', isUploading: true, uploadProgress: pct }
+                            : att
+                        ),
+                      }
+                    : m
+                ),
+              };
+            });
+            await waitAbortable(tickMs, controller.signal);
+          }
+          setDraftSession((current) => {
+            if (!current || current.draftId !== optimisticDraft.draftId) return current;
+            return {
+              ...current,
+              messages: current.messages.map((m) =>
+                m.id === userMessage.id && m.attachments
+                  ? {
+                      ...m,
+                      attachments: m.attachments.map((att, idx) => {
+                        if (idx === i) {
+                          return { ...att, status: 'ready', isUploading: false, uploadProgress: 100 };
+                        }
+                        if (idx === i + 1) {
+                          return { ...att, status: 'uploading', isUploading: true, uploadProgress: 20 };
+                        }
+                        return att;
+                      }),
+                    }
+                  : m
+              ),
+            };
+          });
+        }
+        await waitAbortable(140, controller.signal);
+      };
+
+      // Stage 1: Finish upload queue and settle user bubble cleanly before Agent reads & thinks
+      await queueProgressTask();
+      if (controller.signal.aborted) throw createAbortError();
+
+      meta.settledUpload = true;
+      meta.settledAt = Date.now();
+      setDraftSession((current) => {
+        if (!current || current.draftId !== optimisticDraft.draftId) return current;
+        return {
+          ...current,
+          messages: current.messages.map((m) =>
+            m.id === userMessage.id
+              ? {
+                  ...m,
+                  status: 'sent' as const,
+                  attachments: m.attachments?.map((att) => ({
+                    ...att,
+                    status: 'ready' as const,
+                    isUploading: false,
+                    uploadProgress: 100,
+                  })),
+                }
+              : m
+          ),
+        };
+      });
+
+      // Stage 2: Agent reads uploaded materials sequentially and reasons over workflow context
+      if (!isTestEnv) {
+        const count = attachments?.length ?? 0;
+        const perFileMs = count > 0 ? Math.max(600, Math.min(950, Math.floor(4200 / count))) : 0;
+        const thinkMs = count > 0 ? count * perFileMs + 2200 : 2400;
+        await waitAbortable(thinkMs, controller.signal);
+      }
+      if (controller.signal.aborted) throw createAbortError();
+
       const data = await apiFetchJson<{
         replyMessage: AgentMessage;
         readyToLaunch: boolean;
@@ -659,6 +929,7 @@ export default function App() {
         '/api/workflows/draft-chat',
         {
           method: 'POST',
+          signal: controller.signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             templateWorkflowId: optimisticDraft.templateWorkflowId,
@@ -672,6 +943,8 @@ export default function App() {
         '临时引导对话请求失败'
       );
 
+      if (controller.signal.aborted) throw createAbortError();
+
       let nextDraftSnapshot: WorkflowDraftSession = optimisticDraft;
       setDraftSession((current) => {
         const base = current && current.draftId === optimisticDraft.draftId ? current : optimisticDraft;
@@ -683,6 +956,20 @@ export default function App() {
             }
           }
         }
+        const settledMessages = base.messages.map((m) =>
+          m.id === userMessage.id
+            ? {
+                ...m,
+                status: 'sent' as const,
+                attachments: m.attachments?.map((att) => ({
+                  ...att,
+                  status: 'ready' as const,
+                  isUploading: false,
+                  uploadProgress: 100,
+                })),
+              }
+            : m
+        );
         const next: WorkflowDraftSession = {
           ...base,
           title:
@@ -696,7 +983,7 @@ export default function App() {
               ? data.suggestedPriority
               : base.priority,
           formData: mergedFormData,
-          messages: [...base.messages, data.replyMessage],
+          messages: [...settledMessages, data.replyMessage],
         };
         nextDraftSnapshot = next;
         return next;
@@ -706,24 +993,100 @@ export default function App() {
         await handleLaunchDraftWorkflow(nextDraftSnapshot);
       }
     } catch (err) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        return;
+      }
+      setDraftSession((current) =>
+        current && current.draftId === optimisticDraft.draftId
+          ? {
+              ...current,
+              messages: current.messages.map((m) =>
+                m.id === userMessage.id ? { ...m, status: 'error' as const } : m
+              ),
+            }
+          : current
+      );
       setDraftError(err instanceof Error ? err.message : '临时引导对话响应异常');
     } finally {
-      setSendingDraftChat(false);
+      if (draftAbortRef.current === controller) {
+        draftAbortRef.current = null;
+        draftActiveMetaRef.current = null;
+        setSendingDraftChat(false);
+      }
     }
   };
+
+  const handleStopChat = useCallback(() => {
+    const controller = chatAbortRef.current;
+    const meta = chatActiveMetaRef.current;
+    chatAbortRef.current = null;
+    chatActiveMetaRef.current = null;
+    controller?.abort('user_paused');
+    setSendingChat(false);
+
+    if (!meta) return;
+    const pausedTrace = buildPausedTrace(meta);
+    const pausedMsg: AgentMessage = {
+      id: `agent-paused-${Date.now()}`,
+      role: 'agent',
+      ownerRole: role,
+      timestamp: new Date().toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }),
+      content: '已暂停当前思考。你可以补充说明或重新提问，我会继续为你研判。',
+      pausedTrace,
+    };
+
+    setSelectedDetail((prev) => {
+      if (!prev || prev.workflow.id !== meta.workflowId) return prev;
+      return {
+        ...prev,
+        messages: [
+          ...prev.messages.map((m) =>
+            m.id === meta.userMessageId
+              ? {
+                  ...m,
+                  status: 'sent' as const,
+                  attachments: m.attachments?.map((att) => ({
+                    ...att,
+                    status: 'ready' as const,
+                    isUploading: false,
+                    uploadProgress: 100,
+                  })),
+                }
+              : m
+          ),
+          pausedMsg,
+        ],
+      };
+    });
+  }, [role]);
 
   const handleSendChat = async (
     workflowId: string,
     text: string,
     attachments?: ChatAttachment[]
   ) => {
+    chatAbortRef.current?.abort('superseded');
+    const controller = new AbortController();
+
     setSendingChat(true);
     setChatError(null);
 
     // 乐观回显：用户点发送后立即在对话里看到自己的消息和附件，不等接口返回。
-    // 接口若失败，消息仍留在界面上，配合错误提示便于重试，而不是“点了发送却什么都没发生”。
+    // 多附件在气泡内进入逐个上传排队队列，按顺序从排队中 -> 上传中 -> 已上传推进。
     const cleanText = text.trim();
-    const optimisticAttachments = attachments && attachments.length > 0 ? attachments : undefined;
+    const optimisticAttachments: ChatAttachment[] | undefined =
+      attachments && attachments.length > 0
+        ? attachments.map((att, idx) => ({
+            ...att,
+            status: idx === 0 ? 'uploading' : 'queued',
+            isUploading: true,
+            uploadProgress: idx === 0 ? 22 : 0,
+          }))
+        : undefined;
     // 附件名称交给附件 chip 展示，正文不再重复文件名，避免一句话里同一份材料出现三次。
     const optimisticContent =
       cleanText ||
@@ -743,7 +1106,20 @@ export default function App() {
         hour12: false,
       }),
       attachments: optimisticAttachments,
+      status: 'sending',
     };
+
+    const meta = {
+      workflowId,
+      userMessageId: optimisticMessage.id,
+      attachments: attachments ?? [],
+      startedAt: Date.now(),
+      settledUpload: false,
+      settledAt: undefined as number | undefined,
+    };
+    chatAbortRef.current = controller;
+    chatActiveMetaRef.current = meta;
+
     setSelectedDetail((prev) =>
       prev && prev.workflow.id === workflowId
         ? { ...prev, messages: [...prev.messages, optimisticMessage] }
@@ -751,6 +1127,108 @@ export default function App() {
     );
 
     try {
+      const isTestEnv =
+        (typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test') ||
+        (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
+
+      const queueProgressTask = async () => {
+        if (isTestEnv) {
+          await waitAbortable(15, controller.signal);
+          return;
+        }
+        if (!optimisticAttachments || optimisticAttachments.length === 0) {
+          await waitAbortable(320, controller.signal);
+          return;
+        }
+        const steps = [48, 86];
+        const tickMs = 60;
+        for (let i = 0; i < optimisticAttachments.length; i++) {
+          for (const pct of steps) {
+            setSelectedDetail((prev) =>
+              prev && prev.workflow.id === workflowId
+                ? {
+                    ...prev,
+                    messages: prev.messages.map((m) =>
+                      m.id === optimisticMessage.id && m.attachments
+                        ? {
+                            ...m,
+                            attachments: m.attachments.map((att, idx) =>
+                              idx === i
+                                ? { ...att, status: 'uploading', isUploading: true, uploadProgress: pct }
+                                : att
+                            ),
+                          }
+                        : m
+                    ),
+                  }
+                : prev
+            );
+            await waitAbortable(tickMs, controller.signal);
+          }
+          setSelectedDetail((prev) =>
+            prev && prev.workflow.id === workflowId
+              ? {
+                  ...prev,
+                  messages: prev.messages.map((m) =>
+                    m.id === optimisticMessage.id && m.attachments
+                      ? {
+                          ...m,
+                          attachments: m.attachments.map((att, idx) => {
+                            if (idx === i) {
+                              return { ...att, status: 'ready', isUploading: false, uploadProgress: 100 };
+                            }
+                            if (idx === i + 1) {
+                              return { ...att, status: 'uploading', isUploading: true, uploadProgress: 20 };
+                            }
+                            return att;
+                          }),
+                        }
+                      : m
+                  ),
+                }
+              : prev
+          );
+        }
+        await waitAbortable(140, controller.signal);
+      };
+
+      // Stage 1: Upload queue completes and user message settles to 'sent'
+      await queueProgressTask();
+      if (controller.signal.aborted) throw createAbortError();
+
+      meta.settledUpload = true;
+      meta.settledAt = Date.now();
+      setSelectedDetail((prev) =>
+        prev && prev.workflow.id === workflowId
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === optimisticMessage.id
+                  ? {
+                      ...m,
+                      status: 'sent' as const,
+                      attachments: m.attachments?.map((att) => ({
+                        ...att,
+                        status: 'ready' as const,
+                        isUploading: false,
+                        uploadProgress: 100,
+                      })),
+                    }
+                  : m
+              ),
+            }
+          : prev
+      );
+
+      // Stage 2: Agent reads uploaded files sequentially and reasons over workflow context
+      if (!isTestEnv) {
+        const count = attachments?.length ?? 0;
+        const perFileMs = count > 0 ? Math.max(600, Math.min(950, Math.floor(4200 / count))) : 0;
+        const thinkMs = count > 0 ? count * perFileMs + 2200 : 2400;
+        await waitAbortable(thinkMs, controller.signal);
+      }
+      if (controller.signal.aborted) throw createAbortError();
+
       const data = await apiFetchJson<{
         overview: WorkbenchOverviewPayload;
         detail: WorkflowDetailResponse;
@@ -758,6 +1236,7 @@ export default function App() {
         `/api/workflows/${encodeURIComponent(workflowId)}/chat`,
         {
           method: 'POST',
+          signal: controller.signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             message: text,
@@ -767,11 +1246,29 @@ export default function App() {
         },
         'SuperAgent 对话请求失败'
       );
+      if (controller.signal.aborted) throw createAbortError();
       await refreshAfterMutation(data.overview, data.detail);
     } catch (err) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        return;
+      }
+      setSelectedDetail((prev) =>
+        prev && prev.workflow.id === workflowId
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === optimisticMessage.id ? { ...m, status: 'error' as const } : m
+              ),
+            }
+          : prev
+      );
       setChatError(err instanceof Error ? err.message : 'SuperAgent 响应异常');
     } finally {
-      setSendingChat(false);
+      if (chatAbortRef.current === controller) {
+        chatAbortRef.current = null;
+        chatActiveMetaRef.current = null;
+        setSendingChat(false);
+      }
     }
   };
 
@@ -937,6 +1434,14 @@ export default function App() {
 
   const handleResetDemo = async () => {
     if (resetting) return;
+    chatAbortRef.current?.abort('reset');
+    chatAbortRef.current = null;
+    chatActiveMetaRef.current = null;
+    setSendingChat(false);
+    draftAbortRef.current?.abort('reset');
+    draftAbortRef.current = null;
+    draftActiveMetaRef.current = null;
+    setSendingDraftChat(false);
     setResetting(true);
     try {
       const data = await apiFetchJson<{ overview: WorkbenchOverviewPayload }>(
@@ -2267,6 +2772,10 @@ export default function App() {
                         onSendDraftMessage={handleSendDraftMessage}
                         onLaunchWorkflow={() => handleLaunchDraftWorkflow()}
                         onCancelDraft={() => {
+                          draftAbortRef.current?.abort('cancel');
+                          draftAbortRef.current = null;
+                          draftActiveMetaRef.current = null;
+                          setSendingDraftChat(false);
                           setDraftSession(null);
                           setDraftError(null);
                           setRightExternalStepId(null);
@@ -2278,6 +2787,7 @@ export default function App() {
                           setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
                         }}
                         onOpenExternalStep={handleOpenExternalStep}
+                        onStopThinking={handleStopDraftChat}
                       />
                     ) : (
                       <SuperAgentWorkspace
@@ -2304,6 +2814,7 @@ export default function App() {
                         onJumpToRoleSample={handleJumpToRoleSample}
                         guidedAnchor={guidedAnchor}
                         onClearGuidedAnchor={() => setGuidedAnchor(null)}
+                        onStopThinking={handleStopChat}
                       />
                     )}
                     </Suspense>

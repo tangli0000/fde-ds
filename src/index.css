@@ -398,6 +398,56 @@
   animation: message-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes bubble-send-up {
+  0% {
+    opacity: 0;
+    transform: translateY(28px) scale(0.96);
+  }
+  60% {
+    opacity: 0.95;
+    transform: translateY(-2px) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-bubble-send-up {
+  animation: bubble-send-up 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes progress-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-progress-shimmer {
+  background-image: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.45) 50%, rgba(255,255,255,0) 100%);
+  background-size: 200% 100%;
+  animation: progress-shimmer 1.4s infinite;
+}
+
+@keyframes send-launch {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(0.88) translateY(-2px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-send-launch {
+  animation: send-launch 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 @keyframes rail-flow {
   from {
     stroke-dashoffset: 24;
@@ -664,6 +714,21 @@
 
 .animate-ai-stream {
   animation: ai-stream-shimmer 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes composer-send-up {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) scale(0.97);
+  }
+}
+
+.animate-composer-send-up {
+  animation: composer-send-up 350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Download,
   ExternalLink,
@@ -42,6 +43,7 @@ import {
   buildMentionedPreview,
   extractMentionedAttachments,
   formatFileSize,
+  isImageAttachment,
   MAX_CHAT_ATTACHMENTS,
   MAX_CHAT_FILE_BYTES,
   type PreviewableAttachment,
@@ -53,8 +55,10 @@ import {
 } from './AttachmentBits';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';
 import { AgentBotAvatar } from './AgentBotAvatar';
+import { AgentThinkingCard } from './AgentThinkingCard';
 import { AvatarWithFallback } from './AvatarWithFallback';
 import { ChatComposer } from './ChatComposer';
+import { FileTypeIcon } from './FileTypeIcon';
 import { FormattedText } from './FormattedText';
 
 interface AttachmentDraft {
@@ -126,13 +130,8 @@ interface SuperAgentWorkspaceProps {
   onJumpToRoleSample?: (targetRole: WorkbenchRole) => void;
   guidedAnchor?: { stepId: string; stepTitle: string; nonce: number } | null;
   onClearGuidedAnchor?: () => void;
+  onStopThinking?: () => void;
 }
-
-const THINKING_PHASES = [
-  '读取流程上下文...',
-  '核验节点与 SLA...',
-  '生成研判建议...',
-];
 
 function ProgressiveAgentText({
   text,
@@ -206,12 +205,12 @@ export function SuperAgentWorkspace({
   onJumpToRoleSample,
   guidedAnchor,
   onClearGuidedAnchor,
+  onStopThinking,
 }: SuperAgentWorkspaceProps) {
   const [input, setInput] = useState('');
   const [showLogs, setShowLogs] = useState(false);
   const [logQuery, setLogQuery] = useState('');
   const [showSimulationBar, setShowSimulationBar] = useState(false);
-  const [thinkingIdx, setThinkingIdx] = useState(0);
   const [animatedMsgIds, setAnimatedMsgIds] = useState<Set<string>>(new Set());
   const [anchorPulseActive, setAnchorPulseActive] = useState(false);
   const [autoSimulating, setAutoSimulating] = useState(false);
@@ -233,6 +232,17 @@ export function SuperAgentWorkspace({
     useState<PreviewableAttachment | null>(null);
   const chatImageInputRef = useRef<HTMLInputElement>(null);
   const chatFileInputRef = useRef<HTMLInputElement>(null);
+  const activeUploadPromiseRef = useRef<Promise<void> | null>(null);
+  const pendingAttachmentsRef = useRef<ChatAttachment[]>([]);
+  pendingAttachmentsRef.current = pendingAttachments;
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Inline Approver Card state
   const [approvalComment, setApprovalComment] = useState('');
@@ -308,17 +318,6 @@ export function SuperAgentWorkspace({
       });
     }
   }, [messages, workflow.id]);
-
-  useEffect(() => {
-    if (!sending) {
-      setThinkingIdx(0);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setThinkingIdx((prev) => (prev + 1) % THINKING_PHASES.length);
-    }, 850);
-    return () => window.clearInterval(timer);
-  }, [sending]);
 
   useEffect(() => {
     if (!guidedAnchor) return;
@@ -623,19 +622,123 @@ export function SuperAgentWorkspace({
 
     if (accepted.length > 0) {
       setProcessingUpload(true);
-      try {
-        const settled = await Promise.allSettled(accepted.map((f) => buildChatAttachment(f)));
-        const built = settled.flatMap((result, index) => {
-          if (result.status === 'fulfilled') return [result.value];
-          warnings.push(`「${accepted[index].name}」读取失败，请重试`);
-          return [];
-        });
-        if (built.length > 0) {
-          setPendingAttachments((prev) => [...prev, ...built].slice(0, MAX_CHAT_ATTACHMENTS));
+      const isTestEnv =
+        (typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test') ||
+        (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
+
+      // 1. Immediately create placeholders: first item starts uploading, rest enter queue
+      const initialAttachments: ChatAttachment[] = accepted.map((file, idx) => {
+        const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
+        let previewUrl: string | undefined = undefined;
+        if (isImage && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          try {
+            previewUrl = URL.createObjectURL(file);
+          } catch {
+            // ignore
+          }
         }
-      } finally {
-        setProcessingUpload(false);
-      }
+        const isFirst = idx === 0;
+        return {
+          id: `chat-att-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          name: file.name,
+          kind: isImage ? 'image' : 'file',
+          mimeType: file.type || (isImage ? 'image/png' : 'application/octet-stream'),
+          sizeLabel: formatFileSize(file.size),
+          dataUrl: previewUrl,
+          uploadProgress: isFirst ? 18 : 0,
+          isUploading: true,
+          status: isFirst ? 'uploading' : 'queued',
+        };
+      });
+
+      setPendingAttachments((prev) => [...prev, ...initialAttachments].slice(0, MAX_CHAT_ATTACHMENTS));
+
+      const uploadTask = (async () => {
+        try {
+          const progressSteps = isTestEnv ? [] : [42, 76, 100];
+          const stepInterval = 45;
+
+          // Process sequentially 1-by-1 through the queue
+          for (let i = 0; i < accepted.length; i++) {
+            const targetId = initialAttachments[i].id;
+            const file = accepted[i];
+
+            if (!isMountedRef.current) return;
+            setPendingAttachments((prev) =>
+              prev.map((att) =>
+                att.id === targetId
+                  ? {
+                      ...att,
+                      status: 'uploading',
+                      isUploading: true,
+                      uploadProgress: Math.max(20, att.uploadProgress ?? 20),
+                    }
+                  : att
+              )
+            );
+
+            const buildPromise = buildChatAttachment(file)
+              .then((built) => ({ status: 'fulfilled' as const, value: built }))
+              .catch((err) => ({ status: 'rejected' as const, reason: err }));
+
+            for (const pct of progressSteps) {
+              await new Promise((resolve) => setTimeout(resolve, stepInterval));
+              if (!isMountedRef.current) return;
+              setPendingAttachments((prev) =>
+                prev.map((att) =>
+                  att.id === targetId && att.isUploading
+                    ? { ...att, status: 'uploading', uploadProgress: pct }
+                    : att
+                )
+              );
+            }
+
+            const result = await buildPromise;
+            if (!isMountedRef.current) return;
+
+            if (result.status === 'rejected') {
+              warnings.push(`「${file.name}」读取失败，请重试`);
+            }
+
+            setPendingAttachments((prev) =>
+              prev.map((att) => {
+                if (att.id !== targetId) return att;
+                if (result.status === 'fulfilled') {
+                  const built = result.value;
+                  if (att.dataUrl && att.dataUrl.startsWith('blob:') && built.dataUrl && built.dataUrl !== att.dataUrl) {
+                    try {
+                      URL.revokeObjectURL(att.dataUrl);
+                    } catch {
+                      // ignore
+                    }
+                  }
+                  return {
+                    ...built,
+                    id: att.id,
+                    uploadProgress: 100,
+                    isUploading: false,
+                    status: 'ready',
+                  };
+                }
+                return {
+                  ...att,
+                  uploadProgress: 100,
+                  isUploading: false,
+                  status: 'ready',
+                };
+              })
+            );
+          }
+        } finally {
+          if (isMountedRef.current) {
+            setProcessingUpload(false);
+          }
+          activeUploadPromiseRef.current = null;
+        }
+      })();
+
+      activeUploadPromiseRef.current = uploadTask;
+      await uploadTask;
     }
 
     if (warnings.length > 0) {
@@ -669,14 +772,18 @@ export function SuperAgentWorkspace({
 
   const submitChatMessage = async () => {
     const trimmed = input.trim();
-    if ((!trimmed && pendingAttachments.length === 0) || sending || processingUpload) {
+    if ((!trimmed && pendingAttachmentsRef.current.length === 0) || sending) {
       return;
     }
     const outgoingText = trimmed;
-    const outgoingAttachments = pendingAttachments;
     setInput('');
-    setPendingAttachments([]);
     setComposerExpanded(false);
+
+    if (activeUploadPromiseRef.current) {
+      await activeUploadPromiseRef.current;
+    }
+    const outgoingAttachments = pendingAttachmentsRef.current;
+    setPendingAttachments([]);
     // 不在这里清掉上传提示：如果附件因超限/读取失败被拒，用户发送后仍要看到原因。
     await onSendMessage(
       workflow.id,
@@ -687,8 +794,11 @@ export function SuperAgentWorkspace({
 
   // 快捷问题/快捷入口也走同一套发送逻辑，已上传的附件不能被丢掉。
   const submitPrompt = async (prompt: string) => {
-    if (sending || processingUpload) return;
-    const outgoingAttachments = pendingAttachments;
+    if (sending) return;
+    if (activeUploadPromiseRef.current) {
+      await activeUploadPromiseRef.current;
+    }
+    const outgoingAttachments = pendingAttachmentsRef.current;
     setPendingAttachments([]);
     // 同上：附件失败原因保留到用户主动关闭或重新选择文件。
     await onSendMessage(
@@ -1941,32 +2051,67 @@ export function SuperAgentWorkspace({
           if (isMine) {
             const attachments = msg.attachments ?? [];
             const hasAttachments = attachments.length > 0;
-            const imageAtts = attachments.filter((a) => a.kind === 'image' && a.dataUrl);
-            const fileAtts = attachments.filter((a) => a.kind === 'file' || !a.dataUrl);
+            const imageAtts = attachments.filter((a) => isImageAttachment(a));
+            const fileAtts = attachments.filter((a) => !isImageAttachment(a));
             const hasHeaderBody = Boolean(msg.stepSimulation || msg.content);
+            const isPendingMsg = msg.status === 'sending' || msg.id.startsWith('u-pending-');
+            const isErrorMsg = msg.status === 'error';
+
+            const hasQueueStatus = attachments.some(
+              (a) => a.status === 'queued' || a.status === 'uploading' || a.status === 'ready'
+            );
+            const readyCount = attachments.filter((a) => a.status === 'ready').length;
+            const activeIdx = attachments.findIndex((a) => a.status === 'uploading');
+            const queuedCount = attachments.filter((a) => a.status === 'queued').length;
 
             return (
               <div
                 key={msg.id}
                 data-message-id={msg.id}
                 data-author-role={msg.ownerRole}
-                className="flex flex-col items-end animate-message-enter"
+                data-message-status={msg.status || (isPendingMsg ? 'sending' : 'sent')}
+                className={`flex flex-col items-end ${
+                  isPendingMsg ? 'animate-bubble-send-up' : 'animate-message-enter'
+                }`}
               >
                 <div className="flex items-center gap-1.5 mb-1 text-[11px] text-t-muted">
-                  <span>我</span>
+                  <span className="font-semibold text-t-text">我</span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">{msg.timestamp}</span>
+                  {isPendingMsg ? (
+                    <span className="inline-flex items-center gap-1 text-t-accent font-medium px-2 py-0.5 rounded-full bg-t-accent-soft text-[10px] shadow-2xs border border-t-accent-border/50">
+                      <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0 text-t-accent" />
+                      <span>
+                        {hasAttachments && hasQueueStatus && (activeIdx >= 0 || queuedCount > 0)
+                          ? `排队上传 ${Math.min(attachments.length, activeIdx >= 0 ? activeIdx + 1 : readyCount)}/${attachments.length}...`
+                          : '发送中...'}
+                      </span>
+                    </span>
+                  ) : isErrorMsg ? (
+                    <span className="inline-flex items-center gap-1 text-t-danger font-medium px-2 py-0.5 rounded-full bg-t-danger-soft text-[10px] border border-t-danger-border/50">
+                      <span>发送异常</span>
+                    </span>
+                  ) : (
+                    <span className="font-mono tabular-nums">{msg.timestamp}</span>
+                  )}
+                  {(isPendingMsg || isErrorMsg) && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{msg.timestamp}</span>
+                    </>
+                  )}
                 </div>
                 <div
                   className={`max-w-[min(86%,540px)] @[720px]/chat:max-w-[min(80%,800px)] rounded-2xl rounded-tr-sm text-[13px] leading-relaxed transition-all duration-300 ${
                     hasAttachments
                       ? 'overflow-hidden border shadow-[0_2px_10px_-3px_rgba(15,23,42,0.10)]'
                       : 'px-3.5 py-2.5 bg-t-cta text-white shadow-[0_1px_3px_rgba(15,23,42,0.12)]'
-                  }`}
+                  } ${isPendingMsg ? 'ring-2 ring-t-accent/25 border-t-accent/40 shadow-sm' : ''}`}
                   style={
                     hasAttachments
                       ? {
-                          borderColor: 'color-mix(in srgb, var(--t-accent) 18%, var(--t-border))',
+                          borderColor: isPendingMsg
+                            ? 'var(--t-accent)'
+                            : 'color-mix(in srgb, var(--t-accent) 18%, var(--t-border))',
                         }
                       : undefined
                   }
@@ -2016,8 +2161,15 @@ export function SuperAgentWorkspace({
                           tone="inverse"
                         />
                       ) : hasAttachments ? (
-                        <div className="text-[12px] font-medium text-white/90">
-                          已发送 {attachments.length} 份材料
+                        <div className="text-[12px] font-medium text-white/90 flex items-center gap-1.5">
+                          {isPendingMsg && <Loader2 className="w-3 h-3 animate-spin text-white/80" />}
+                          <span>
+                            {isPendingMsg
+                              ? attachments.length > 1
+                                ? `排队上传并同步 ${readyCount}/${attachments.length} 份材料`
+                                : '正在上传并同步材料'
+                              : `已发送 ${attachments.length} 份材料`}
+                          </span>
                         </div>
                       ) : null}
                     </div>
@@ -2040,32 +2192,108 @@ export function SuperAgentWorkspace({
                               : 'grid grid-cols-2 @[640px]/chat:grid-cols-3 gap-2'
                           }
                         >
-                          {imageAtts.map((att) => (
-                            <button
-                              key={att.id}
-                              type="button"
-                              onClick={() => setPreviewAttachment(att)}
-                              className={`group relative overflow-hidden rounded-xl border border-t-border bg-t-surface text-left hover:border-t-accent transition-all cursor-pointer shadow-2xs ${
-                                imageAtts.length === 1 ? 'w-48' : 'w-full'
-                              }`}
-                              title={`点击查看大图：${att.name}`}
-                            >
-                              <div className="relative aspect-[16/10] w-full bg-t-elevated overflow-hidden">
-                                <img
-                                  src={att.dataUrl}
-                                  alt={att.name}
-                                  className="w-full h-full object-cover block transition-transform duration-200 group-hover:scale-[1.03]"
-                                />
-                                <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
-                                  <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-[11px] text-t-text-2 bg-t-surface border-t border-t-border/75">
-                                <span className="truncate font-medium">{att.name}</span>
-                                <Eye className="w-3 h-3 shrink-0 text-t-muted group-hover:text-t-accent transition-colors" />
-                              </div>
-                            </button>
-                          ))}
+                          {imageAtts.map((att) => {
+                            const attState = isPendingMsg
+                              ? att.status ?? (hasQueueStatus ? 'ready' : 'uploading')
+                              : 'sent';
+                            const isTileQueued = attState === 'queued';
+                            const isTileUploading = attState === 'uploading';
+                            const isTileReady = isPendingMsg && attState === 'ready';
+                            const pct = Math.min(100, Math.max(12, Math.round(att.uploadProgress ?? 45)));
+
+                            return (
+                              <button
+                                key={att.id}
+                                type="button"
+                                onClick={() => setPreviewAttachment(att)}
+                                className={`group relative overflow-hidden rounded-xl border border-t-border bg-t-surface text-left hover:border-t-accent transition-all cursor-pointer shadow-2xs ${
+                                  imageAtts.length === 1 ? 'w-48' : 'w-full'
+                                }`}
+                                title={`点击查看大图：${att.name}`}
+                              >
+                                <div className="relative aspect-[16/10] w-full bg-t-elevated overflow-hidden">
+                                  {att.dataUrl ? (
+                                    <img
+                                      src={att.dataUrl}
+                                      alt={att.name}
+                                      className={`w-full h-full object-cover block transition-all duration-200 group-hover:scale-[1.03] ${
+                                        isTileQueued ? 'opacity-55' : ''
+                                      }`}
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-t-elevated/70 text-t-muted">
+                                      <FileTypeIcon kind="image" className="w-7 h-7 opacity-85" />
+                                      <span className="text-[10px] font-mono tabular-nums text-t-muted/90">
+                                        {att.sizeLabel}
+                                      </span>
+                                    </div>
+                                  )}
+                                  <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                                    <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+                                  </span>
+
+                                  {isTileQueued && (
+                                    <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px] flex flex-col items-center justify-center text-white z-10">
+                                      <Clock className="w-4 h-4 text-white/90 mb-0.5" />
+                                      <span className="text-[10px] font-medium tracking-tight text-white/95">
+                                        排队中
+                                      </span>
+                                    </div>
+                                  )}
+
+                                  {isTileUploading && (
+                                    <div className="absolute inset-0 bg-black/55 backdrop-blur-[1.5px] flex flex-col items-center justify-center text-white z-10">
+                                      <div className="relative w-9 h-9 flex items-center justify-center">
+                                        <svg className="w-9 h-9 -rotate-90 transform" viewBox="0 0 32 32">
+                                          <circle
+                                            cx="16"
+                                            cy="16"
+                                            r="12"
+                                            stroke="currentColor"
+                                            strokeWidth="2.5"
+                                            fill="transparent"
+                                            className="text-white/25"
+                                          />
+                                          <circle
+                                            cx="16"
+                                            cy="16"
+                                            r="12"
+                                            stroke="currentColor"
+                                            strokeWidth="2.5"
+                                            fill="transparent"
+                                            strokeDasharray={75.4}
+                                            strokeDashoffset={75.4 - (75.4 * pct) / 100}
+                                            strokeLinecap="round"
+                                            className="text-white transition-all duration-150 ease-out"
+                                          />
+                                        </svg>
+                                        <span className="absolute text-[9px] font-mono font-bold tabular-nums text-white">
+                                          {pct}%
+                                        </span>
+                                      </div>
+                                      <span className="text-[9px] text-white/95 mt-0.5 tracking-tight font-medium">
+                                        上传中
+                                      </span>
+                                    </div>
+                                  )}
+
+                                  {isTileReady && (
+                                    <div
+                                      title="已上传"
+                                      className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-emerald-500/95 backdrop-blur-xs text-white flex items-center justify-center shadow-xs ring-1 ring-white/30 z-10"
+                                    >
+                                      <Check className="w-3 h-3 stroke-[2.5]" />
+                                      <span className="sr-only">已上传</span>
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-[11px] text-t-text-2 bg-t-surface border-t border-t-border/75">
+                                  <span className="truncate font-medium">{att.name}</span>
+                                  <Eye className="w-3 h-3 shrink-0 text-t-muted group-hover:text-t-accent transition-colors" />
+                                </div>
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
 
@@ -2077,45 +2305,80 @@ export function SuperAgentWorkspace({
                               : 'flex flex-wrap gap-1.5'
                           }
                         >
-                          {fileAtts.map((att) => (
-                            <div
-                              key={att.id}
-                              className={`group/file flex items-center justify-between gap-1 rounded-lg border border-t-border/90 bg-t-surface/95 text-t-text hover:border-t-accent hover:bg-t-accent-soft/30 text-xs max-w-full transition-colors shadow-2xs ${
-                                fileAtts.length >= 2 ? 'w-full min-w-0' : 'inline-flex'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => setPreviewAttachment(att)}
-                                className="flex flex-1 items-center gap-1.5 px-2.5 py-1.5 min-w-0 cursor-pointer text-left"
-                                title="点击查看附件预览"
+                          {fileAtts.map((att) => {
+                            const attState = isPendingMsg
+                              ? att.status ?? (hasQueueStatus ? 'ready' : 'uploading')
+                              : 'sent';
+                            const isFileQueued = attState === 'queued';
+                            const isFileUploading = attState === 'uploading';
+                            const isFileReady = isPendingMsg && attState === 'ready';
+                            const pct = Math.min(100, Math.max(12, Math.round(att.uploadProgress ?? 45)));
+
+                            return (
+                              <div
+                                key={att.id}
+                                className={`group/file relative overflow-hidden flex items-center justify-between gap-1 rounded-lg border border-t-border/90 bg-t-surface/95 text-t-text hover:border-t-accent hover:bg-t-accent-soft/30 text-xs max-w-full transition-colors shadow-2xs ${
+                                  fileAtts.length >= 2 ? 'w-full min-w-0' : 'inline-flex'
+                                } ${isFileQueued ? 'opacity-75' : ''}`}
                               >
-                                <AttachmentTypeIcon
-                                  name={att.name}
-                                  mimeType={att.mimeType}
-                                  className="w-4 h-4"
-                                />
-                                <span className="truncate font-medium text-t-text">
-                                  {att.name}
-                                </span>
-                                <span className="ml-auto pl-1 text-[11px] font-mono shrink-0 text-t-muted">
-                                  {att.sizeLabel}
-                                </span>
-                                <Eye className="w-3 h-3 shrink-0 text-t-muted group-hover/file:text-t-accent transition-colors" />
-                              </button>
-                              {att.dataUrl && (
-                                <a
-                                  href={att.dataUrl}
-                                  download={att.name}
-                                  className="mr-1 p-1 rounded-md transition-colors shrink-0 text-t-muted hover:text-t-accent hover:bg-t-elevated"
-                                  title={`下载 ${att.name}`}
-                                  aria-label={`下载 ${att.name}`}
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewAttachment(att)}
+                                  className="flex flex-1 items-center gap-1.5 px-2.5 py-1.5 min-w-0 cursor-pointer text-left"
+                                  title="点击查看附件预览"
                                 >
-                                  <Download className="w-3.5 h-3.5" />
-                                </a>
-                              )}
-                            </div>
-                          ))}
+                                  <AttachmentTypeIcon
+                                    name={att.name}
+                                    mimeType={att.mimeType}
+                                    className="w-4 h-4"
+                                  />
+                                  <span className="truncate font-medium text-t-text">
+                                    {att.name}
+                                  </span>
+                                  <span className="ml-auto pl-1 text-[11px] font-mono shrink-0 text-t-muted">
+                                    {att.sizeLabel}
+                                  </span>
+                                  {isFileQueued ? (
+                                    <span className="inline-flex items-center gap-1 text-[10px] text-t-muted font-mono shrink-0 ml-1">
+                                      <Clock className="w-2.5 h-2.5" />
+                                      <span>排队中</span>
+                                    </span>
+                                  ) : isFileUploading ? (
+                                    <span className="inline-flex items-center gap-1 text-[10px] text-t-accent font-mono shrink-0 ml-1">
+                                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                      <span>{pct}%</span>
+                                    </span>
+                                  ) : isFileReady ? (
+                                    <span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-medium shrink-0 ml-1">
+                                      <CheckCircle2 className="w-2.5 h-2.5" />
+                                      <span>已上传</span>
+                                    </span>
+                                  ) : (
+                                    <Eye className="w-3 h-3 shrink-0 text-t-muted group-hover/file:text-t-accent transition-colors" />
+                                  )}
+                                </button>
+                                {att.dataUrl && (
+                                  <a
+                                    href={att.dataUrl}
+                                    download={att.name}
+                                    className="mr-1 p-1 rounded-md transition-colors shrink-0 text-t-muted hover:text-t-accent hover:bg-t-elevated"
+                                    title={`下载 ${att.name}`}
+                                    aria-label={`下载 ${att.name}`}
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                                {isFileUploading && (
+                                  <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-black/5 dark:bg-white/10">
+                                    <div
+                                      className="h-full bg-t-accent transition-all duration-150"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -2247,47 +2510,60 @@ export function SuperAgentWorkspace({
 
                 {msg.attachments && msg.attachments.length > 0 && (
                   <div className="mt-2.5 space-y-2">
-                    {msg.attachments.some((a) => a.kind === 'image' && a.dataUrl) && (
+                    {msg.attachments.some((a) => isImageAttachment(a)) && (
                       <div className="flex flex-wrap gap-2">
                         {msg.attachments
-                          .filter((a) => a.kind === 'image' && a.dataUrl)
+                          .filter((a) => isImageAttachment(a))
                           .map((att) => (
                             <button
                               key={att.id}
                               type="button"
                               onClick={() => setPreviewAttachment(att)}
-                              className={`group relative overflow-hidden rounded-md border text-left cursor-pointer ${
+                              className={`group relative overflow-hidden rounded-xl border text-left cursor-pointer w-44 shadow-2xs transition-all hover:border-t-accent ${
                                 isMine
                                   ? 'border-white/30 bg-black/10'
                                   : 'border-t-border bg-t-surface'
                               }`}
                               title={`点击查看大图：${att.name}`}
                             >
-                              <img
-                                src={att.dataUrl}
-                                alt={att.name}
-                                className="w-36 h-28 object-cover block transition-transform duration-200 group-hover:scale-105"
-                              />
-                              <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-                                <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-                              </span>
-                              <span
-                                className={`flex items-center gap-1 px-2 py-0.5 text-[11px] ${
-                                  isMine ? 'text-white/90 bg-black/25' : 'text-t-text-2 bg-t-shell'
+                              <div className="relative aspect-[16/10] w-full bg-t-elevated overflow-hidden">
+                                {att.dataUrl ? (
+                                  <img
+                                    src={att.dataUrl}
+                                    alt={att.name}
+                                    className="w-full h-full object-cover block transition-transform duration-200 group-hover:scale-[1.03]"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-t-elevated/70 text-t-muted">
+                                    <FileTypeIcon kind="image" className="w-7 h-7 opacity-85" />
+                                    <span className="text-[10px] font-mono tabular-nums text-t-muted/90">
+                                      {att.sizeLabel}
+                                    </span>
+                                  </div>
+                                )}
+                                <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                                  <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+                                </span>
+                              </div>
+                              <div
+                                className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-[11px] border-t ${
+                                  isMine
+                                    ? 'text-white/90 bg-black/25 border-white/15'
+                                    : 'text-t-text-2 bg-t-surface border-t-border/75'
                                 }`}
                               >
-                                <span className="max-w-[144px] truncate">{att.name}</span>
-                                <Eye className="w-2.5 h-2.5 shrink-0 opacity-60" />
-                              </span>
+                                <span className="truncate font-medium">{att.name}</span>
+                                <Eye className="w-3 h-3 shrink-0 text-t-muted group-hover:text-t-accent transition-colors" />
+                              </div>
                             </button>
                           ))}
                       </div>
                     )}
 
-                    {msg.attachments.some((a) => a.kind === 'file' || !a.dataUrl) && (
+                    {msg.attachments.some((a) => !isImageAttachment(a)) && (
                       <div className="flex flex-wrap gap-1.5">
                         {msg.attachments
-                          .filter((a) => a.kind === 'file' || !a.dataUrl)
+                          .filter((a) => !isImageAttachment(a))
                           .map((att) => (
                             <div
                               key={att.id}
@@ -2387,6 +2663,31 @@ export function SuperAgentWorkspace({
                   </div>
                 )}
 
+                {msg.pausedTrace && (
+                  <div
+                    data-testid="agent-paused-trace"
+                    className="mt-2 pt-2 border-t border-t-border/70 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-t-text-3"
+                  >
+                    <span className="inline-flex items-center gap-1 font-medium text-t-text-2">
+                      <Pause className="w-3 h-3 text-t-muted shrink-0" />
+                      <span>已暂停思考</span>
+                    </span>
+                    <span aria-hidden="true" className="text-t-muted/50">·</span>
+                    <span>停在：{msg.pausedTrace.stoppedPhase}</span>
+                    {msg.pausedTrace.totalAttachments ? (
+                      <>
+                        <span aria-hidden="true" className="text-t-muted/50">·</span>
+                        <span className="font-mono tabular-nums">
+                          已读 {msg.pausedTrace.readAttachmentNames?.length ?? 0}/{msg.pausedTrace.totalAttachments} 份材料
+                        </span>
+                      </>
+                    ) : null}
+                    <span className="ml-auto font-mono tabular-nums text-t-muted">
+                      {msg.pausedTrace.elapsedLabel}
+                    </span>
+                  </div>
+                )}
+
                 {/* The action card belongs to the turn addressed to me, and disappears once the turn is answered. */}
                 {isLatestAgentMsg && cardMessageId === msg.id && !autoSimulating && (
                   <div data-slot="turn-action-card">
@@ -2454,24 +2755,30 @@ export function SuperAgentWorkspace({
           </div>
         )}
 
-        {sending && (
-          <div className="flex items-start gap-2.5 animate-message-enter">
-            <AgentBotAvatar
+        {sending && (() => {
+          const lastVisibleMsg = visibleMessages[visibleMessages.length - 1];
+          const activeTurnAttachments =
+            lastVisibleMsg?.role === 'user' ? lastVisibleMsg.attachments ?? [] : [];
+          const isUploadingTurnAttachments = Boolean(
+            lastVisibleMsg?.role === 'user' &&
+              lastVisibleMsg.status !== 'sent' &&
+              (lastVisibleMsg.status === 'sending' ||
+                lastVisibleMsg.id.startsWith('u-pending-') ||
+                activeTurnAttachments.some(
+                  (a) => a.status === 'queued' || a.status === 'uploading'
+                ))
+          );
+
+          return (
+            <AgentThinkingCard
               agentId={workflow.superAgent.agentId}
               agentName={workflow.superAgent.name}
-              size={32}
-              thinking
+              attachments={activeTurnAttachments}
+              isUploadingAttachments={isUploadingTurnAttachments}
+              contextLabel={currentStation.title}
             />
-            <div className="px-3 py-2 rounded-2xl rounded-tl-sm bg-t-accent-soft border border-t-accent-border flex items-center gap-2.5 text-xs text-t-text">
-              <div className="flex items-end gap-0.5 h-3.5" aria-hidden="true">
-                <span className="w-1 h-3 rounded-full bg-t-accent animate-ai-eq-1" />
-                <span className="w-1 h-3.5 rounded-full bg-t-accent animate-ai-eq-2" />
-                <span className="w-1 h-2.5 rounded-full bg-t-accent animate-ai-eq-3" />
-              </div>
-              <span className="font-medium">{THINKING_PHASES[thinkingIdx]}</span>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {chatError && (
           <div className="px-3 py-2 rounded-md bg-t-danger-soft border border-t-danger-border text-xs text-t-danger flex items-center justify-between gap-2">
@@ -2508,6 +2815,8 @@ export function SuperAgentWorkspace({
             : '询问进展、下发指令或上传附件...'
         }
         disabled={sending}
+        thinking={sending}
+        onStopThinking={onStopThinking}
         processingUpload={processingUpload}
         quickPrompts={quickPromptsForRole}
         pendingAttachments={pendingAttachments}
