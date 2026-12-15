@@ -13,6 +13,7 @@ import {
   listContracts,
   listDecisions,
   resetLegalState,
+  updateClauseFixStatus,
 } from './legal';
 
 describe('legal cockpit data', () => {
@@ -68,12 +69,18 @@ describe('legal cockpit data', () => {
     expect(retro.failReasons.length).toBeGreaterThanOrEqual(3);
     expect(getDecisionLedger().length).toBeGreaterThanOrEqual(4);
   });
-  it('clears legal decisions when the demo data is reset', () => {
+  it('clears legal decisions and clause fix statuses when the demo data is reset', () => {
     const target = listContracts('mandatory')[0];
     decideContract(target.id, 'sue');
     expect(listContracts('mandatory')).toHaveLength(2);
+
+    const firstClause = getLegalRetro().clauseFixes[0].clause;
+    updateClauseFixStatus(firstClause, '已修订');
+    expect(getLegalRetro().clauseFixes.find((c) => c.clause === firstClause)?.status).toBe('已修订');
+
     resetLegalState();
     expect(listContracts('mandatory')).toHaveLength(3);
     expect(listContracts('decided')).toHaveLength(2);
+    expect(getLegalRetro().clauseFixes.find((c) => c.clause === firstClause)?.status).toBe('待修订');
   });
 });

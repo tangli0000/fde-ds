@@ -246,7 +246,7 @@ interface TopAnalyticsSectionProps {
 }
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = (angleDeg * Math.PI) / 180;
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
   return {
     x: cx + r * Math.cos(rad),
     y: cy + r * Math.sin(rad),
@@ -260,9 +260,10 @@ function describeArc(
   startAngle: number,
   endAngle: number
 ): string {
+  const safeSpan = Math.max(0.5, Math.min(359.5, endAngle - startAngle));
   const start = polarToCartesian(cx, cy, r, startAngle);
-  const end = polarToCartesian(cx, cy, r, endAngle);
-  const largeArc = endAngle - startAngle <= 180 ? '0' : '1';
+  const end = polarToCartesian(cx, cy, r, startAngle + safeSpan);
+  const largeArc = safeSpan <= 180 ? '0' : '1';
   return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
 }
 
@@ -277,6 +278,8 @@ function TopAnalyticsSection({
   onSelectWorkflow,
 }: TopAnalyticsSectionProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [hoveredGaugeKey, setHoveredGaugeKey] = useState<string | null>(null);
+  const [rowMouseX, setRowMouseX] = useState<number | null>(null);
   const svgUid = useId().replace(/:/g, '');
 
   const scaleMax = useMemo(() => {
@@ -299,9 +302,16 @@ function TopAnalyticsSection({
     return [0, q1, q2, q3, scaleMax];
   }, [scaleMax]);
 
-  const totalScope = Math.max(overview.myTotalCount, overview.pendingCount + overview.blockedCount, 1);
+  const totalScope = Math.max(
+    overview.myTotalCount,
+    overview.pendingCount + overview.blockedCount,
+    1
+  );
   const blockedPct = Math.min(100, Math.round((overview.blockedCount / totalScope) * 100));
-  const pendingPct = Math.min(100 - blockedPct, Math.round((overview.pendingCount / totalScope) * 100));
+  const pendingPct = Math.min(
+    100 - blockedPct,
+    Math.round((overview.pendingCount / totalScope) * 100)
+  );
   const healthyPct = Math.max(0, 100 - blockedPct - pendingPct);
 
   const avgDwellHours = useMemo(() => {
@@ -341,32 +351,60 @@ function TopAnalyticsSection({
     [bottleneckAgents]
   );
 
-  // Build 240-degree precision gauge segments (start 150deg, end 390deg)
-  const gaugeSegments = useMemo(() => {
-    const startDeg = 150;
-    const totalSweep = 240;
+  // Dual-arc 250-degree precision telemetry gauge (top-centered -125deg to +125deg)
+  const gaugeGeometry = useMemo(() => {
+    const startDeg = -125;
+    const totalSweep = 250;
+    const cx = 74;
+    const cy = 68;
+    const outerR = 54;
+    const innerR = 42;
+
     const raw = [
       { key: 'healthy', pct: healthyPct, color: 'var(--t-ok)', label: '正常流转' },
       { key: 'pending', pct: pendingPct, color: 'var(--t-accent)', label: '待我处理' },
       { key: 'blocked', pct: blockedPct, color: 'var(--t-danger)', label: '异常阻塞' },
     ].filter((s) => s.pct > 0);
 
-    const gapDeg = raw.length > 1 ? 4 : 0;
+    const gapDeg = raw.length > 1 ? 4.5 : 0;
     const usableSweep = totalSweep - gapDeg * Math.max(0, raw.length - 1);
     const pctSum = raw.reduce((s, r) => s + r.pct, 0) || 100;
 
     let cursor = startDeg;
-    return raw.map((seg, idx) => {
-      const span = Math.max(3, (seg.pct / pctSum) * usableSweep);
+    const segments = raw.map((seg, idx) => {
+      const span = Math.max(4, (seg.pct / pctSum) * usableSweep);
       const sAngle = cursor;
-      const eAngle = idx === raw.length - 1 ? startDeg + totalSweep : Math.min(startDeg + totalSweep, sAngle + span);
+      const eAngle =
+        idx === raw.length - 1
+          ? startDeg + totalSweep
+          : Math.min(startDeg + totalSweep, sAngle + span);
       cursor = eAngle + gapDeg;
       return {
         ...seg,
-        d: describeArc(60, 50, 39, sAngle, eAngle),
+        d: describeArc(cx, cy, outerR, sAngle, eAngle),
       };
     });
+
+    const clampedHealthy = Math.max(2, Math.min(100, healthyPct));
+    const innerEnd = startDeg + (clampedHealthy / 100) * totalSweep;
+
+    return {
+      startDeg,
+      totalSweep,
+      cx,
+      cy,
+      outerR,
+      innerR,
+      segments,
+      outerTrackD: describeArc(cx, cy, outerR, startDeg, startDeg + totalSweep),
+      innerTrackD: describeArc(cx, cy, innerR, startDeg, startDeg + totalSweep),
+      innerFillD: describeArc(cx, cy, innerR, startDeg, innerEnd),
+    };
   }, [blockedPct, healthyPct, pendingPct]);
+
+  const activeGaugeSeg = hoveredGaugeKey
+    ? gaugeGeometry.segments.find((s) => s.key === hoveredGaugeKey) ?? null
+    : null;
 
   // Quadrant scaling for Agent 4D Scatter/Bubble chart
   const quadScale = useMemo(() => {
@@ -437,47 +475,66 @@ function TopAnalyticsSection({
   const avgDwellPct = Math.min(97, Math.max(3, (avgDwellHours / scaleMax) * 100));
 
   return (
-    <section
-      aria-label="瓶颈停留分析"
-      className="bg-t-surface border-b border-t-border px-6 py-3.5"
-    >
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 xl:gap-0 items-stretch">
-        {/* Left Column (5/12): Compact Precision Arc Gauge + Unified Left-Aligned 3-Col KPIs + Micro-Donuts + Compact Sentry */}
+    <div className="px-4 sm:px-6 pt-4">
+      <section
+        aria-label="瓶颈停留分析"
+        className="rounded-xl border border-t-border bg-t-surface overflow-hidden grid grid-cols-1 xl:grid-cols-12 divide-y xl:divide-y-0 xl:divide-x divide-t-border"
+      >
+        {/* Left Column (5/12): Precision Engineering Command Deck */}
         <div
           data-testid="kanban-overview-left"
-          className="xl:col-span-5 xl:pr-6 xl:border-r xl:border-t-border flex flex-col justify-between gap-2.5"
+          className="xl:col-span-5 flow-canvas-dots flex flex-col justify-between"
         >
-          <div className="space-y-2.5">
+          <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3.5">
+            {/* Header Row */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold tracking-tight text-t-text">
+                <span className="text-[13px] font-semibold tracking-tight text-t-text">
                   队列运行态势
                 </span>
-                <span className="text-[11px] text-t-muted">·</span>
                 <span className="text-[11px] font-mono tabular-nums text-t-muted">
                   我的队列 {overview.myTotalCount}
                 </span>
               </div>
               <span className="text-[11px] font-mono tabular-nums text-t-muted">
                 均值偏差{' '}
-                <span className={avgDeltaHours > 0 ? 'text-t-danger font-semibold' : 'text-t-ok font-semibold'}>
+                <span
+                  className={
+                    avgDeltaHours > 0
+                      ? 'text-t-danger font-semibold'
+                      : 'text-t-ok font-semibold'
+                  }
+                >
                   {avgDeltaHours > 0 ? `+${avgDeltaHours}` : avgDeltaHours}h
                 </span>
               </span>
             </div>
 
-            {/* Hero Focal Anchor: 240° Precision Arc Gauge + Consistently Left-Aligned 3-Column KPI Strip */}
+            {/* Hero Focal Anchor: Dual-Arc Telemetry Gauge + Crisp 3-Col KPI Readout */}
             <div
               data-testid="kanban-overview-hero"
-              className="flex flex-col sm:flex-row items-center gap-4 py-0.5"
+              className="flex flex-col sm:flex-row items-center gap-4 py-1"
             >
-              {/* SVG Precision Arc Gauge */}
-              <div className="relative w-[108px] h-[80px] shrink-0 flex items-center justify-center">
-                <svg viewBox="0 0 120 88" className="w-full h-full overflow-visible" aria-hidden="true">
-                  {/* Subtle radial tick marks */}
-                  {[150, 210, 270, 330, 390].map((deg) => {
-                    const p1 = polarToCartesian(60, 50, 29, deg);
-                    const p2 = polarToCartesian(60, 50, 31.5, deg);
+              <div className="relative w-[144px] h-[116px] shrink-0 flex items-center justify-center">
+                <svg
+                  viewBox="0 0 148 122"
+                  className="w-full h-full overflow-visible"
+                  aria-hidden="true"
+                >
+                  {/* Precision calibration ticks */}
+                  {[-125, -75, -25, 25, 75, 125].map((deg) => {
+                    const p1 = polarToCartesian(
+                      gaugeGeometry.cx,
+                      gaugeGeometry.cy,
+                      gaugeGeometry.outerR + 7.5,
+                      deg
+                    );
+                    const p2 = polarToCartesian(
+                      gaugeGeometry.cx,
+                      gaugeGeometry.cy,
+                      gaugeGeometry.outerR + 10.5,
+                      deg
+                    );
                     return (
                       <line
                         key={deg}
@@ -486,104 +543,160 @@ function TopAnalyticsSection({
                         x2={p2.x}
                         y2={p2.y}
                         stroke="var(--t-border-strong)"
-                        strokeWidth="1.1"
+                        strokeWidth="1.2"
                         strokeLinecap="round"
                       />
                     );
                   })}
 
-                  {/* Background base arc */}
+                  {/* Outer base track */}
                   <path
-                    d={describeArc(60, 50, 39, 150, 390)}
+                    d={gaugeGeometry.outerTrackD}
                     fill="none"
                     stroke="var(--t-elevated)"
-                    strokeWidth="6.5"
+                    strokeWidth="7.5"
                     strokeLinecap="round"
                   />
 
-                  {/* Segmented proportion arcs */}
-                  {gaugeSegments.map((seg) => (
-                    <path
-                      key={seg.key}
-                      d={seg.d}
-                      fill="none"
-                      stroke={seg.color}
-                      strokeWidth="6.5"
-                      strokeLinecap="round"
-                    />
-                  ))}
+                  {/* Outer segmented arcs */}
+                  {gaugeGeometry.segments.map((seg) => {
+                    const isActive = hoveredGaugeKey === seg.key;
+                    const isDimmed = hoveredGaugeKey !== null && !isActive;
+                    return (
+                      <path
+                        key={seg.key}
+                        d={seg.d}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth={isActive ? '9.5' : '7.5'}
+                        strokeLinecap="round"
+                        style={{
+                          opacity: isDimmed ? 0.3 : 1,
+                          transition: 'opacity 160ms ease, stroke-width 160ms ease',
+                          cursor: 'pointer',
+                        }}
+                        onMouseEnter={() => setHoveredGaugeKey(seg.key)}
+                        onMouseLeave={() => setHoveredGaugeKey(null)}
+                      />
+                    );
+                  })}
+
+                  {/* Inner queue smoothness gauge track */}
+                  <path
+                    d={gaugeGeometry.innerTrackD}
+                    fill="none"
+                    stroke="var(--t-elevated)"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d={gaugeGeometry.innerFillD}
+                    fill="none"
+                    stroke="var(--t-ok)"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                  />
                 </svg>
 
-                <div className="absolute inset-0 flex flex-col items-center justify-center pt-1.5 pointer-events-none">
-                  <span className="text-[18px] font-bold tracking-tight font-mono tabular-nums text-t-text leading-none">
-                    {healthyPct}%
+                <div className="absolute inset-0 flex flex-col items-center justify-center pt-2 pointer-events-none text-center">
+                  <span className="text-[22px] font-bold tracking-tight font-mono tabular-nums text-t-text leading-none">
+                    {activeGaugeSeg ? `${activeGaugeSeg.pct}%` : `${healthyPct}%`}
                   </span>
-                  <span className="mt-1 text-[9.5px] font-medium text-t-text-3">
-                    队列顺畅率
+                  <span className="mt-1 text-[10px] font-medium text-t-muted leading-tight">
+                    {activeGaugeSeg ? activeGaugeSeg.label : '队列顺畅率'}
+                  </span>
+                  <span className="mt-1 text-[10px] font-mono tabular-nums font-medium text-t-text-3">
+                    在办 {overview.myTotalCount}
                   </span>
                 </div>
               </div>
 
-              {/* Unified Left-Aligned 3-Column KPI Grid (All labels & baseline metrics aligned identically) */}
-              <div className="flex-1 w-full min-w-0 grid grid-cols-3 divide-x divide-t-border/60">
-                <div className="pr-2.5 text-left">
+              {/* 3-Column Telemetry Strip */}
+              <div className="flex-1 w-full min-w-0 grid grid-cols-3 divide-x divide-t-border/75">
+                <div
+                  onMouseEnter={() => setHoveredGaugeKey('blocked')}
+                  onMouseLeave={() => setHoveredGaugeKey(null)}
+                  className="pr-3 text-left cursor-default"
+                >
                   <div className="text-[11px] font-medium text-t-text-3 whitespace-nowrap">
                     异常阻塞
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-1">
-                    <span className="text-[21px] font-bold tracking-tight font-mono tabular-nums text-t-danger leading-none">
+                    <span className="text-[24px] font-bold tracking-tight font-mono tabular-nums text-t-danger leading-none">
                       {overview.blockedCount}
                     </span>
-                    <span className="text-[10.5px] font-mono tabular-nums font-medium text-t-danger/80">
+                    <span className="text-[11px] font-mono tabular-nums font-medium text-t-danger/85">
                       {blockedPct}%
                     </span>
                   </div>
+                  <div className="mt-1 text-[10px] font-mono tabular-nums text-t-muted">
+                    高优处置
+                  </div>
                 </div>
 
-                <div className="px-2.5 text-left">
+                <div
+                  onMouseEnter={() => setHoveredGaugeKey('pending')}
+                  onMouseLeave={() => setHoveredGaugeKey(null)}
+                  className="px-3 text-left cursor-default"
+                >
                   <div className="text-[11px] font-medium text-t-text-3 whitespace-nowrap">
                     待我处理
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-1">
-                    <span className="text-[21px] font-bold tracking-tight font-mono tabular-nums text-t-accent leading-none">
+                    <span className="text-[24px] font-bold tracking-tight font-mono tabular-nums text-t-accent leading-none">
                       {overview.pendingCount}
                     </span>
-                    <span className="text-[10.5px] font-mono tabular-nums font-medium text-t-accent/80">
+                    <span className="text-[11px] font-mono tabular-nums font-medium text-t-accent/85">
                       {pendingPct}%
                     </span>
                   </div>
+                  <div className="mt-1 text-[10px] font-mono tabular-nums text-t-muted">
+                    活跃待办
+                  </div>
                 </div>
 
-                <div className="pl-2.5 text-left">
+                <div
+                  onMouseEnter={() => setHoveredGaugeKey('healthy')}
+                  onMouseLeave={() => setHoveredGaugeKey(null)}
+                  className="pl-3 text-left cursor-default"
+                >
                   <div className="text-[11px] font-medium text-t-text-3 whitespace-nowrap">
                     今日全司流转
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-0.5">
-                    <span className="text-[21px] font-bold tracking-tight font-mono tabular-nums text-t-text leading-none">
+                    <span className="text-[24px] font-bold tracking-tight font-mono tabular-nums text-t-text leading-none">
                       {overview.companyDailyTotal.toLocaleString()}
                     </span>
+                  </div>
+                  <div className="mt-1 text-[10px] font-mono tabular-nums text-t-ok">
+                    顺畅 {healthyPct}%
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Agent Micro-Donut Matrix (Compact borderless tiles) */}
+            {/* Seamless Hairline Agent Matrix (Zero nested cards-within-cards) */}
             {bottleneckAgents.length > 0 && (
-              <div className="pt-2.5 border-t border-t-border/60 space-y-1.5">
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] text-t-muted">
                   <span className="font-medium text-t-text-2">智能体阻塞压力</span>
                   <span className="font-mono tabular-nums">环长=阻塞率 · 点击筛选</span>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {bottleneckAgents.map((agent) => {
+                <div className="grid grid-cols-2 rounded-xl bg-t-surface/90 ring-1 ring-t-border/75 overflow-hidden">
+                  {bottleneckAgents.map((agent, idx) => {
                     const active = activeAgentFilter === agent.agentId;
                     const delta = Number((agent.avgDwellHours - agent.avgExpectedHours).toFixed(1));
                     const totalSafe = Math.max(1, agent.totalCount);
-                    const ringCirc = 2 * Math.PI * 14; // ~87.96
+                    const ringCirc = 2 * Math.PI * 14;
                     const blockedFrac = Math.min(1, agent.blockedCount / totalSafe);
-                    const loadFrac = Math.min(1 - blockedFrac, Math.max(0.12, (agent.totalCount / maxAgentLoad) * 0.65));
+                    const loadFrac = Math.min(
+                      1 - blockedFrac,
+                      Math.max(0.12, (agent.totalCount / maxAgentLoad) * 0.65)
+                    );
                     const blockedArc = blockedFrac * ringCirc;
                     const loadArc = loadFrac * ringCirc;
+                    const isLeftCol = idx % 2 === 0;
+                    const isTopRow = idx < 2 && bottleneckAgents.length > 2;
 
                     return (
                       <button
@@ -608,13 +721,14 @@ function TopAnalyticsSection({
                             mode: 'agent_avg',
                           })
                         }
-                        className={`group/ringcard px-2 py-1.5 rounded-xl flex items-center gap-2 transition-all cursor-pointer text-left ${
+                        className={`group/ringcard px-2.5 py-2 flex items-center gap-2 transition-colors cursor-pointer text-left ${
+                          isLeftCol ? 'border-r border-t-border/60' : ''
+                        } ${isTopRow ? 'border-b border-t-border/60' : ''} ${
                           active
-                            ? 'bg-t-accent-soft/85 ring-1 ring-t-accent/45 text-t-accent'
-                            : 'bg-t-subtle/55 hover:bg-t-elevated/80 text-t-text'
+                            ? 'bg-t-accent-soft/85 text-t-accent'
+                            : 'hover:bg-t-elevated/65 text-t-text'
                         }`}
                       >
-                        {/* Concentric SVG Micro-Donut Ring wrapping Bot Avatar */}
                         <div className="relative w-8 h-8 shrink-0 flex items-center justify-center">
                           <svg
                             viewBox="0 0 34 34"
@@ -667,7 +781,11 @@ function TopAnalyticsSection({
 
                         <div className="flex-1 min-w-0 space-y-0.5">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-[11.5px] font-semibold truncate text-t-text">
+                            <span
+                              className={`text-[11.5px] font-semibold truncate ${
+                                active ? 'text-t-accent' : 'text-t-text'
+                              }`}
+                            >
                               {agent.name}
                             </span>
                             <span
@@ -696,18 +814,20 @@ function TopAnalyticsSection({
                 </div>
               </div>
             )}
-          </div>
 
-          {/* Primary Bottleneck Sentry Callout (Single-line compact hairline strip) */}
-          {topBottleneck && (
-            <div className="pt-2 border-t border-t-border/60">
+            {/* High-Contrast Primary Bottleneck Sentry Callout */}
+            {topBottleneck && (
               <button
                 type="button"
                 onClick={() => onSelectWorkflow(topBottleneck.id)}
-                className="group/spot w-full text-left px-2 py-1 -mx-2 rounded-lg hover:bg-t-subtle flex items-center justify-between gap-2 transition-colors cursor-pointer focus:outline-none"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--t-danger) 5.5%, var(--t-surface))',
+                  borderColor: 'color-mix(in srgb, var(--t-danger) 24%, transparent)',
+                }}
+                className="group/spot w-full text-left px-3 py-1.5 rounded-lg border flex items-center justify-between gap-2 transition-colors cursor-pointer focus:outline-none hover:brightness-[0.98]"
               >
                 <div className="min-w-0 flex items-center gap-1.5 text-[11px]">
-                  <span className="inline-flex items-center gap-1 font-medium text-t-danger shrink-0">
+                  <span className="inline-flex items-center gap-1 font-semibold text-t-danger shrink-0">
                     <AlertTriangle className="w-3 h-3 shrink-0" />
                     <span>头号阻塞</span>
                   </span>
@@ -721,17 +841,17 @@ function TopAnalyticsSection({
                     +{topBottleneck.delta}h
                   </span>
                 </div>
-                <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-t-text-3 group-hover/spot:text-t-accent shrink-0 transition-colors">
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-t-danger shrink-0">
                   <span>定位</span>
-                  <ArrowUpRight className="w-3 h-3" />
+                  <ArrowUpRight className="w-3 h-3 transition-transform group-hover/spot:translate-x-0.5 group-hover/spot:-translate-y-0.5" />
                 </span>
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        {/* Right Column (7/12): Dual-Mode Advanced Analytics */}
-        <div className="xl:col-span-7 xl:pl-6 flex flex-col justify-start gap-2 min-w-0">
+        {/* Right Column (7/12): Dual-Mode Telemetry Chart Stage */}
+        <div className="xl:col-span-7 p-4 sm:p-5 flex flex-col justify-between gap-3 min-w-0 bg-t-surface">
           {/* Header Row */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
@@ -816,17 +936,13 @@ function TopAnalyticsSection({
           </div>
 
           {data.length === 0 ? (
-            <div className="py-10 text-center text-xs text-t-muted">
-              暂无停留偏差数据
-            </div>
+            <div className="py-12 text-center text-xs text-t-muted">暂无停留偏差数据</div>
           ) : chartMode === 'top8' ? (
-            /* Mode A: Layered Bullet & Variance Chart with Global Avg Benchmark Line + Floating Glass Tooltip */
-            <div className="relative">
+            /* Mode A: Layered Bullet & Variance Telemetry Plot */
+            <div className="relative flex-1 flex flex-col justify-center">
               {/* Top X-Axis Scale Header + Global Mean Marker */}
-              <div className="flex items-center gap-3 px-2 pb-1.5 text-[10px] font-mono tabular-nums text-t-muted">
-                <div className="w-[156px] sm:w-[200px] md:w-[228px] shrink-0">
-                  流程实例
-                </div>
+              <div className="flex items-center gap-3 px-2.5 pb-1.5 text-[10px] font-mono tabular-nums text-t-muted">
+                <div className="w-[152px] sm:w-[196px] md:w-[224px] shrink-0">流程实例</div>
                 <div className="relative flex-1 flex items-center justify-between">
                   {ticks.map((tick) => (
                     <span key={tick}>{tick}h</span>
@@ -838,16 +954,17 @@ function TopAnalyticsSection({
                     均值 {avgDwellHours}h
                   </span>
                 </div>
-                <div className="w-[124px] sm:w-[144px] shrink-0 text-right">
-                  实际 · 偏差
-                </div>
+                <div className="w-[120px] sm:w-[140px] shrink-0 text-right">实际 · 偏差</div>
               </div>
 
-              {/* Layered Bullet Plot Rows */}
-              <div className="divide-y divide-t-border/45 border-t border-t-border/65">
-                {data.map((item) => {
+              {/* Framed Plot Rows (airy telemetry spacing without heavy table grid lines) */}
+              <div className="rounded-xl bg-t-subtle/60 ring-1 ring-t-border/70 p-1.5 space-y-0.5">
+                {data.map((item, rowIdx) => {
                   const dwellPct = Math.min(97, Math.max(3, (item.dwellHours / scaleMax) * 100));
-                  const expectedPct = Math.min(97, Math.max(3, (item.expectedHours / scaleMax) * 100));
+                  const expectedPct = Math.min(
+                    97,
+                    Math.max(3, (item.expectedHours / scaleMax) * 100)
+                  );
                   const coreEndPct = Math.min(dwellPct, expectedPct);
                   const isRowHovered = hoveredId === item.id;
                   const deltaSign = item.deltaHours > 0 ? '+' : '';
@@ -862,21 +979,38 @@ function TopAnalyticsSection({
                     : 'var(--t-accent)';
 
                   return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      data-testid={`deviation-row-${item.id}`}
-                      onClick={() => onItemClick(item)}
-                      onMouseEnter={() => setHoveredId(item.id)}
-                      onMouseLeave={() => setHoveredId((prev) => (prev === item.id ? null : prev))}
-                      onFocus={() => setHoveredId(item.id)}
-                      onBlur={() => setHoveredId((prev) => (prev === item.id ? null : prev))}
-                      className={`group/plot w-full text-left px-2 py-1 flex items-center gap-3 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:bg-t-accent-soft/60 ${
-                        isRowHovered ? 'bg-t-subtle' : 'hover:bg-t-subtle'
-                      }`}
-                    >
+                    <div key={item.id} className="relative">
+                      <button
+                        type="button"
+                        data-testid={`deviation-row-${item.id}`}
+                        onClick={() => onItemClick(item)}
+                        onMouseEnter={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setHoveredId(item.id);
+                          setRowMouseX(e.clientX - rect.left);
+                        }}
+                        onMouseMove={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setRowMouseX(e.clientX - rect.left);
+                        }}
+                        onMouseLeave={() => {
+                          setHoveredId((prev) => (prev === item.id ? null : prev));
+                          setRowMouseX(null);
+                        }}
+                        onFocus={() => {
+                          setHoveredId(item.id);
+                          setRowMouseX(null);
+                        }}
+                        onBlur={() => {
+                          setHoveredId((prev) => (prev === item.id ? null : prev));
+                          setRowMouseX(null);
+                        }}
+                        className={`group/plot w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-3 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:bg-t-accent-soft/60 ${
+                          isRowHovered ? 'bg-t-surface shadow-2xs' : 'hover:bg-t-surface/85'
+                        }`}
+                      >
                       {/* Left Entity Identity */}
-                      <div className="w-[156px] sm:w-[200px] md:w-[228px] shrink-0 flex items-center gap-2 min-w-0">
+                      <div className="w-[152px] sm:w-[196px] md:w-[224px] shrink-0 flex items-center gap-2 min-w-0">
                         <AgentBotAvatar
                           agentId={item.agentId}
                           agentName={item.agentName}
@@ -903,11 +1037,23 @@ function TopAnalyticsSection({
                           aria-hidden="true"
                         >
                           <defs>
-                            <linearGradient id={`${svgUid}-warn-${item.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
+                            <linearGradient
+                              id={`${svgUid}-warn-${item.id}`}
+                              x1="0%"
+                              y1="0%"
+                              x2="100%"
+                              y2="0%"
+                            >
                               <stop offset="0%" stopColor="var(--t-accent)" stopOpacity="0.8" />
                               <stop offset="100%" stopColor="var(--t-warn)" stopOpacity="0.98" />
                             </linearGradient>
-                            <linearGradient id={`${svgUid}-danger-${item.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
+                            <linearGradient
+                              id={`${svgUid}-danger-${item.id}`}
+                              x1="0%"
+                              y1="0%"
+                              x2="100%"
+                              y2="0%"
+                            >
                               <stop offset="0%" stopColor="var(--t-warn)" stopOpacity="0.88" />
                               <stop offset="100%" stopColor="var(--t-danger)" stopOpacity="1" />
                             </linearGradient>
@@ -962,7 +1108,7 @@ function TopAnalyticsSection({
                             height="6"
                             rx="2"
                             fill={item.deltaHours <= 0 ? 'var(--t-ok)' : 'var(--t-accent)'}
-                            opacity={isRowHovered ? '0.95' : '0.8'}
+                            opacity={isRowHovered ? '0.95' : '0.82'}
                           />
 
                           {/* Variance Overflow Gradient Segment [expected, actual] */}
@@ -993,7 +1139,7 @@ function TopAnalyticsSection({
                           />
                         </svg>
 
-                        {/* Circular Tip Node Overlay (un-stretched) */}
+                        {/* Circular Tip Node Overlay */}
                         <div className="absolute inset-0 pointer-events-none">
                           <span
                             className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full border border-t-surface transition-transform duration-150 ${
@@ -1011,13 +1157,11 @@ function TopAnalyticsSection({
                       </div>
 
                       {/* Right Tabular Figures */}
-                      <div className="w-[124px] sm:w-[144px] shrink-0 flex items-center justify-end gap-2 font-mono text-[11px] tabular-nums whitespace-nowrap">
-                        <span className="text-t-text font-semibold">
-                          {item.dwellHours}h
-                        </span>
+                      <div className="w-[120px] sm:w-[140px] shrink-0 flex items-center justify-end gap-2 font-mono text-[11px] tabular-nums whitespace-nowrap">
+                        <span className="text-t-text font-semibold">{item.dwellHours}h</span>
                         <span className="text-t-muted/80">/ {item.expectedHours}h</span>
                         <span
-                          className={`font-semibold min-w-[48px] text-right ${
+                          className={`font-semibold min-w-[46px] text-right ${
                             item.isSevere
                               ? 'text-t-danger'
                               : item.isBottleneck
@@ -1034,56 +1178,67 @@ function TopAnalyticsSection({
                         </span>
                       </div>
                     </button>
-                  );
-                })}
-              </div>
 
-              {/* Floating Glass Tooltip for Hovered Instance */}
-              {hoveredItem && hoveredItem.mode === 'top8' && (
-                <div
-                  data-testid="kanban-chart-tooltip"
-                  className="pointer-events-none hidden sm:block absolute right-2 bottom-2 z-20 w-[264px] p-3 rounded-xl bg-t-surface/95 dark:bg-t-elevated/95 backdrop-blur-md border border-t-border-strong/85 shadow-lg text-xs space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-semibold text-t-accent">
-                      {hoveredItem.keyLabel}
-                    </span>
-                    <span className="text-[11px] text-t-muted">{hoveredItem.agentName}</span>
-                  </div>
-                  <div className="font-medium text-t-text line-clamp-1">{hoveredItem.title}</div>
-                  <div className="text-[11px] text-t-muted truncate">{hoveredItem.subtitle}</div>
-                  <div className="pt-1.5 border-t border-t-border/70 grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
-                    <div>
-                      <div className="text-[10px] text-t-muted">实际</div>
-                      <div className="font-semibold text-t-text">{hoveredItem.dwellHours}h</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-t-muted">预计</div>
-                      <div className="font-medium text-t-text-2">{hoveredItem.expectedHours}h</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-t-muted">偏差</div>
+                    {/* Interactive Tooltip anchored directly to this row with horizontal tracking */}
+                    {isRowHovered && (
                       <div
-                        className={`font-semibold ${
-                          hoveredItem.isSevere
-                            ? 'text-t-danger'
-                            : hoveredItem.isBottleneck
-                            ? 'text-t-warn'
-                            : 'text-t-ok'
+                        data-testid="kanban-chart-tooltip"
+                        className={`pointer-events-none absolute z-50 w-[270px] p-3 rounded-xl bg-t-surface/98 dark:bg-t-elevated/98 backdrop-blur-md border border-t-border-strong/90 shadow-xl text-xs space-y-1.5 animate-panel-enter ${
+                          rowIdx < 2 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
                         }`}
+                        style={{
+                          left: rowMouseX !== null
+                            ? `${Math.max(140, Math.min(500, rowMouseX))}px`
+                            : '50%',
+                          transform: 'translateX(-50%)',
+                        }}
                       >
-                        {hoveredItem.deltaHours > 0 ? `+${hoveredItem.deltaHours}` : hoveredItem.deltaHours}h
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-semibold text-t-accent">
+                            {item.keyLabel}
+                          </span>
+                          <span className="text-[11px] text-t-muted">{item.agentName}</span>
+                        </div>
+                        <div className="font-medium text-t-text line-clamp-1">{item.title}</div>
+                        <div className="text-[11px] text-t-muted truncate">{item.subtitle}</div>
+                        <div className="pt-1.5 border-t border-t-border/70 grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
+                          <div>
+                            <div className="text-[10px] text-t-muted">实际</div>
+                            <div className="font-semibold text-t-text">{item.dwellHours}h</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-t-muted">预计</div>
+                            <div className="font-medium text-t-text-2">{item.expectedHours}h</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-t-muted">偏差</div>
+                            <div
+                              className={`font-semibold ${
+                                item.isSevere
+                                  ? 'text-t-danger'
+                                  : item.isBottleneck
+                                  ? 'text-t-warn'
+                                  : 'text-t-ok'
+                              }`}
+                            >
+                              {item.deltaHours > 0
+                                ? `+${item.deltaHours}`
+                                : item.deltaHours}
+                              h
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
-                </div>
-              )}
+                );
+              })}
             </div>
+          </div>
           ) : (
-            /* Mode B: 4D Agent SLA Quadrant Bubble Plot */
-            <div className="flex-1 flex flex-col justify-between gap-2">
-              <div className="relative w-full flex-1 min-h-[208px] rounded-2xl border border-t-border/80 bg-t-subtle/60 overflow-hidden">
-                {/* Quadrant Background SVG: Diagonal 1.0x SLA Baseline + Risk Zone Shading */}
+            /* Mode B: 4D Agent SLA Quadrant Bubble Plot (pill-free interactive footer) */
+            <div className="flex-1 flex flex-col justify-between gap-2.5">
+              <div className="relative w-full flex-1 min-h-[240px] rounded-xl border border-t-border/80 bg-t-subtle/65 overflow-hidden">
                 <svg
                   viewBox="0 0 600 190"
                   preserveAspectRatio="none"
@@ -1097,10 +1252,8 @@ function TopAnalyticsSection({
                     </linearGradient>
                   </defs>
 
-                  {/* Upper-left SLA Breach Triangle */}
                   <polygon points="0,0 600,0 0,190" fill={`url(#${svgUid}-quad-risk)`} />
 
-                  {/* Quadrant Grid Hairlines */}
                   {[0.25, 0.5, 0.75].map((ratio) => (
                     <g key={ratio}>
                       <line
@@ -1126,7 +1279,6 @@ function TopAnalyticsSection({
                     </g>
                   ))}
 
-                  {/* 1.0x SLA Diagonal Reference Line (Actual = Expected) */}
                   <line
                     x1="0"
                     y1="190"
@@ -1139,8 +1291,7 @@ function TopAnalyticsSection({
                   />
                 </svg>
 
-                {/* Quadrant Corner Labels */}
-                <span className="pointer-events-none absolute top-2 left-3 text-[10px] font-medium text-t-danger/85">
+                <span className="pointer-events-none absolute top-2.5 left-3 text-[10px] font-medium text-t-danger/85">
                   超时滞留区 (实际 &gt; 预计)
                 </span>
                 <span className="pointer-events-none absolute bottom-2.5 right-3 text-[10px] font-medium text-t-ok/85">
@@ -1150,7 +1301,6 @@ function TopAnalyticsSection({
                   纵轴: 实际均耗 (0–{quadScale}h) · 横轴: 预计基准
                 </span>
 
-                {/* Interactive Agent Bubbles */}
                 {quadrantPoints.map(({ item, xPct, yPct }) => {
                   const isActive = activeAgentFilter === item.id;
                   const isHovered = hoveredId === item.id;
@@ -1194,7 +1344,7 @@ function TopAnalyticsSection({
                         />
                       </span>
                       <span
-                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap leading-none border transition-colors ${
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium whitespace-nowrap leading-none border transition-colors ${
                           isActive
                             ? 'bg-t-accent text-white border-t-accent'
                             : 'bg-t-surface/95 text-t-text border-t-border/80'
@@ -1205,38 +1355,61 @@ function TopAnalyticsSection({
                           {item.deltaHours > 0 ? `+${item.deltaHours}h` : `${item.deltaHours}h`}
                         </span>
                       </span>
+
+                      {/* Interactive Tooltip anchored directly to this bubble */}
+                      {isHovered && (
+                        <div
+                          data-testid="kanban-chart-tooltip"
+                          className="pointer-events-none absolute z-50 w-[242px] p-2.5 rounded-xl bg-t-surface/98 dark:bg-t-elevated/98 backdrop-blur-md border border-t-border-strong/90 shadow-xl text-xs space-y-1.5 animate-panel-enter text-left"
+                          style={{
+                            ...(yPct < 45
+                              ? { top: '100%', marginTop: '8px' }
+                              : { bottom: '100%', marginBottom: '8px' }),
+                            ...(xPct > 68
+                              ? { right: '0', left: 'auto', transform: 'none' }
+                              : xPct < 32
+                              ? { left: '0', right: 'auto', transform: 'none' }
+                              : { left: '50%', transform: 'translateX(-50%)' }),
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-t-text">{item.agentName}</span>
+                            <span className="font-mono text-[10.5px] text-t-muted">
+                              共 {item.totalCount ?? 0} 件 · 阻塞 {item.blockedCount ?? 0}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-t-muted truncate">{item.title}</div>
+                          <div className="pt-1 border-t border-t-border/70 flex items-center justify-between font-mono text-[11px] tabular-nums">
+                            <span>实际 {item.dwellHours}h</span>
+                            <span className="text-t-muted">基准 {item.expectedHours}h</span>
+                            <span
+                              className={
+                                item.deltaHours > 0
+                                  ? 'text-t-danger font-semibold'
+                                  : 'text-t-ok font-semibold'
+                              }
+                            >
+                              {item.deltaHours > 0
+                                ? `+${item.deltaHours}`
+                                : `${item.deltaHours}h`}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </button>
                   );
                 })}
-
-                {/* Floating Glass Tooltip for Hovered Agent Bubble */}
-                {hoveredItem && hoveredItem.mode === 'agent_avg' && (
-                  <div
-                    data-testid="kanban-chart-tooltip"
-                    className="pointer-events-none hidden sm:block absolute top-2.5 right-3 z-20 w-[238px] p-2.5 rounded-xl bg-t-surface/95 dark:bg-t-elevated/95 backdrop-blur-md border border-t-border-strong/85 shadow-lg text-xs space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-t-text">{hoveredItem.agentName}</span>
-                      <span className="font-mono text-[10.5px] text-t-muted">
-                        共 {hoveredItem.totalCount ?? 0} 件 · 阻塞 {hoveredItem.blockedCount ?? 0}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-t-muted truncate">{hoveredItem.title}</div>
-                    <div className="pt-1 border-t border-t-border/70 flex items-center justify-between font-mono text-[11px] tabular-nums">
-                      <span>实际 {hoveredItem.dwellHours}h</span>
-                      <span className="text-t-muted">基准 {hoveredItem.expectedHours}h</span>
-                      <span className={hoveredItem.deltaHours > 0 ? 'text-t-danger font-semibold' : 'text-t-ok font-semibold'}>
-                        {hoveredItem.deltaHours > 0 ? `+${hoveredItem.deltaHours}h` : `${hoveredItem.deltaHours}h`}
-                      </span>
-                    </div>
-                  </div>
-                )}
               </div>
 
-              {/* Compact Agent Summary Chips below Quadrant */}
-              <div className="flex flex-wrap items-center gap-1">
+              {/* Unboxed Interactive Agent Strip (Zero pill noise) */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5 text-[11px]">
                 {data.map((item) => {
                   const active = activeAgentFilter === item.id;
+                  const dotTone = item.isSevere
+                    ? 'bg-t-danger'
+                    : item.isBottleneck
+                    ? 'bg-t-warn'
+                    : 'bg-t-ok';
                   return (
                     <button
                       key={item.id}
@@ -1244,15 +1417,16 @@ function TopAnalyticsSection({
                       onClick={() => onItemClick(item)}
                       onMouseEnter={() => setHoveredId(item.id)}
                       onMouseLeave={() => setHoveredId((prev) => (prev === item.id ? null : prev))}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] border transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md transition-colors cursor-pointer ${
                         active
-                          ? 'bg-t-accent-soft text-t-accent border-t-accent/45 font-semibold'
-                          : 'bg-t-surface text-t-text-2 border-t-border/80 hover:border-t-border-strong hover:bg-t-subtle'
+                          ? 'bg-t-accent-soft text-t-accent font-semibold'
+                          : 'text-t-text-2 hover:text-t-text hover:bg-t-elevated/70'
                       }`}
                     >
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotTone}`} />
                       <span>{item.agentName}</span>
-                      <span className="font-mono tabular-nums text-[10px] text-t-muted">
-                        {item.dwellHours}h/{item.expectedHours}h
+                      <span className="font-mono tabular-nums text-[10.5px] text-t-muted">
+                        {item.dwellHours}/{item.expectedHours}h
                       </span>
                     </button>
                   );
@@ -1261,8 +1435,8 @@ function TopAnalyticsSection({
             </div>
           )}
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }
 
@@ -1321,11 +1495,7 @@ function SegmentedStepMeter({
           <span
             key={idx}
             className={`h-1 flex-1 rounded-full transition-colors ${
-              isDone
-                ? 'bg-t-ok/80'
-                : isCurrent
-                ? activeFill
-                : 'bg-t-elevated'
+              isDone ? 'bg-t-ok/80' : isCurrent ? activeFill : 'bg-t-elevated'
             }`}
           />
         );
@@ -1356,6 +1526,7 @@ function KanbanCard({
   onQuickSupervise,
 }: KanbanCardProps) {
   const isBlocked = wf.stage === 'blocked';
+  const isCompleted = wf.stage === 'completed';
 
   return (
     <div
@@ -1370,25 +1541,16 @@ function KanbanCard({
           onSelectWorkflow(wf.id);
         }
       }}
-      className={`group/card relative overflow-hidden p-3.5 rounded-xl bg-t-surface border transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm cursor-pointer text-left flex flex-col justify-between gap-2.5 ${
+      className={`group/card relative overflow-hidden p-3.5 rounded-xl bg-t-surface border transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xs cursor-pointer text-left flex flex-col justify-between gap-2.5 ${
         fullHeight ? 'h-full' : ''
-      } ${
+      } ${isCompleted ? 'opacity-[0.88] hover:opacity-100' : ''} ${
         isSelected
           ? 'border-t-accent ring-1 ring-t-accent/25 shadow-xs'
           : isBlocked
-          ? 'border-t-danger-border/90 hover:border-t-danger'
+          ? 'border-t-danger-border/85 hover:border-t-danger'
           : 'border-t-border hover:border-t-border-strong'
       }`}
     >
-      {(isBlocked || isSelected) && (
-        <span
-          aria-hidden="true"
-          className={`absolute inset-x-0 top-0 h-[2px] ${
-            isSelected ? 'bg-t-accent' : 'bg-t-danger/85'
-          }`}
-        />
-      )}
-
       <div className="space-y-2.5">
         {/* Row 1: Quiet Kicker (Checkbox + Code) & SLA */}
         <div className="flex items-center justify-between gap-2 text-[11px] text-t-muted">
@@ -1464,7 +1626,7 @@ function KanbanCard({
           </div>
         </div>
 
-        {/* Row 4: Contextual Anomaly or Approver (Unboxed hairline separation) */}
+        {/* Row 4: Contextual Anomaly or Approver */}
         {wf.anomalyTitle ? (
           <div className="pt-2 border-t border-t-danger-border/45 text-[11px] text-t-danger flex items-start gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -1490,12 +1652,11 @@ function KanbanCard({
       {/* Row 5: Clear Bot Avatar + Non-Crowded Hover Action Mask */}
       <div className="relative pt-1 flex items-center justify-between gap-2">
         <div className="inline-flex items-center gap-2 text-xs text-t-text-2 min-w-0">
-          <AgentBotAvatar agentId={wf.agentId} agentName={wf.agentName} size={30} />
+          <AgentBotAvatar agentId={wf.agentId} agentName={wf.agentName} size={28} />
           <span className="font-medium truncate">{wf.agentName}</span>
           <span className="text-[11px] text-t-muted truncate">· {wf.category}</span>
         </div>
 
-        {/* Idle subtle cue */}
         <span
           aria-hidden="true"
           className="text-[11px] text-t-muted group-hover/card:opacity-0 transition-opacity duration-150 shrink-0 max-md:hidden"
@@ -1503,7 +1664,6 @@ function KanbanCard({
           <ArrowRight className="w-3.5 h-3.5" />
         </span>
 
-        {/* Hover-revealed smooth action cluster with surface scrim so text never collides */}
         <div
           className="md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2 md:pl-5 md:bg-gradient-to-l md:from-t-surface md:via-t-surface md:to-transparent flex items-center gap-1 shrink-0 md:opacity-0 md:group-hover/card:opacity-100 md:group-focus-within/card:opacity-100 transition-opacity duration-150"
           onClick={(e) => e.stopPropagation()}
@@ -1542,6 +1702,7 @@ interface VirtualizedKanbanColumnProps {
   stage: KanbanStage;
   title: string;
   items: WorkflowSummaryItem[];
+  totalVisibleCount: number;
   isSingleStage?: boolean;
   selectedWorkflowId: string;
   selectedIdSet: Set<string>;
@@ -1563,6 +1724,7 @@ function VirtualizedKanbanColumn({
   stage,
   title,
   items,
+  totalVisibleCount,
   isSingleStage = false,
   selectedWorkflowId,
   selectedIdSet,
@@ -1613,41 +1775,74 @@ function VirtualizedKanbanColumn({
   }, [gridCols, isSingleStage, items, useRowVirtual, virtual.endIndex, virtual.startIndex]);
 
   const columnIds = useMemo(() => items.map((w) => w.id), [items]);
-  const allColumnSelected =
-    items.length > 0 && items.every((w) => selectedIdSet.has(w.id));
+  const allColumnSelected = items.length > 0 && items.every((w) => selectedIdSet.has(w.id));
+  const overdueCount = useMemo(
+    () => items.filter((w) => w.slaState === 'overdue').length,
+    [items]
+  );
+  const laneSharePct =
+    totalVisibleCount > 0 && items.length > 0
+      ? Math.max(8, Math.round((items.length / totalVisibleCount) * 100))
+      : 0;
+
+  const laneMeterTone =
+    stage === 'blocked'
+      ? 'bg-t-danger'
+      : stage === 'awaiting_approval'
+      ? 'bg-t-warn'
+      : stage === 'completed'
+      ? 'bg-t-ok'
+      : 'bg-t-accent';
 
   return (
     <div
       data-testid={`kanban-column-${stage}`}
-      className="flex flex-col min-h-[360px] w-full"
+      className="flex flex-col min-h-[360px] w-full rounded-2xl bg-t-subtle/80 dark:bg-t-surface/40 ring-1 ring-t-border/75 p-2.5"
     >
-      {/* Open Swimlane Header */}
-      <div className="px-1 pb-2.5 mb-2 border-b border-t-border/80 flex items-center justify-between gap-2 group/colhead">
-        <div className="flex items-center gap-2 min-w-0">
-          <StageColumnIcon stage={stage} />
-          <span className="text-xs font-semibold text-t-text truncate">{title}</span>
-          <span className="text-[11px] font-mono tabular-nums text-t-muted">
-            {items.length}
-          </span>
+      {/* Telemetry Swimlane Header */}
+      <div className="px-1 pb-2.5 mb-2 group/colhead">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <StageColumnIcon stage={stage} />
+            <span className="text-xs font-semibold text-t-text truncate">{title}</span>
+            <span className="text-[11px] font-mono tabular-nums text-t-muted">
+              {items.length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {overdueCount > 0 && stage !== 'completed' && (
+              <span className="text-[10.5px] font-mono tabular-nums font-medium text-t-danger">
+                超期 {overdueCount}
+              </span>
+            )}
+            {items.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onToggleColumnSelect(columnIds)}
+                className={`text-[11px] font-medium transition-opacity whitespace-nowrap cursor-pointer ${
+                  allColumnSelected
+                    ? 'text-t-accent opacity-100'
+                    : 'text-t-muted hover:text-t-text opacity-0 group-hover/colhead:opacity-100 focus-visible:opacity-100'
+                }`}
+              >
+                {allColumnSelected ? '取消全选' : '全选列'}
+              </button>
+            )}
+          </div>
         </div>
 
-        {items.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onToggleColumnSelect(columnIds)}
-            className={`text-[11px] font-medium transition-opacity whitespace-nowrap cursor-pointer ${
-              allColumnSelected
-                ? 'text-t-accent opacity-100'
-                : 'text-t-muted hover:text-t-text opacity-0 group-hover/colhead:opacity-100 focus-visible:opacity-100'
-            }`}
-          >
-            {allColumnSelected ? '取消全选' : '全选列'}
-          </button>
-        )}
+        {/* Hairline Stage Volume Share Bar */}
+        <div className="mt-2 h-[3px] w-full rounded-full bg-t-elevated overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${laneMeterTone}`}
+            style={{ width: `${laneSharePct}%`, opacity: items.length > 0 ? 0.85 : 0 }}
+          />
+        </div>
       </div>
 
       {items.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center p-6 rounded-xl bg-t-elevated/45 text-center text-[11px] text-t-muted">
+        <div className="flex-1 flex items-center justify-center p-6 rounded-xl bg-t-surface/55 text-center text-[11px] text-t-muted">
           本页暂无该阶段实例
         </div>
       ) : isSingleStage ? (
@@ -1659,7 +1854,7 @@ function VirtualizedKanbanColumn({
             }
           }}
           onScroll={useRowVirtual ? virtual.onScroll : undefined}
-          className="min-h-[320px] max-h-[620px] overflow-y-auto px-0.5 py-1"
+          className="min-h-[320px] max-h-[620px] overflow-y-auto px-0.5 py-0.5"
         >
           <div
             data-testid="single-stage-card-grid"
@@ -1697,7 +1892,7 @@ function VirtualizedKanbanColumn({
         <div
           ref={virtual.containerRef}
           onScroll={virtual.onScroll}
-          className="h-[580px] overflow-y-auto px-0.5 py-1 pr-1.5"
+          className="h-[580px] overflow-y-auto px-0.5 py-0.5 pr-1"
         >
           <div
             className="space-y-2.5"
@@ -1987,8 +2182,8 @@ export function KanbanView({
   };
 
   return (
-    <div className="flex flex-col min-h-full bg-t-shell/80 dark:bg-t-input">
-      {/* Module 1: Unified Executive KPI + Precision SVG Dumbbell Chart */}
+    <div className="flex flex-col min-h-full bg-t-shell/55 dark:bg-t-input">
+      {/* Stage 1: Unified Precision Command Stage */}
       <TopAnalyticsSection
         overview={overview}
         data={chartData}
@@ -2009,17 +2204,17 @@ export function KanbanView({
         }}
       />
 
-      {/* Module 2 Toolbar: Sits natively on the board canvas to unify filters with cards/table below */}
+      {/* Stage 2: Cohesive Workstation Toolbar */}
       <div
         data-testid="kanban-toolbar"
-        className="px-6 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3"
+        className="px-4 sm:px-6 pt-4 pb-3 flex flex-wrap items-center justify-between gap-2.5"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-0.5 p-0.5 bg-t-elevated/90 border border-t-border/70 rounded-lg overflow-x-auto">
+          <div className="flex items-center gap-0.5 p-0.5 h-8 bg-t-elevated/90 border border-t-border/75 rounded-lg overflow-x-auto">
             <button
               type="button"
               onClick={() => onUpdateQuery({ stage: 'all', page: 1 })}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-2.5 h-full text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 queryParams.stage === 'all'
                   ? 'bg-t-surface text-t-text shadow-xs'
                   : 'text-t-muted hover:text-t-text'
@@ -2032,7 +2227,7 @@ export function KanbanView({
                 key={col.id}
                 type="button"
                 onClick={() => onUpdateQuery({ stage: col.id, page: 1 })}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-2.5 h-full text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   queryParams.stage === col.id
                     ? 'bg-t-surface text-t-text shadow-xs'
                     : 'text-t-muted hover:text-t-text'
@@ -2068,19 +2263,19 @@ export function KanbanView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 pr-1">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               data-testid="kanban-select-all-btn"
               onClick={selectAllOnPage}
               disabled={totalOnPage === 0}
               aria-pressed={isAllPageSelected}
-              className={`group/selectall h-8 inline-flex items-center gap-2 pl-2.5 pr-2 text-xs font-medium rounded-full border transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+              className={`group/selectall h-8 inline-flex items-center gap-1.5 pl-2.5 pr-1.5 text-xs font-medium rounded-full border transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                 isAllPageSelected
-                  ? 'bg-t-accent-soft text-t-accent border-t-accent/45 shadow-xs font-semibold hover:bg-t-accent-soft/90'
+                  ? 'bg-t-accent-soft text-t-accent border-t-accent/45 font-semibold'
                   : isPartialPageSelected
-                  ? 'bg-t-accent-soft/45 text-t-accent border-t-accent/35 hover:bg-t-accent-soft/80 hover:border-t-accent/50'
-                  : 'bg-t-surface text-t-text-2 border-t-border-strong/80 shadow-2xs hover:border-t-accent/50 hover:text-t-accent hover:bg-t-accent-soft/35'
+                  ? 'bg-t-accent-soft/45 text-t-accent border-t-accent/35 hover:bg-t-accent-soft/80'
+                  : 'bg-t-surface/90 text-t-text-2 border-t-border hover:border-t-border-strong hover:text-t-text'
               }`}
             >
               {isAllPageSelected ? (
@@ -2092,7 +2287,7 @@ export function KanbanView({
               {totalOnPage > 0 && (
                 <span
                   data-testid="kanban-select-all-badge"
-                  className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-mono font-semibold tabular-nums transition-colors ${
+                  className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10.5px] font-mono font-semibold tabular-nums transition-colors ${
                     isAllPageSelected
                       ? 'bg-t-accent text-white'
                       : isPartialPageSelected
@@ -2111,10 +2306,10 @@ export function KanbanView({
               onClick={selectBlockedOnPage}
               disabled={blockedOnPageCount === 0}
               aria-pressed={isAllBlockedSelected}
-              className={`group/selectblocked h-8 inline-flex items-center gap-1.5 px-3 text-xs font-medium rounded-full border transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+              className={`group/selectblocked h-8 inline-flex items-center gap-1.5 pl-2.5 pr-1.5 text-xs font-medium rounded-full border transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                 isAllBlockedSelected
-                  ? 'bg-t-danger-soft text-t-danger border-t-danger/45 shadow-xs font-semibold hover:bg-t-danger-soft/90'
-                  : 'text-t-danger bg-t-danger-soft/40 border-t-danger-border/75 hover:bg-t-danger-soft hover:border-t-danger/55'
+                  ? 'bg-t-danger-soft text-t-danger border-t-danger/45 font-semibold'
+                  : 'bg-t-surface/90 text-t-danger border-t-border hover:border-t-danger/45 hover:bg-t-danger-soft/50'
               }`}
             >
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -2134,7 +2329,7 @@ export function KanbanView({
             </button>
           </div>
 
-          <div className="relative w-48 sm:w-52">
+          <div className="relative w-44 sm:w-52">
             <Search className="w-3.5 h-3.5 text-t-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -2145,11 +2340,11 @@ export function KanbanView({
             />
           </div>
 
-          <div className="flex items-center gap-0.5 p-0.5 bg-t-elevated/90 border border-t-border/70 rounded-lg shrink-0">
+          <div className="flex items-center gap-0.5 p-0.5 h-8 bg-t-elevated/90 border border-t-border/75 rounded-lg shrink-0">
             <button
               type="button"
               onClick={() => startTransition(() => setDisplayMode('kanban'))}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2.5 h-full text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 displayMode === 'kanban'
                   ? 'bg-t-surface text-t-text shadow-xs'
                   : 'text-t-muted hover:text-t-text'
@@ -2161,7 +2356,7 @@ export function KanbanView({
             <button
               type="button"
               onClick={() => startTransition(() => setDisplayMode('table'))}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2.5 h-full text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 displayMode === 'table'
                   ? 'bg-t-surface text-t-text shadow-xs'
                   : 'text-t-muted hover:text-t-text'
@@ -2174,8 +2369,7 @@ export function KanbanView({
         </div>
       </div>
 
-
-      {/* Main Content: Refined Kanban Columns OR High-Density Table */}
+      {/* Stage 3: Weighted Priority Swimlanes OR High-Density Table */}
       <div className="flex-1">
         {loadingQuery ? (
           <div className="p-12 flex items-center justify-center gap-2 text-xs text-t-muted">
@@ -2187,7 +2381,7 @@ export function KanbanView({
             key="table"
             ref={tableVirtual.containerRef}
             onScroll={tableVirtual.onScroll}
-            className="animate-panel-enter mx-6 mt-2 mb-4 rounded-xl bg-t-surface border border-t-border max-h-[580px] overflow-y-auto overflow-x-auto"
+            className="animate-panel-enter mx-4 sm:mx-6 mt-1 mb-4 rounded-xl bg-t-surface border border-t-border max-h-[580px] overflow-y-auto overflow-x-auto"
           >
             <table className="w-full text-left border-collapse">
               <thead className="sticky top-0 z-10 bg-t-shell border-b border-t-border">
@@ -2314,10 +2508,7 @@ export function KanbanView({
                             >
                               {wf.currentStageDwellHours}h
                             </span>
-                            <span className="text-t-muted">
-                              {' '}
-                              / {wf.avgExpectedStageHours}h
-                            </span>
+                            <span className="text-t-muted"> / {wf.avgExpectedStageHours}h</span>
                           </td>
                           <td className="py-2 px-3 whitespace-nowrap">
                             <div
@@ -2394,10 +2585,10 @@ export function KanbanView({
         ) : (
           <div
             data-testid="kanban-board-grid"
-            className={`px-6 pt-2 pb-5 grid gap-4 ${
+            className={`px-4 sm:px-6 pb-5 grid gap-3.5 w-full ${
               isSingleStage
-                ? 'grid-cols-1 w-full'
-                : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4'
+                ? 'grid-cols-1'
+                : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-[1.15fr_1.18fr_1fr_0.8fr]'
             }`}
           >
             {visibleColumns.map((col) => (
@@ -2406,6 +2597,7 @@ export function KanbanView({
                 stage={col.id}
                 title={col.title}
                 items={itemsByStage[col.id]}
+                totalVisibleCount={deferredItems.length}
                 isSingleStage={isSingleStage}
                 selectedWorkflowId={selectedWorkflowId}
                 selectedIdSet={selectedIdSet}
@@ -2421,7 +2613,7 @@ export function KanbanView({
       </div>
 
       {/* Slim Pagination Footer */}
-      <div className="px-6 py-2.5 border-t border-t-border/80 bg-t-surface/80 flex flex-wrap items-center justify-between gap-3 text-xs text-t-muted">
+      <div className="px-4 sm:px-6 py-2.5 border-t border-t-border/80 bg-t-surface/85 flex flex-wrap items-center justify-between gap-3 text-xs text-t-muted">
         <div className="font-mono tabular-nums">
           第 <span className="font-semibold text-t-text">{queryResult.page}</span> /{' '}
           <span className="font-semibold text-t-text">{queryResult.totalPages}</span> 页 ·{' '}

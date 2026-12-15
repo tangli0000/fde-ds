@@ -649,5 +649,63 @@ describe('upload loading progress and send-to-bubble transition', () => {
     });
     container.remove();
   });
+
+  it('places externalAction button on the same header row as the station title', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const wf = makeMinimalWorkflow();
+    wf.steps[0] = {
+      ...wf.steps[0],
+      index: 6,
+      title: '庭前举证与追加查封决策',
+      externalAction: {
+        label: '在系统办理查封',
+        url: 'https://court.example.internal/seize',
+      },
+    };
+
+    await act(async () => {
+      root.render(
+        <SuperAgentWorkspace
+          workflow={wf}
+          messages={[
+            {
+              id: 'agent-1',
+              role: 'agent',
+              ownerRole: 'manager',
+              timestamp: '10:30',
+              content: '请确认当前节点。',
+            },
+          ]}
+          role="manager"
+          participants={[]}
+          sending={false}
+          chatError={null}
+          onSendMessage={async () => {}}
+          onCompleteStep={async () => {}}
+          onEngineTransition={async () => {}}
+          onSimulateStep={async () => {}}
+          onOpenH5={() => {}}
+          onQuickSupervise={() => {}}
+          onOpenExternalStep={() => {}}
+        />
+      );
+    });
+
+    const extBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('在系统办理查封')
+    );
+    expect(extBtn).toBeDefined();
+    const row = extBtn?.parentElement;
+    expect(row?.textContent).toContain('第 6 站');
+    expect(row?.textContent).not.toContain('待确认调度');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });
+
 

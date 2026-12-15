@@ -926,30 +926,32 @@ export function SuperAgentWorkspace({
               : 'space-y-1.5'
           }
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
-            <span className="text-xs font-semibold text-t-text truncate">
-              {standalone
-                ? `第 ${(targetStep ?? currentStation).index} 站 · ${(targetStep ?? currentStation).title}`
-                : targetStep
-                ? `第 ${targetStep.index} 站待交付 · ${targetStep.title}`
-                : '本节点状态'}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium text-t-accent bg-t-surface/90 border border-t-accent-border/50 shrink-0 whitespace-nowrap shadow-2xs">
-              {targetStep ? '待确认交付' : '只读'}
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
+              <span className="text-xs font-semibold text-t-text truncate">
+                {standalone
+                  ? `第 ${(targetStep ?? currentStation).index} 站 · ${(targetStep ?? currentStation).title}`
+                  : targetStep
+                  ? `第 ${targetStep.index} 站待交付 · ${targetStep.title}`
+                  : '本节点状态'}
+              </span>
+            </div>
             {(targetStep ?? currentStation).externalAction && onOpenExternalStep && (
               <button
                 type="button"
                 onClick={() => onOpenExternalStep(targetStep ?? currentStation)}
-                className="text-[11.5px] font-medium text-t-accent bg-t-surface/80 hover:bg-t-surface px-2.5 py-1 rounded-lg border border-t-accent-border/60 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ml-auto"
+                className="text-[11.5px] font-medium text-t-accent bg-t-surface/80 hover:bg-t-surface px-2.5 py-1 rounded-lg border border-t-accent-border/60 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs"
               >
                 <ExternalLink className="w-3 h-3" />
                 <span>{(targetStep ?? currentStation).externalAction?.label}</span>
               </button>
             )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium text-t-accent bg-t-surface/90 border border-t-accent-border/50 shrink-0 whitespace-nowrap shadow-2xs">
+              {targetStep ? '待确认交付' : '只读'}
+            </span>
           </div>
         </div>
 
@@ -1169,32 +1171,39 @@ export function SuperAgentWorkspace({
         <div
           className={
             standalone
-              ? 'px-3.5 py-3 border-b space-y-2 bg-t-accent-soft/65 dark:bg-t-accent-soft/40 border-t-accent-border/50'
-              : 'space-y-1.5'
+              ? 'px-3.5 py-2.5 border-b bg-t-accent-soft/65 dark:bg-t-accent-soft/40 border-t-accent-border/50'
+              : ''
           }
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
-            <span className="text-xs font-semibold text-t-text truncate">
-              {standalone
-                ? `第 ${approvalTargetStep.index} 站 · ${approvalTargetStep.title}`
-                : `本节点审批 · 第 ${approvalTargetStep.index} 站「${approvalTargetStep.title}」`}
-            </span>
-            {approvalTargetStep.isAddedSign && (
-              <span className="text-[11px] font-medium text-t-warn shrink-0">
-                · {approvalTargetStep.isAddedSign === 'pre' ? '前加签' : '后加签'}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
+              <span className="text-xs font-semibold text-t-text truncate">
+                {standalone
+                  ? `第 ${approvalTargetStep.index} 站 · ${approvalTargetStep.title}`
+                  : `本节点审批 · 第 ${approvalTargetStep.index} 站「${approvalTargetStep.title}」`}
               </span>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium text-t-accent bg-t-surface/90 border border-t-accent-border/50 shrink-0 whitespace-nowrap shadow-2xs">
-              {approvalTargetStep.status !== 'awaiting_approval' ? '已处理' : '待确认审批'}
-            </span>
+              {approvalTargetStep.isAddedSign && (
+                <span className="text-[11px] font-medium text-t-warn shrink-0">
+                  · {approvalTargetStep.isAddedSign === 'pre' ? '前加签' : '后加签'}
+                </span>
+              )}
+              {approvalTargetStep.status !== 'awaiting_approval' ? (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-t-ok-soft/85 text-t-ok text-[10.5px] font-medium shrink-0 whitespace-nowrap">
+                  <Check className="w-2.5 h-2.5 shrink-0" />
+                  <span>已处理</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-t-warn-soft/85 text-t-warn text-[10.5px] font-medium shrink-0 whitespace-nowrap">
+                  待确认审批
+                </span>
+              )}
+            </div>
             {approvalTargetStep.status !== 'awaiting_approval' && onJumpToRoleSample && (
               <button
                 type="button"
                 onClick={() => onJumpToRoleSample('approver')}
-                className="text-[11.5px] font-medium text-t-accent bg-t-surface/80 hover:bg-t-surface px-2.5 py-1 rounded-lg border border-t-accent-border/60 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ml-auto"
+                className="text-[11.5px] font-medium text-t-accent bg-t-accent-soft/80 hover:bg-t-accent-soft px-2.5 py-1 rounded-lg border border-t-accent-border/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
               >
                 <span>跳转待审批</span>
                 <ArrowRight className="w-3 h-3" />
@@ -1505,28 +1514,30 @@ export function SuperAgentWorkspace({
               : 'space-y-1.5'
           }
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
-            <span className="text-xs font-semibold text-t-text truncate">
-              {isDone
-                ? '全流程已闭环归档'
-                : `第 ${currentStation.index} 站 · ${currentStation.title}（${currentStation.assigneeName}）`}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium text-t-accent bg-t-surface/90 border border-t-accent-border/50 shrink-0 whitespace-nowrap shadow-2xs">
-              {isDone ? '已归档' : '待确认调度'}
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
+              <span className="text-xs font-semibold text-t-text truncate">
+                {isDone
+                  ? '全流程已闭环归档'
+                  : `第 ${currentStation.index} 站 · ${currentStation.title}（${currentStation.assigneeName}）`}
+              </span>
+            </div>
             {currentStation.externalAction && onOpenExternalStep && (
               <button
                 type="button"
                 onClick={() => onOpenExternalStep(currentStation)}
-                className="text-[11.5px] font-medium text-t-accent bg-t-surface/80 hover:bg-t-surface px-2.5 py-1 rounded-lg border border-t-accent-border/60 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ml-auto"
+                className="text-[11.5px] font-medium text-t-accent bg-t-surface/80 hover:bg-t-surface px-2.5 py-1 rounded-lg border border-t-accent-border/60 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs"
               >
                 <ExternalLink className="w-3 h-3" />
                 <span>{currentStation.externalAction.label}</span>
               </button>
             )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium text-t-accent bg-t-surface/90 border border-t-accent-border/50 shrink-0 whitespace-nowrap shadow-2xs">
+              {isDone ? '已归档' : '待确认调度'}
+            </span>
           </div>
         </div>
 

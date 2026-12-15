@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -258,10 +259,76 @@ export function AgentReplyCard({
   const [showDislikeModal, setShowDislikeModal] = useState(false);
   const [selectedReasons, setSelectedReasons] = useState<string[]>([]);
   const [customReason, setCustomReason] = useState('');
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({
+    top: 16,
+    left: 16,
+  });
+  const dislikeBtnRef = useRef<HTMLButtonElement>(null);
+  const dislikeModalRef = useRef<HTMLDivElement>(null);
 
   const triggerPulse = (type: 'up' | 'down' | 'share') => {
     setPulseAction((prev) => ({ type, nonce: (prev?.nonce ?? 0) + 1 }));
   };
+
+  useLayoutEffect(() => {
+    if (!showDislikeModal) return;
+
+    const updatePosition = () => {
+      const btn = dislikeBtnRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const modalWidth = 320;
+      const measuredHeight = dislikeModalRef.current?.offsetHeight || 292;
+      const margin = 12;
+
+      const left = Math.min(
+        Math.max(margin, rect.left - 80),
+        Math.max(margin, window.innerWidth - modalWidth - margin)
+      );
+      const fitsAbove = rect.top - measuredHeight - 8 >= margin;
+      const top = fitsAbove
+        ? rect.top - measuredHeight - 8
+        : Math.min(
+            rect.bottom + 8,
+            Math.max(margin, window.innerHeight - measuredHeight - margin)
+          );
+
+      setPopoverPos({ top, left });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [showDislikeModal]);
+
+  useEffect(() => {
+    if (!showDislikeModal) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        dislikeModalRef.current?.contains(target) ||
+        dislikeBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setShowDislikeModal(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowDislikeModal(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showDislikeModal]);
 
   const linkedStep = useMemo(() => {
     const targetId = message.stepSimulation?.stepId || message.targetStepId;
@@ -941,13 +1008,15 @@ export function AgentReplyCard({
                 />
               </button>
               <button
+                ref={dislikeBtnRef}
                 type="button"
                 aria-label="无帮助"
                 aria-pressed={feedback === 'down'}
                 onClick={() => {
-                  setFeedback((prev) => (prev === 'down' ? null : 'down'));
+                  const nextDown = feedback !== 'down';
+                  setFeedback(nextDown ? 'down' : null);
                   triggerPulse('down');
-                  setShowDislikeModal(true);
+                  setShowDislikeModal(nextDown);
                 }}
                 className={`relative p-1.5 rounded-lg transition-all duration-150 active:scale-90 cursor-pointer ${
                   feedback === 'down'
@@ -1003,77 +1072,89 @@ export function AgentReplyCard({
         </>
       )}
 
-      {showDislikeModal && (
-        <div className="absolute left-3.5 bottom-12 z-50 w-[320px] rounded-2xl bg-t-surface border border-t-border shadow-2xl p-4 space-y-3 animate-panel-enter">
-          <div className="flex items-center justify-between pb-2 border-b border-t-border">
-            <span className="text-xs font-bold text-t-text">请选择不满意的原因</span>
-            <button
-              type="button"
-              onClick={() => setShowDislikeModal(false)}
-              className="p-1 rounded-lg text-t-muted hover:text-t-text hover:bg-t-elevated cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
+      {showDislikeModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={dislikeModalRef}
+            role="dialog"
+            aria-label="请选择不满意的原因"
+            data-testid="agent-dislike-popover"
+            style={{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px` }}
+            className="fixed z-[9999] w-[320px] rounded-2xl bg-t-surface border border-t-border shadow-2xl p-4 space-y-3 animate-panel-enter"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-t-border">
+              <span className="text-xs font-bold text-t-text">请选择不满意的原因</span>
+              <button
+                type="button"
+                aria-label="关闭反馈弹窗"
+                onClick={() => setShowDislikeModal(false)}
+                className="p-1 rounded-lg text-t-muted hover:text-t-text hover:bg-t-elevated cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            {DISLIKE_REASONS.map((reason) => {
-              const selected = selectedReasons.includes(reason);
-              return (
-                <button
-                  key={reason}
-                  type="button"
-                  onClick={() => {
-                    setSelectedReasons((prev) =>
-                      selected ? prev.filter((r) => r !== reason) : [...prev, reason]
-                    );
-                  }}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border text-left transition-all cursor-pointer ${
-                    selected
-                      ? 'bg-t-accent-soft border-t-accent text-t-accent'
-                      : 'bg-t-subtle border-t-border text-t-text hover:border-t-border-strong'
-                  }`}
-                >
-                  {reason}
-                </button>
-              );
-            })}
-          </div>
+            <div className="grid grid-cols-2 gap-2">
+              {DISLIKE_REASONS.map((reason) => {
+                const selected = selectedReasons.includes(reason);
+                return (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => {
+                      setSelectedReasons((prev) =>
+                        selected ? prev.filter((r) => r !== reason) : [...prev, reason]
+                      );
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border text-left transition-all cursor-pointer ${
+                      selected
+                        ? 'bg-t-accent-soft border-t-accent text-t-accent'
+                        : 'bg-t-subtle border-t-border text-t-text hover:border-t-border-strong'
+                    }`}
+                  >
+                    {reason}
+                  </button>
+                );
+              })}
+            </div>
 
-          <input
-            type="text"
-            value={customReason}
-            onChange={(e) => setCustomReason(e.target.value)}
-            placeholder="其他补充说明（选填）..."
-            className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text border border-t-border-strong rounded-lg focus:outline-none focus:border-t-accent"
-          />
+            <input
+              type="text"
+              value={customReason}
+              onChange={(e) => setCustomReason(e.target.value)}
+              placeholder="其他补充说明（选填）..."
+              className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text border border-t-border-strong rounded-lg focus:outline-none focus:border-t-accent"
+            />
 
-          <div className="pt-1 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedReasons([]);
-                setCustomReason('');
-                setShowDislikeModal(false);
-              }}
-              className="px-3 py-1.5 text-xs font-medium text-t-muted hover:text-t-text rounded-lg cursor-pointer"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowDislikeModal(false);
-                setSelectedReasons([]);
-                setCustomReason('');
-              }}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-sm cursor-pointer"
-            >
-              提交反馈
-            </button>
-          </div>
-        </div>
-      )}
+            <div className="pt-1 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedReasons([]);
+                  setCustomReason('');
+                  setShowDislikeModal(false);
+                }}
+                className="px-3 py-1.5 text-xs font-medium text-t-muted hover:text-t-text rounded-lg cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDislikeModal(false);
+                  setSelectedReasons([]);
+                  setCustomReason('');
+                  onToast?.('感谢反馈，我们会持续优化回答质量');
+                }}
+                className="px-3 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-sm cursor-pointer"
+              >
+                提交反馈
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

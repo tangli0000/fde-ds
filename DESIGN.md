@@ -46,7 +46,7 @@ The timeline is shared context, not a per-role sub-graph: every identity sees th
 
 - [`src/App.tsx`](./src/App.tsx) owns top-level view selection, selected workflow state, API loading, and cross-view coordination.
 - [`src/components/`](./src/components/) contains view-level and reusable UI components. Components receive typed props and should not reach into the mock store.
-- [`src/components/LegalCockpitView.tsx`](./src/components/LegalCockpitView.tsx) owns the legal cockpit: seven tabs, the contract-intake decision drawer, and the CSV ledger export. Its data comes from [`src/mock/legal.ts`](./src/mock/legal.ts) through `GET /api/legal/overview`; it never mutates the workflow store directly.
+- [`src/components/LegalCockpitView.tsx`](./src/components/LegalCockpitView.tsx) and [`src/components/legal/`](./src/components/legal/) own the legal cockpit: seven tabs, the portaled contract-intake decision drawer, case-decision confirmation modal, and CSV ledger export. Its data comes from [`src/mock/legal.ts`](./src/mock/legal.ts) through `GET /api/legal/overview` and writes decisions/clause-fix transitions through `/api/legal/*`; it never mutates the workflow store directly.
 - [`src/hooks/`](./src/hooks/) contains focused UI hooks such as virtual-window behavior.
 - [`src/utils/`](./src/utils/) contains browser-side helpers such as API fetching, attachment parsing, and role scoping.
 - Chat attachments are a pure frontend pipeline: [`src/utils/chatAttachments.ts`](./src/utils/chatAttachments.ts) classifies formats, extracts filenames mentioned in message text, parses delimited tables, and builds context-derived structured previews; [`src/components/AttachmentBits.tsx`](./src/components/AttachmentBits.tsx) renders the format tags, type icons, inline mentions, and the conversation file summary; [`src/components/AttachmentPreviewModal.tsx`](./src/components/AttachmentPreviewModal.tsx) picks the preview branch (image, PDF iframe, table, plain text, structured, legacy summary). No new dependency and no real Office parsing: when an uploaded file has no body, the preview is labeled as generated from the workflow context rather than the original file. Chat uploads accept up to 25 MB per file; binaries over 3.5 MB keep their name, type, size, and PDF header metadata but not a base64 body, so evidence bundles still appear as chips without freezing the composer.
@@ -87,6 +87,7 @@ Current API groups:
 - Agent/intake: `POST /api/attachments/classify-groups`, `POST /api/workflows/draft-chat`, `POST /api/workflows/:id/chat`
 - Queue/actions: `POST /api/workflows/batch-action`, `POST /api/workflows/:id/complete-step`, `POST /api/workflows/:id/approve-next`
 - Engine/supervision: `POST /api/workflows/:id/engine-transition`, `POST /api/workflows/:id/simulate-step`, `POST /api/workflows/:id/supervise`
+- Legal cockpit: `GET /api/legal/overview`, `POST /api/legal/intake-decision`, `POST /api/legal/case-decision`, `POST /api/legal/clause-fix`
 
 ## To-Be Litigation Fixtures
 
@@ -102,12 +103,13 @@ Blueprint station numbers live in `stageTag` (`009 · …`), never in `title`, s
 
 One sidebar entry, `法务驾驶舱` (`data-nav="legal"`, deep link `?view=legal`), is the headquarters-legal decision surface. It is not a second case list: opening a case hands control back to the workbench through `onOpenCase`, so triage and trial work stay in one place.
 
-- Tabs: 总览 / 合同准入 / 案件 / 回款 / 风险 / 律所与费用 / 复盘, each with `data-tab` and shared time/scope filters.
+- Tabs: 总览 / 合同准入 / 案件 / 回款 / 风险 / 律所与费用 / 复盘, each with `data-tab` and shared time/scope filters. The 4-card KPI strip (`KpiStrip`) lives inside 总览 only so secondary operational tabs keep their top tables and charts above the fold without a redundant shell header.
 - Contract intake is scoped to litigation-relevant contracts only (overdue, disputed, or already in pre-suit assessment). Forced-suit rules: limitation period ≤ 90 days, overdue ≥ 730 days, security lost, or counterparty deterioration. A forced item cannot be deferred; the director either approves suit or files a documented exception.
-- Decisions persist to `localStorage` under `flowpulse_legal_v1` (action, actor, timestamp, note). Fixtures are the source of everything else. `resetLegalState()` restores the seeded decisions when demo data is reset.
+- Decisions and clause-fix revisions persist to `localStorage` under `flowpulse_legal_v1` (action, actor, timestamp, note; clause-fix status `待修订` → `修订中` → `已修订` via `POST /api/legal/clause-fix`). Fixtures are the source of everything else. `resetLegalState()` restores the seeded decisions when demo data is reset.
 - Approving a contract appends a case through the seven-station blueprint (`buildIntakeBlueprint`), so a new case appears in the workbench queue and in the 案件 tab. Created cases are not re-projected into the intake queue.
-- 律所与费用 covers open engagements only (archived and closed cases are excluded, matching the 在办 count) and flags budget overruns and law-firm concentration > 50%. 复盘 covers closed cases, failure reasons, and clause fixes ranked by impacted amount. The ledger export is a UTF-8-BOM CSV built from contract decisions plus case decisions; no second copy of the data is stored.
-- Charts are CSS/SVG only; do not add a charting dependency for this view. Keep rows 28–32px, numbers right-aligned with `tabular-nums`.
+- Case decisions (`settlement`, `fee`, `write_off`) open a portaled confirmation modal (`CaseDecisionModal`) requiring explicit rejection rationale, while `DecisionDrawer` and `CaseDecisionModal` portal to `document.body` (`z-[9990]`) so `animate-panel-enter` transforms never clip fixed overlays.
+- 律所与费用 covers open engagements only (archived and closed cases are excluded, matching the 在办 count) and flags budget overruns and law-firm concentration > 50%. 复盘 covers closed cases, failure reasons, and interactive clause fixes ranked by impacted amount. The ledger export is a UTF-8-BOM CSV built from contract decisions plus case decisions; no second copy of the data is stored.
+- Charts are CSS/SVG only using `--t-*` tokens; do not add a charting dependency for this view. Keep rows 28–32px, numbers/codes/dates in `font-mono tabular-nums`, and table filters using custom `role="combobox"` controls.
 
 ## Domain Model
 
@@ -141,11 +143,102 @@ The embedded external-system panel ([`src/components/ExternalSystemPanel.tsx`](.
 
 Remote calls (a future model adapter, or any real webhook) are failure-prone. Return a user-readable error, preserve existing state where possible, fall back to the deterministic mock where one exists, and use the established HTTP status conventions rather than leaking implementation details.
 
+## Visual & Interaction Design System (Workbench & Kanban)
+
+This section codifies the visual tokens, spatial shell, component patterns, and interaction choreography established by the completed **工作台 (`SuperAgentWorkspace` / `App`)** and **状态看板 (`KanbanView`)**. All subsequent pages (including `法务驾驶舱`, `群督办`, `H5`, and new operational views) must reuse these patterns rather than inventing ad-hoc palettes, spacing, or control styles.
+
+### 1. Aesthetic Direction & Anti-Slop Rules
+
+- **Linear Workstation + Editorial Paper**: Crisp `1px` hairline borders (`--t-border`), four-step neutral elevation (`shell` → `subtle` → `surface` → `elevated`), restrained saturation, and high information density without visual clutter.
+- **No Unbounded Hardcoded Colors**: All surfaces, borders, text, CTAs, and status semantics must reference `--t-*` CSS variables / Tailwind `t-*` utilities (`bg-t-surface`, `text-t-text`, `border-t-border`, etc.). The sole intentional channel exception is WeChat / H5 integration (`#07C160` / `#06AD56` / `#ECFDF5` / `dark:bg-[#10B981]/15`), reserved strictly for `微信群` / `微信群卡片` entry points.
+- **Tinted Surfaces via `color-mix()`**: When soft translucent status tints are needed (such as active sidebar selection or risk banners), compute them from tokens (`color-mix(in srgb, var(--t-danger) 6.5%, var(--t-surface))`) so every theme palette and dark mode stays harmonious.
+- **Anti-Clutter**: Keep resting rows and cards clean; reveal secondary actions (such as Kanban card quick actions or column select-all) on hover/focus with gradient scrims rather than crowding resting cards.
+
+### 2. Multi-Palette & Dark Mode Token System
+
+Defined in [`src/index.css`](./src/index.css) (`@theme inline`) and managed by [`src/hooks/useTheme.ts`](./src/hooks/useTheme.ts). Persistence uses `localStorage` keys `flowpulse_palette` and `flowpulse_theme`.
+
+- **Supported Palettes**:
+  - `indigo` (`极简曜靛`, default in [`index.html`](./index.html) & `DEFAULT_PALETTE`) — slate/indigo workstation contrast (`#F6F7FA` shell, `#1E1B4B` → `#4F46E5` CTA/accent in light; `#090A0F` shell, `#4F46E5` → `#818CF8` in dark).
+  - `stone` (`暖石纸墨`, CSS fallback `:root`) — warm stone paper (`#F7F6F3` shell, `#1C1917` CTA, `#B85322` terracotta accent).
+  - `teal` (`松烟青黛`) — Nordic slate & petrol teal (`#F2F5F4` shell, `#0F3D3E` CTA, `#0D9488` accent).
+  - `swiss` (`瑞士银灰与信号朱砂`) — neutral monochrome (`#F4F4F5` shell, `#09090B` CTA, `#D93829` vermilion accent).
+  - `plum` (`暮紫沉香`) — muted plum (`#F6F3F7` shell, `#4A154B` CTA, `#7E22CE` accent).
+- **Semantic Token Roles**:
+  - **Surfaces**: `bg-t-shell` (app chrome, rails, top bars), `bg-t-subtle` (scroll canvas behind cards/messages), `bg-t-surface` (cards, active tabs, tables, popovers), `bg-t-elevated` (recessed tracks, segmented wells, hover fills), `bg-t-input` (form fields).
+  - **Borders**: `border-t-border` (`1px` structural hairline), `border-t-border-strong` (interactive controls, inputs, floating popovers).
+  - **Typography Ink**: `text-t-text` (headings/titles), `text-t-text-2` (body/labels), `text-t-text-3` (tertiary icons), `text-t-muted` (timestamps, placeholders, secondary counters).
+  - **Actions & Status**: `t-cta` / `t-cta-hover` (primary commits & user bubbles), `t-accent` / `t-accent-soft` / `t-accent-border` (selection, active links, in-flight indicators), `t-danger*` (blocked/overdue/reject), `t-warn*` (awaiting approval/stalled/warning), `t-ok*` (completed/healthy).
+
+### 3. Typography & Numeric Discipline
+
+- **Font Stacks** (`index.html` + `src/index.css`):
+  - Display (`h1`, `h2`, `h3`, `.font-display`): `'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif` with `text-wrap: balance`.
+  - Body (`body`): `'DM Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif`.
+  - Monospace (`.font-mono`, `.tabular-nums`): `'JetBrains Mono', ui-monospace, SFMono-Regular, monospace` with `font-variant-numeric: tabular-nums`.
+- **Type Scale**:
+  - **KPI Hero Metrics**: `18px–21px` `font-bold font-mono tabular-nums leading-none` (e.g., Kanban `240°` gauge `18px`, 3-col KPI `21px`, Legal Cockpit `19px`).
+  - **View / Header Titles**: `14px` `font-semibold` (`SuperAgentWorkspace` `h1`) or `13px` `font-display font-bold` (`擎天智流` chrome title).
+  - **Card Titles & Chat Prose**: `13px` (`text-[13px]`), `font-semibold leading-[1.42]` on Kanban cards (`line-clamp-2`), `leading-relaxed` in chat bubbles.
+  - **Controls, Tabs & Table Cells**: `12px` (`text-xs`) with `font-medium` (inactive/secondary) or `font-semibold` (active/primary).
+  - **Telemetry, Badges, Codes & Metadata**: `10px–11.5px` (`text-[11px]`, `text-[10.5px]`, `text-[10px]`). Always apply `font-mono tabular-nums` to case codes (`CASE-2026-0918`), station tags (`第 6 站`, `#06`), SLA deltas (`+36h`), counts, and timestamps.
+
+### 4. Spatial Shell & Page Chrome
+
+1. **Primary Icon Rail (Left-1, `src/App.tsx`)**: Fixed `lg:w-[54px]` (`bg-t-shell`, horizontal bar below `lg`). Top `h-11` brand mark aligns with all view headers; nav buttons are `w-9 h-9 rounded-xl` with `w-[18px] h-[18px]` icons (`bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10` when active) and `bg-t-cta text-white` hover tooltips. Bottom utilities host Palette Preview, Light/Dark toggle, Reset, and Avatar + `role="dialog"` identity popover.
+2. **Workbench Queue Drawer (Left-2, optional)**: `lg:w-[244px]` collapsible rail (`h-11 bg-t-shell` header + `bg-t-subtle lg:rounded-tl-2xl border-t border-l border-t-border` body) with `bg-t-elevated rounded-xl` search box, underline tabs (`2px` bottom bar), and Agent-grouped items (`h-[18px] px-1.5 rounded-[4px] text-[10px]` stage badge).
+3. **Workbench Split Workspace (`Left-3` + `Right-1`)**:
+   - Both columns use `h-11 bg-t-shell` top strips (`Left-3`: Agent avatar + case code + member avatar stack + compact `data-role-tab` menu; `Right-1`: horizontal tab strip `流程地铁图`, active external system tab with `×` close button, `群组设置`, web tabs, plus `+ / ... / maximize / collapse` icon buttons).
+   - Split divider is a continuous `1px` hairline (`role="separator"`, `60%` default clamped `30%–75%`, double-click/`0` resets).
+   - Inner workspaces rest on `bg-t-subtle border-t border-t-border`.
+4. **Full-Width Sub-Views (`Kanban`, `Legal Cockpit`, `Supervision`, `H5`)**:
+   - Shared `h-11 bg-t-shell` header with a raised browser-tab breadcrumb (`-mb-[1px] h-[38px] px-3.5 rounded-t-xl border-t border-x border-t-border bg-t-surface` + `w-2 h-2 rounded-full bg-t-accent`) overlapping the top border of the main `bg-t-surface lg:rounded-tl-2xl border-t border-l border-t-border` canvas.
+   - Use `max-w-[1080px]` centered reading measure inside scrollable chat streams; use full-bleed `px-6` grids for analytical boards and tables.
+
+### 5. Core Component & Pattern Standards
+
+- **Header & Toolbar Controls**:
+  - **Segmented Groups**: `p-0.5 bg-t-elevated border border-t-border rounded-lg` with `bg-t-surface text-t-text shadow-xs` active pills (Kanban chart mode, stage filter, board/table toggle) or `h-7 rounded-lg border border-t-border-strong/75 bg-t-surface p-0.5` with `h-3 w-px bg-t-border/75` dividers (Workbench `推演 | 日志 | 督办`).
+  - **Custom Select / Combobox (`BoardFilterSelect`)**: Do not use native `<select>` for filter bars. Build `role="combobox"` (`h-8 px-2.5 text-xs bg-t-surface border rounded-lg`) opening an `animate-panel-enter` `role="listbox"` popover (`rounded-xl bg-t-surface border shadow-lg`) with outside-click and `Escape` dismissal.
+  - **Inline Risk Banner**: Single-line clickable strip (`px-2.5 py-1 rounded-md border` tinted via `color-mix`) showing severity prefix (`阻断告警：` / `风险提示：`), concise title, and `定位节点 ↗`.
+- **Card Anatomy & Action Hierarchy**:
+  - **Workbench Action Cards (`SuperAgentWorkspace`)**: Header uses `flex items-center justify-between gap-2` so `● 第 X 站 · 标题` sits on the left and any external action button (`在系统办理查封` / `跳转待审批`) stays on the **exact same single top row** on the right; status badge (`待确认调度` / `待确认交付` / `待确认审批`) sits on the second row below.
+  - **Button Hierarchy**:
+    - Primary commit (`推进节点` / `通过` / `提交交付结果` / `提交反馈`): `bg-t-cta hover:bg-t-cta-hover text-white rounded-lg` (`h-9 px-4`).
+    - Destructive (`不通过` / `确认不通过`): `border-t-danger-border text-t-danger bg-t-surface hover:bg-t-danger-soft` (`bg-t-danger text-white` for confirmation).
+    - Secondary (`挂起` / `回退` / `督办` / `驳回` / `前加签` / `后加签`): `bg-t-surface border-t-border-strong text-t-text` or `text-t-accent` (`h-9 px-3`).
+  - **Kanban Cards (`KanbanCard`)**: `rounded-xl p-3.5 bg-t-surface border` (`border-l-[3px] border-l-t-accent` when selected; `.blocked-card-flash` when blocked). Strict 5-row structure: (1) Checkbox + mono `code` vs SLA status, (2) 2-line title, (3) `SegmentedStepMeter` + `第 X 站 · title` + dwell hours, (4) hairline anomaly or approver row, (5) `AgentBotAvatar` + name/category with hover-revealed gradient-scrimmed action cluster (`对话` / `微信群` / `督办`).
+- **Conversational, Upload & Thinking Choreography**:
+  - **User Bubble**: `rounded-2xl rounded-tr-sm bg-t-cta text-white`. When attachments are included, render a two-zone card (`bg-t-cta` prompt header + subtle `color-mix` gradient attachment drawer below) displaying sequential 1-by-1 upload progress (`uploading` progress bar + `排队上传 i/N...`, `queued` `排队中` overlay, `ready` state).
+  - **Two-Stage Thinking (`AgentThinkingCard`)**: While attachments are actively uploading (`isUploadingAttachments`), the thinking card holds in `"正在接收并同步材料..."` (`等待接收 N 份`, `orbState="listening"`). Once upload settles, it transitions into sequential file reading (`"正在读取 文件名 (i/N)..."`) and cardless vertical stepper reasoning (`connecting` → `working` → `solving`).
+  - **Agent Reply (`AgentReplyCard`)**: Structured card with 4 generative body blocks (`preview_link` dark diagnostic card, `metric_trend` metric + SVG sparkline, `multi_cards` horizontal material tiles, `timeline_list` 3-step schedule), meta bar (`N 份关联材料 · v1 · 思考了 X.X 秒 · 查看我的思考过程` + `定位第 X 站`), and `👍 / 👎 / Share` footer.
+  - **Embedded External Panel (`ExternalSystemPanel`)**: Keep to one slim toolbar (`第 X 站` tag + `input[type="url"]` + refresh icon + `新标签打开` link); tab switching, widening, and closing (`×`) belong to the parent `Right-1` tab bar rather than duplicating controls inside the panel.
+- **Data Visualization**:
+  - **Precision SVG / CSS-First Charts**: Prefer custom lightweight SVG or CSS visuals (`240°` precision arc gauge, horizontal layered bullet/variance bars with target lines, 4D quadrant bubble plot, concentric micro-donuts, `Conic` donut & `StackBar`) driven directly by `--t-*` CSS variables and `tabular-nums`. Lazy-load heavier charting libraries if ever required.
+  - **Tooltips & Hover Telemetry**: Floating tooltips use `bg-t-surface/95 dark:bg-t-elevated/95 backdrop-blur-md border border-t-border-strong/85 shadow-lg rounded-xl`.
+
+### 6. Overlays, Motion & Accessibility Contracts
+
+- **Top-Layer Portal Rule**: Any floating popover, feedback modal, or menu anchored inside a scrollable or `overflow-hidden` container (such as `AgentReplyCard`'s dislike feedback dialog) **must** render into `document.body` via `createPortal(..., document.body)` using `fixed z-[9999]`, `useLayoutEffect` viewport-clamped positioning relative to its trigger's `getBoundingClientRect()`, `scroll(capture=true)`/`resize` tracking, outside-click dismissal, and `Escape` key closing.
+- **Near-Fullscreen Preview Sheet (`AttachmentPreviewModal`)**: File and image previews portal to `document.body` (`fixed inset-0 z-[9990] bg-transparent pt-8 sm:pt-9`) as a backdrop-free, top-peeking `rounded-t-2xl bg-t-surface` sheet rather than trapping inside a column with a dark modal overlay. Multi-file navigation uses a slim (`208–224px`) single-line switcher rail, top-right `i/N` counter, floating circular left/right stage arrows (`ChevronLeft`/`ChevronRight`), and keyboard arrow shortcuts.
+- **Sticky Floating Batch Dock**: Multi-select bulk actions use a centered `sticky bottom-4 z-30 rounded-2xl sm:rounded-full bg-t-surface/95 backdrop-blur-md border border-t-border-strong/85 shadow-lg` bar with selected count badge, `清除`, and pill actions.
+- **Motion & Reduced Motion**: Standardize transitions on `animate-panel-enter` (`220ms cubic-bezier(0.16, 1, 0.3, 1)`), `animate-message-enter` (`240ms`), `animate-bubble-send-up` (`380ms`), and `AgentBotAvatar` state choreography (`hover` / `working` / `sleeping` / `paused`). Keep the global `@media (prefers-reduced-motion: reduce)` rule in [`src/index.css`](./src/index.css) effective across all new animations.
+- **A11y Attributes**: New interactive views must preserve `aria-current="page|true"`, `aria-expanded`, `aria-pressed`, `role="combobox"` / `listbox` / `option`, `role="dialog"`, `role="separator"` (keyboard resizable), and `sr-only` labels on icon-only controls.
+
+### 7. New-Page Consistency Checklist
+
+Before shipping any new view or sub-page, verify:
+1. Shell uses `h-11 bg-t-shell` chrome + raised `rounded-t-xl bg-t-surface` breadcrumb tab + `bg-t-surface` or `bg-t-subtle` content container (`lg:rounded-tl-2xl border-t border-l border-t-border`).
+2. All colors reference `--t-*` / `t-*` tokens and are verified across both `light`/`dark` modes and multiple palettes (including default `indigo`).
+3. All numeric metrics, codes, timestamps, durations, and counts use `font-mono tabular-nums` and right-align in tables.
+4. Dropdown filters use custom `role="combobox"` popovers; scrollable-container popovers use `createPortal(..., document.body)` with `z-[9999]`.
+5. Card headers keep `序号/站点 · 标题` and primary inline link on one top row (`flex items-center justify-between gap-2`), with status tags below.
+
 ## Change Guide
 
 1. Clarify the current user-visible behavior and acceptance criteria.
 2. For complex work, create the Trellis planning artifacts and wait for confirmation before implementation.
-3. Read the relevant frontend/backend spec files before editing that layer.
+3. Read the relevant frontend/backend spec files and the [Visual & Interaction Design System](#visual--interaction-design-system-workbench--kanban) section above before editing that layer.
 4. Reuse the existing type, component, utility, store, or engine boundary when it fits.
 5. Keep the smallest correct change; do not introduce speculative abstractions or persistence.
 6. Validate with `npm run lint`, `npm run build`, and `npm test` when application code changes. `npm test` covers projection tests under `src/mock/*.test.ts` plus mounted-UI tests under `src/test/`.

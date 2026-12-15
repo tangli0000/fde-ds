@@ -765,16 +765,19 @@ export default function App() {
     const cleanText = text.trim();
     const initialQueueAttachments: ChatAttachment[] | undefined =
       attachments && attachments.length > 0
-        ? attachments.map((att) => ({
+        ? attachments.map((att, idx) => ({
             ...att,
-            status: 'ready',
-            isUploading: false,
-            uploadProgress: 100,
+            status: idx === 0 ? 'uploading' : 'queued',
+            isUploading: true,
+            uploadProgress: idx === 0 ? 18 : 0,
           }))
         : undefined;
+    const hasPendingUpload = Boolean(
+      initialQueueAttachments && initialQueueAttachments.length > 0
+    );
 
     const userMessage: AgentMessage = {
-      id: `u-draft-sent-${Date.now()}`,
+      id: hasPendingUpload ? `u-pending-draft-${Date.now()}` : `u-draft-sent-${Date.now()}`,
       role: 'user',
       ownerRole: 'executor',
       timestamp: nowStr,
@@ -784,7 +787,7 @@ export default function App() {
           ? `已上传 ${initialQueueAttachments.length} 份参考材料`
           : ''),
       attachments: initialQueueAttachments,
-      status: 'sent',
+      status: hasPendingUpload ? 'sending' : 'sent',
     };
 
     const archivedAttachments =
@@ -831,14 +834,14 @@ export default function App() {
       const queueProgressTask = async () => {
         if (!hasPendingUpload) return;
         if (isTestEnv) {
-          await waitAbortable(15, controller.signal);
+          await waitAbortable(5, controller.signal);
           return;
         }
         if (!initialQueueAttachments || initialQueueAttachments.length === 0) {
           return;
         }
-        const steps = [48, 86];
-        const tickMs = 60;
+        const steps = [38, 72, 94];
+        const tickMs = 130;
         for (let i = 0; i < initialQueueAttachments.length; i++) {
           for (const pct of steps) {
             setDraftSession((current) => {
@@ -1084,13 +1087,16 @@ export default function App() {
     const cleanText = text.trim();
     const optimisticAttachments: ChatAttachment[] | undefined =
       attachments && attachments.length > 0
-        ? attachments.map((att) => ({
+        ? attachments.map((att, idx) => ({
             ...att,
-            status: 'ready',
-            isUploading: false,
-            uploadProgress: 100,
+            status: idx === 0 ? 'uploading' : 'queued',
+            isUploading: true,
+            uploadProgress: idx === 0 ? 18 : 0,
           }))
         : undefined;
+    const hasPendingUpload = Boolean(
+      optimisticAttachments && optimisticAttachments.length > 0
+    );
     // 附件名称交给附件 chip 展示，正文不再重复文件名，避免一句话里同一份材料出现三次。
     const optimisticContent =
       cleanText ||
@@ -1100,7 +1106,7 @@ export default function App() {
           : `请核验这 ${optimisticAttachments.length} 份材料。`
         : '');
     const optimisticMessage: AgentMessage = {
-      id: `u-sent-${Date.now()}`,
+      id: hasPendingUpload ? `u-pending-${Date.now()}` : `u-sent-${Date.now()}`,
       role: 'user',
       ownerRole: role,
       content: optimisticContent,
@@ -1110,7 +1116,7 @@ export default function App() {
         hour12: false,
       }),
       attachments: optimisticAttachments,
-      status: 'sent',
+      status: hasPendingUpload ? 'sending' : 'sent',
     };
 
     const meta = {
@@ -1118,8 +1124,8 @@ export default function App() {
       userMessageId: optimisticMessage.id,
       attachments: attachments ?? [],
       startedAt: Date.now(),
-      settledUpload: true,
-      settledAt: Date.now(),
+      settledUpload: !hasPendingUpload,
+      settledAt: !hasPendingUpload ? Date.now() : (undefined as number | undefined),
     };
     chatAbortRef.current = controller;
     chatActiveMetaRef.current = meta;
@@ -1138,14 +1144,14 @@ export default function App() {
       const queueProgressTask = async () => {
         if (!hasPendingUpload) return;
         if (isTestEnv) {
-          await waitAbortable(15, controller.signal);
+          await waitAbortable(5, controller.signal);
           return;
         }
         if (!optimisticAttachments || optimisticAttachments.length === 0) {
           return;
         }
-        const steps = [48, 86];
-        const tickMs = 60;
+        const steps = [38, 72, 94];
+        const tickMs = 130;
         for (let i = 0; i < optimisticAttachments.length; i++) {
           for (const pct of steps) {
             setSelectedDetail((prev) =>
@@ -2938,17 +2944,29 @@ export default function App() {
                       </button>
 
                       {activeExternalStep && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveRightTab('metro')}
-                          className={`px-2.5 py-1 text-xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        <div
+                          className={`group/tab inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 ${
                             activeRightTab === 'metro'
                               ? 'bg-t-surface text-t-accent font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:ring-1 dark:ring-white/10'
                               : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                           }`}
                         >
-                          {activeExternalStep.externalAction?.systemName || activeExternalStep.title}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveRightTab('metro')}
+                            className="cursor-pointer"
+                          >
+                            {activeExternalStep.externalAction?.systemName || activeExternalStep.title}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="关闭外部系统页"
+                            onClick={() => setRightExternalStepId(null)}
+                            className="p-0.5 rounded text-t-muted hover:text-t-danger cursor-pointer"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
                       )}
 
                       {groupSettingsTabOpen && !draftSession && (
@@ -3146,13 +3164,6 @@ export default function App() {
                       <ExternalSystemPanel
                         step={activeExternalStep}
                         externalAction={activeExternalStep.externalAction}
-                        isWidePane={chatWidthPct <= 45 || rightPaneMode === 'maximized'}
-                        onToggleWidePane={() =>
-                          setRightPaneMode((prev) =>
-                            prev === 'maximized' ? 'split' : 'maximized'
-                          )
-                        }
-                        onBackToTimeline={() => setRightExternalStepId(null)}
                       />
                     ) : (
                       <VerticalMetroTimeline

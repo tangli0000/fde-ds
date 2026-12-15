@@ -651,17 +651,22 @@ type CaseDecision = { action: 'approve' | 'reject'; by: string; at: string; note
 type LegalState = {
   contracts: Record<string, ContractDecision>;
   cases: Record<string, CaseDecision>;
+  clauseFixes?: Record<string, LegalClauseFix['status']>;
 };
 
 function readState(): LegalState {
-  if (typeof window === 'undefined') return { contracts: {}, cases: {} };
+  if (typeof window === 'undefined') return { contracts: {}, cases: {}, clauseFixes: {} };
   try {
     const raw = window.localStorage.getItem(LEGAL_STATE_KEY);
-    if (!raw) return { contracts: {}, cases: {} };
+    if (!raw) return { contracts: {}, cases: {}, clauseFixes: {} };
     const parsed = JSON.parse(raw) as Partial<LegalState>;
-    return { contracts: parsed.contracts ?? {}, cases: parsed.cases ?? {} };
+    return {
+      contracts: parsed.contracts ?? {},
+      cases: parsed.cases ?? {},
+      clauseFixes: parsed.clauseFixes ?? {},
+    };
   } catch {
-    return { contracts: {}, cases: {} };
+    return { contracts: {}, cases: {}, clauseFixes: {} };
   }
 }
 
@@ -700,7 +705,7 @@ for (const contract of contractsStore) {
 
 // 重置演示数据时一并清掉法务决策，避免「重置后已批准起诉仍生效」。
 export function resetLegalState(): void {
-  legalState = { contracts: {}, cases: {} };
+  legalState = { contracts: {}, cases: {}, clauseFixes: {} };
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(LEGAL_STATE_KEY);
@@ -1467,6 +1472,18 @@ const CLAUSE_FIXES: LegalClauseFix[] = [
   { clause: '未约定加速到期', hitCount: 2, impactAmount: 540000, suggestion: '加「任一期逾期即全部到期」，并保留单方解除权', status: '已修订' },
 ];
 
+export function updateClauseFixStatus(
+  clause: string,
+  status: LegalClauseFix['status'],
+): LegalClauseFix {
+  const target = CLAUSE_FIXES.find((item) => item.clause === clause);
+  if (!target) throw new Error('条款不存在');
+  if (!legalState.clauseFixes) legalState.clauseFixes = {};
+  legalState.clauseFixes[clause] = status;
+  writeState();
+  return { ...target, status };
+}
+
 export function getLegalRetro(): LegalRetroPayload {
   const cases = [...RETRO_SEEDS].sort((a, b) => (a.closedAt < b.closedAt ? 1 : -1));
   const claimTotal = cases.reduce((sum, row) => sum + row.claim, 0);
@@ -1481,6 +1498,7 @@ export function getLegalRetro(): LegalRetroPayload {
     if (!row.failReason) continue;
     failMap.set(row.failReason, (failMap.get(row.failReason) ?? 0) + 1);
   }
+  const overrides = legalState.clauseFixes ?? {};
   return {
     closedCount: cases.length,
     winCount,
@@ -1494,7 +1512,10 @@ export function getLegalRetro(): LegalRetroPayload {
       .map(([label, count]) => ({ label, count }))
       .sort((a, b) => b.count - a.count),
     cases,
-    clauseFixes: [...CLAUSE_FIXES].sort((a, b) => b.impactAmount - a.impactAmount),
+    clauseFixes: CLAUSE_FIXES.map((item) => ({
+      ...item,
+      status: overrides[item.clause] ?? item.status,
+    })).sort((a, b) => b.impactAmount - a.impactAmount),
   };
 }
 

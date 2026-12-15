@@ -160,6 +160,12 @@ it('renders the 4 generative UI card variants cleanly across agents and handles 
   expect(downBtn.getAttribute('aria-pressed')).toBe('true');
   expect(downBtn.querySelector('.animate-action-dislike')).not.toBeNull();
   expect(document.body.textContent).toContain('请选择不满意的原因');
+  const dislikePopover = document.body.querySelector('[data-testid="agent-dislike-popover"]') as HTMLElement | null;
+  expect(dislikePopover).not.toBeNull();
+  expect(dislikePopover?.parentElement).toBe(document.body);
+  expect(r1.container.querySelector('[data-testid="agent-dislike-popover"]')).toBeNull();
+  expect(dislikePopover?.className).toContain('fixed');
+  expect(dislikePopover?.className).toContain('z-[9999]');
 
   // Close dislike modal
   const closeBtn = document.body.querySelector('.fixed button') as HTMLButtonElement;

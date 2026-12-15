@@ -130,22 +130,29 @@ it('renders colorful file icons inside AttachmentPreviewModal header and PDF vie
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  await act(async () => {
-    root.render(
-      <AttachmentPreviewModal
-        attachment={{
-          name: '起诉状正本.pdf',
-          kind: 'file',
-          mimeType: 'application/pdf',
-          dataUrl: 'data:application/pdf;base64,JVBERi0xLjQK',
-          sizeLabel: '128 KB',
-          origin: 'attachment',
-        }}
-        onClose={() => {}}
-      />
-    );
-  });
+  try {
+    await act(async () => {
+      root.render(
+        <AttachmentPreviewModal
+          attachment={{
+            name: '起诉状正本.pdf',
+            kind: 'file',
+            mimeType: 'application/pdf',
+            dataUrl: 'data:application/pdf;base64,JVBERi0xLjQK',
+            sizeLabel: '128 KB',
+            origin: 'attachment',
+          }}
+          onClose={() => {}}
+        />
+      );
+    });
 
-  const pdfIcons = container.querySelectorAll('svg[data-file-icon="pdf"]');
-  expect(pdfIcons.length).toBeGreaterThanOrEqual(2);
+    const pdfIcons = document.body.querySelectorAll('svg[data-file-icon="pdf"]');
+    expect(pdfIcons.length).toBeGreaterThanOrEqual(2);
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }
 });

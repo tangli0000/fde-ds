@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
   Download,
   FileCheck2,
-  Loader2,
+  Maximize2,
+  Minimize2,
   Paperclip,
   Receipt,
-  RefreshCw,
   ShieldCheck,
   X,
   type LucideIcon,
@@ -27,7 +30,6 @@ import {
   type PreviewWorkflowContext,
   type PreviewableAttachment,
 } from '../utils/chatAttachments';
-import { AgentBotAvatar } from './AgentBotAvatar';
 import { AttachmentFormatTag, AttachmentTypeIcon } from './AttachmentBits';
 import { FileTypeIcon } from './FileTypeIcon';
 
@@ -78,8 +80,6 @@ export function getAttachmentPreviewKey(att: PreviewableAttachment): string {
 export function AttachmentPreviewModal({
   attachment,
   allAttachments = [],
-  agentId,
-  agentName,
   workflowContext,
   onClose,
   onSelectAttachment,
@@ -88,6 +88,7 @@ export function AttachmentPreviewModal({
     null
   );
   const [imgBroken, setImgBroken] = useState(false);
+  const [imageZoomed, setImageZoomed] = useState(false);
   const [localActive, setLocalActive] = useState<PreviewableAttachment | null>(attachment);
   const [classifying, setClassifying] = useState(false);
   const [classifyError, setClassifyError] = useState<string | null>(null);
@@ -218,16 +219,8 @@ export function AttachmentPreviewModal({
   useEffect(() => {
     setNaturalSize(null);
     setImgBroken(false);
+    setImageZoomed(false);
   }, [activeAttachment]);
-
-  useEffect(() => {
-    if (!attachment) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [attachment, onClose]);
 
   const groupMetaByKey = useMemo(() => {
     const map = new Map<string, AttachmentGroupItem>();
@@ -264,10 +257,67 @@ export function AttachmentPreviewModal({
     })).filter((section) => section.items.length > 0);
   }, [isMultiAttachment, groupItems.length, uniqueAttachments, groupMetaByKey]);
 
-  const visibleSections = useMemo(() => {
-    if (activeCategoryFilter === 'ALL') return groupedSections;
-    return groupedSections.filter((s) => s.category === activeCategoryFilter);
-  }, [groupedSections, activeCategoryFilter]);
+  const displayedAttachments = useMemo(() => {
+    if (activeCategoryFilter === 'ALL' || groupedSections.length <= 1) {
+      return uniqueAttachments;
+    }
+    const targetSection = groupedSections.find((s) => s.category === activeCategoryFilter);
+    return targetSection ? targetSection.items.map((item) => item.att) : uniqueAttachments;
+  }, [activeCategoryFilter, groupedSections, uniqueAttachments]);
+
+  const activeKey = activeAttachment ? getAttachmentPreviewKey(activeAttachment) : '';
+  const activeNavIdx = useMemo(() => {
+    if (!activeKey) return -1;
+    const idx = displayedAttachments.findIndex(
+      (item) => getAttachmentPreviewKey(item) === activeKey
+    );
+    return idx >= 0 ? idx : 0;
+  }, [displayedAttachments, activeKey]);
+
+  const handleSelectItem = useCallback(
+    (att: PreviewableAttachment) => {
+      setLocalActive(att);
+      onSelectAttachment?.(att);
+    },
+    [onSelectAttachment]
+  );
+
+  const canGoPrev = isMultiAttachment && activeNavIdx > 0;
+  const canGoNext =
+    isMultiAttachment && activeNavIdx >= 0 && activeNavIdx < displayedAttachments.length - 1;
+
+  const handleGoPrev = useCallback(() => {
+    if (!canGoPrev) return;
+    const target = displayedAttachments[activeNavIdx - 1];
+    if (target) handleSelectItem(target);
+  }, [canGoPrev, displayedAttachments, activeNavIdx, handleSelectItem]);
+
+  const handleGoNext = useCallback(() => {
+    if (!canGoNext) return;
+    const target = displayedAttachments[activeNavIdx + 1];
+    if (target) handleSelectItem(target);
+  }, [canGoNext, displayedAttachments, activeNavIdx, handleSelectItem]);
+
+  useEffect(() => {
+    if (!attachment) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        if (canGoPrev) {
+          e.preventDefault();
+          handleGoPrev();
+        }
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        if (canGoNext) {
+          e.preventDefault();
+          handleGoNext();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [attachment, onClose, canGoPrev, canGoNext, handleGoPrev, handleGoNext]);
 
   const activeGroupMeta = activeAttachment
     ? groupMetaByKey.get(getAttachmentPreviewKey(activeAttachment)) ?? null
@@ -281,9 +331,8 @@ export function AttachmentPreviewModal({
     return buildDocumentPreviewSummary(activeAttachment, workflowContext);
   }, [activeAttachment, hasImagePreview, workflowContext]);
 
-  if (!attachment || !activeAttachment) return null;
+  if (!attachment || !activeAttachment || typeof document === 'undefined') return null;
 
-  const activeKey = getAttachmentPreviewKey(activeAttachment);
   const downloadHref =
     activeAttachment.dataUrl ||
     (activeAttachment.textSnippet
@@ -310,56 +359,44 @@ export function AttachmentPreviewModal({
       ? formatAttachmentText(activeAttachment)
       : null;
 
-  const handleSelectItem = (att: PreviewableAttachment) => {
-    setLocalActive(att);
-    onSelectAttachment?.(att);
-  };
-
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`预览附件 ${activeAttachment.name}`}
+      data-testid="attachment-preview-sheet"
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/65 dark:bg-black/75 backdrop-blur-[1px] flex items-center justify-center p-4 animate-panel-enter"
+      className="fixed inset-0 z-[9990] bg-transparent pt-8 sm:pt-9 flex flex-col"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`${
-          isMultiAttachment
-            ? 'max-w-5xl'
-            : hasImagePreview
-            ? 'max-w-3xl'
-            : 'max-w-2xl'
-        } w-full bg-t-surface rounded-xl overflow-hidden border border-t-border-strong shadow-xl flex flex-col max-h-[88vh]`}
+        className="flex-1 min-h-0 w-full bg-t-surface rounded-t-2xl border-t border-t-border-strong/80 shadow-[0_-10px_38px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_-14px_44px_-8px_rgba(0,0,0,0.65)] overflow-hidden flex flex-col animate-panel-enter"
       >
-        {/* Top Modal Header */}
-        <div className="px-4 py-3 border-b border-t-border flex items-center justify-between gap-3 bg-t-shell shrink-0">
+        {/* Clean Near-Fullscreen Top Header */}
+        <header className="h-12 px-4 sm:px-5 border-b border-t-border/80 flex items-center justify-between gap-3 bg-t-surface shrink-0">
           <div className="min-w-0 flex items-center gap-2.5">
             <AttachmentTypeIcon
               name={activeAttachment.name}
               mimeType={activeAttachment.mimeType}
-              className="w-5 h-5"
+              className="w-5 h-5 shrink-0"
             />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-xs font-semibold text-t-text truncate">
-                  {activeAttachment.name}
+            <div className="min-w-0 flex items-center gap-2 flex-wrap">
+              <span className="text-[13px] font-semibold text-t-text truncate max-w-[36vw]">
+                {activeAttachment.name}
+              </span>
+              {activeFormatTag}
+              {activeAttachment.origin === 'mention' && (
+                <span className="shrink-0 rounded bg-t-warn-soft px-1.5 py-0.5 text-[11px] font-medium text-t-warn">
+                  正文提及
                 </span>
-                {activeFormatTag}
-                {activeAttachment.origin === 'mention' && (
-                  <span className="shrink-0 rounded bg-t-warn-soft px-1.5 py-0.5 text-[11px] font-medium text-t-warn">
-                    正文提及
-                  </span>
-                )}
-              </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-t-muted font-mono tabular-nums">
+              )}
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-t-muted font-mono tabular-nums">
                 <span>{activeAttachment.sizeLabel || '未知体积'}</span>
                 {hasImagePreview && naturalSize && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span>
-                      {naturalSize.width} × {naturalSize.height} px
+                      {naturalSize.width} × {naturalSize.height}
                     </span>
                   </>
                 )}
@@ -369,7 +406,7 @@ export function AttachmentPreviewModal({
                     <span className="font-sans">{docSummary.formatLabel}</span>
                   </>
                 )}
-                {activeGroupMeta && (
+                {activeGroupMeta && groupedSections.length > 1 && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span
@@ -387,77 +424,90 @@ export function AttachmentPreviewModal({
                     <span>{activeAttachment.uploadedAt}</span>
                   </>
                 )}
-              </div>
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {isMultiAttachment && (
+              <span
+                data-testid="attachment-preview-counter"
+                className="px-2 py-0.5 text-xs font-mono tabular-nums text-t-muted select-none"
+              >
+                {activeNavIdx + 1}/{displayedAttachments.length}
+              </span>
+            )}
+
+            {hasImagePreview && (
+              <button
+                type="button"
+                onClick={() => setImageZoomed((z) => !z)}
+                aria-label={imageZoomed ? '适应屏幕大小' : '查看原图尺寸'}
+                title={imageZoomed ? '适应屏幕大小' : '查看原图尺寸'}
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer"
+              >
+                {imageZoomed ? (
+                  <Minimize2 className="w-4 h-4" />
+                ) : (
+                  <Maximize2 className="w-4 h-4" />
+                )}
+              </button>
+            )}
+
             {downloadHref && (
               <a
                 href={downloadHref}
                 download={activeAttachment.name}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-t-accent bg-t-accent-soft hover:bg-t-accent-soft border border-t-accent-border rounded-md transition-colors whitespace-nowrap"
+                title={hasImagePreview ? '下载原图' : '下载文件'}
+                aria-label={hasImagePreview ? '下载原图' : '下载文件'}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[11.5px] font-medium text-t-text-2 hover:text-t-accent bg-t-subtle hover:bg-t-accent-soft border border-t-border rounded-lg transition-colors whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>{hasImagePreview ? '下载原图' : '下载文件'}</span>
+                <span className="hidden sm:inline">
+                  {hasImagePreview ? '下载原图' : '下载文件'}
+                </span>
               </a>
             )}
+
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-t-muted hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.06] rounded-md transition-colors cursor-pointer"
+              className="w-8 h-8 inline-flex items-center justify-center text-t-muted hover:text-t-text hover:bg-t-elevated rounded-lg transition-colors cursor-pointer"
               aria-label="关闭预览"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Modal Main Area */}
+        {/* Main Body */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
-          {/* Left AI Grouping Sidebar when multiple attachments exist */}
+          {/* Streamlined Left Quick Switcher */}
           {isMultiAttachment && (
             <aside
-              aria-label="AI 附件自动分组列表"
-              className="w-full md:w-[292px] max-h-[240px] md:max-h-none shrink-0 border-b md:border-b-0 md:border-r border-t-border bg-t-input flex flex-col min-h-0"
+              aria-label="附件快速切换列表"
+              data-testid="attachment-preview-sidebar"
+              className="w-full md:w-[208px] lg:w-[224px] max-h-[140px] md:max-h-none shrink-0 border-b md:border-b-0 md:border-r border-t-border/75 bg-t-subtle/60 flex flex-col min-h-0"
             >
-              <div className="px-3.5 py-2.5 border-b border-t-border bg-t-surface flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-t-text min-w-0">
-                  <AgentBotAvatar
-                    agentId={agentId}
-                    agentName={agentName}
-                    size={24}
-                    thinking={classifying}
-                  />
-                  <span className="truncate">AI 类型分组</span>
-                  <span className="text-[11px] font-mono tabular-nums font-normal text-t-muted">
-                    · {uniqueAttachments.length}
+              <div className="px-2.5 py-2 border-b border-t-border/65 flex items-center justify-between gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-t-text-2 min-w-0">
+                  <span className="truncate">全部文件</span>
+                  <span className="font-mono text-[11px] font-normal tabular-nums text-t-muted">
+                    {uniqueAttachments.length}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  disabled={classifying}
-                  onClick={() => void runClassification(true)}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-t-text-3 hover:text-t-accent hover:bg-t-elevated rounded transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-                  title="重新由 AI 分组"
-                >
-                  <RefreshCw
-                    className={`w-3 h-3 ${classifying ? 'animate-spin text-t-accent' : ''}`}
-                  />
-                  <span>重新分组</span>
-                </button>
               </div>
 
-              {/* Category Filter Strip (after classification completes) */}
+              {/* Compact Category Filter Strip (only shown when > 1 distinct category exists) */}
               {groupedSections.length > 1 && (
-                <div className="px-2.5 py-1.5 border-b border-t-border bg-t-input flex items-center gap-1 overflow-x-auto shrink-0">
+                <div className="px-2 py-1.5 border-b border-t-border/60 flex items-center gap-1 overflow-x-auto shrink-0">
                   <button
                     type="button"
                     onClick={() => setActiveCategoryFilter('ALL')}
-                    className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-2 py-0.5 text-[10.5px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       activeCategoryFilter === 'ALL'
                         ? 'bg-t-cta text-white'
-                        : 'text-t-text-3 hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                        : 'text-t-text-3 hover:text-t-text hover:bg-t-elevated'
                     }`}
                   >
                     全部 {uniqueAttachments.length}
@@ -469,10 +519,10 @@ export function AttachmentPreviewModal({
                         key={sec.category}
                         type="button"
                         onClick={() => setActiveCategoryFilter(sec.category)}
-                        className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`px-2 py-0.5 text-[10.5px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           active
                             ? 'bg-t-cta text-white'
-                            : 'text-t-text-3 hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                            : 'text-t-text-3 hover:text-t-text hover:bg-t-elevated'
                         }`}
                       >
                         {sec.category} {sec.items.length}
@@ -482,263 +532,189 @@ export function AttachmentPreviewModal({
                 </div>
               )}
 
-              {/* Grouped Attachment List */}
-              <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
-                {classifying && (
-                  <div className="px-2.5 py-2 rounded-md bg-t-accent-soft border border-t-accent-border flex items-center gap-2 text-[11px] text-t-accent">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span>正在按合同、发票、证明自动分组...</span>
-                  </div>
-                )}
+              {classifyError && (
+                <div className="mx-2 mt-2 px-2 py-1.5 rounded-lg bg-t-danger-soft border border-t-danger-border text-[10.5px] text-t-danger flex items-center justify-between gap-1.5 shrink-0">
+                  <span className="inline-flex items-center gap-1 truncate">
+                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                    <span className="truncate">分类失败</span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={classifying}
+                    onClick={() => void runClassification(true)}
+                    className="font-medium underline cursor-pointer disabled:opacity-45 shrink-0"
+                  >
+                    重试
+                  </button>
+                </div>
+              )}
 
-                {classifyError && (
-                  <div className="px-2.5 py-2 rounded-md bg-t-danger-soft border border-t-danger-border text-[11px] text-t-danger space-y-1.5">
-                    <div className="flex items-start gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      <span className="leading-snug">{classifyError}</span>
-                    </div>
+              {/* Compact Single-Line Item List */}
+              <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+                {displayedAttachments.map((att) => {
+                  const key = getAttachmentPreviewKey(att);
+                  const isSelected = key === activeKey;
+                  const thumbIsImage = isImageAttachment(att) && Boolean(att.dataUrl);
+                  const meta = groupMetaByKey.get(key);
+                  return (
                     <button
+                      key={key}
                       type="button"
-                      onClick={() => void runClassification(true)}
-                      className="px-2 py-0.5 text-[11px] font-medium text-t-text bg-t-surface hover:bg-t-elevated border border-t-danger-border rounded cursor-pointer"
+                      aria-current={isSelected ? 'true' : undefined}
+                      onClick={() => handleSelectItem(att)}
+                      title={`${att.name}${att.sizeLabel ? ` (${att.sizeLabel})` : ''}`}
+                      className={`w-full text-left px-2 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-2 ${
+                        isSelected
+                          ? 'bg-t-accent-soft text-t-accent font-semibold'
+                          : 'text-t-text-2 hover:bg-t-elevated/75 hover:text-t-text'
+                      }`}
                     >
-                      重试 AI 分组
-                    </button>
-                  </div>
-                )}
-
-                {visibleSections.length > 0 ? (
-                  visibleSections.map((section) => {
-                    const { label, accentClass, Icon } = CATEGORY_META[section.category];
-                    return (
-                      <div key={section.category} className="space-y-1">
-                        <div className="px-1.5 pb-1 border-b border-t-border flex items-center justify-between text-[11px]">
-                          <span
-                            className={`inline-flex items-center gap-1.5 font-semibold ${accentClass}`}
-                          >
-                            <Icon className="w-3.5 h-3.5 shrink-0" />
-                            <span>{label}</span>
-                          </span>
-                          <span className="font-mono tabular-nums text-t-muted">
-                            {section.items.length}
-                          </span>
-                        </div>
-                        <div className="space-y-1">
-                          {section.items.map(({ att, meta }) => {
-                            const key = getAttachmentPreviewKey(att);
-                            const isSelected = key === activeKey;
-                            const thumbIsImage =
-                              isImageAttachment(att) && Boolean(att.dataUrl);
-                            return (
-                              <button
-                                key={key}
-                                type="button"
-                                onClick={() => handleSelectItem(att)}
-                                className={`w-full text-left p-2 rounded-md border transition-colors cursor-pointer flex items-start gap-2 ${
-                                  isSelected
-                                    ? 'bg-t-accent-soft border-t-accent/40 text-t-text'
-                                    : 'bg-t-surface border-t-border hover:border-t-accent/50 text-t-text-2'
-                                }`}
-                              >
-                                {thumbIsImage ? (
-                                  <img
-                                    src={att.dataUrl}
-                                    alt={att.name}
-                                    className="w-8 h-8 rounded object-cover border border-t-border-strong shrink-0 mt-0.5"
-                                  />
-                                ) : (
-                                  <AttachmentTypeIcon
-                                    name={att.name}
-                                    mimeType={att.mimeType}
-                                    className="w-4 h-4 shrink-0 mt-0.5"
-                                  />
-                                )}
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-1.5">
-                                    <span
-                                      className={`text-xs truncate ${
-                                        isSelected ? 'font-semibold text-t-text' : 'font-medium'
-                                      }`}
-                                    >
-                                      {att.name}
-                                    </span>
-                                    <AttachmentFormatTag name={att.name} mimeType={att.mimeType} />
-                                  </div>
-                                  <div className="mt-0.5 text-[11px] text-t-muted line-clamp-2 leading-snug">
-                                    {meta.reason}
-                                  </div>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="space-y-1">
-                    {uniqueAttachments.map((att) => {
-                      const key = getAttachmentPreviewKey(att);
-                      const isSelected = key === activeKey;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => handleSelectItem(att)}
-                          className={`w-full text-left px-2.5 py-2 rounded-md border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                            isSelected
-                              ? 'bg-t-accent-soft border-t-accent/40 text-t-text'
-                              : 'bg-t-surface border-t-border hover:border-t-accent/50 text-t-text-2'
+                      {thumbIsImage ? (
+                        <img
+                          src={att.dataUrl}
+                          alt=""
+                          className={`w-6 h-6 rounded object-cover shrink-0 border ${
+                            isSelected ? 'border-t-accent/50' : 'border-t-border'
                           }`}
-                        >
-                          <span className="inline-flex items-center gap-1.5 min-w-0">
-                            <AttachmentTypeIcon name={att.name} mimeType={att.mimeType} className="w-4 h-4" />
-                            <span className="text-xs font-medium truncate">{att.name}</span>
-                            {att.origin === 'mention' && (
-                              <span className="shrink-0 rounded bg-t-warn-soft px-1 py-0.5 text-[11px] font-medium text-t-warn">
-                                提及
-                              </span>
-                            )}
-                          </span>
-                          <span className="text-[11px] font-mono tabular-nums text-t-muted shrink-0">
-                            {att.sizeLabel}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                        />
+                      ) : (
+                        <AttachmentTypeIcon
+                          name={att.name}
+                          mimeType={att.mimeType}
+                          className="w-4 h-4 shrink-0"
+                        />
+                      )}
+                      <span className="text-xs truncate flex-1">{att.name}</span>
+                      {groupedSections.length > 1 && meta && (
+                        <span className="text-[10px] text-t-muted shrink-0">
+                          {meta.category}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </aside>
           )}
 
-          {/* Right Active Attachment Content */}
-          <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-t-surface">
+          {/* Right Stage: Airy Canvas + Floating Prev/Next Arrows */}
+          <div className="relative flex-1 min-w-0 flex flex-col overflow-hidden bg-t-surface">
+            {canGoPrev && (
+              <button
+                type="button"
+                onClick={handleGoPrev}
+                aria-label="上一个文件"
+                title="上一个 (←)"
+                data-testid="attachment-preview-prev"
+                className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-t-surface/95 hover:bg-t-surface text-t-text-2 hover:text-t-text border border-t-border-strong/80 shadow-[0_4px_14px_rgba(15,23,42,0.10)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.45)] items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
+
+            {canGoNext && (
+              <button
+                type="button"
+                onClick={handleGoNext}
+                aria-label="下一个文件"
+                title="下一个 (→)"
+                data-testid="attachment-preview-next"
+                className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-t-surface/95 hover:bg-t-surface text-t-text-2 hover:text-t-text border border-t-border-strong/80 shadow-[0_4px_14px_rgba(15,23,42,0.10)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.45)] items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
+
             {hasImagePreview ? (
-              <div className="flex-1 overflow-auto flex flex-col">
-                {activeGroupMeta && (
-                  <div className="px-4 py-2 border-b border-t-border bg-t-input flex items-center gap-2 text-[11px] text-t-text-3 shrink-0">
-                    <span
-                      className={`font-semibold ${
-                        CATEGORY_META[activeGroupMeta.category].accentClass
-                      }`}
-                    >
-                      {activeGroupMeta.category}
+              <div
+                className={`flex-1 overflow-auto bg-t-surface flex ${
+                  imageZoomed
+                    ? 'items-start justify-start p-6 sm:p-10'
+                    : 'items-center justify-center p-6 sm:p-12'
+                }`}
+              >
+                <img
+                  src={activeAttachment.dataUrl}
+                  alt={activeAttachment.name}
+                  referrerPolicy="no-referrer"
+                  onClick={() => setImageZoomed((z) => !z)}
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    if (img.naturalWidth && img.naturalHeight) {
+                      setNaturalSize({
+                        width: img.naturalWidth,
+                        height: img.naturalHeight,
+                      });
+                    }
+                  }}
+                  onError={() => setImgBroken(true)}
+                  title={imageZoomed ? '点击适应屏幕' : '点击放大原图'}
+                  className={`rounded-lg transition-transform duration-150 ${
+                    imageZoomed
+                      ? 'max-w-none max-h-none cursor-zoom-out shadow-md'
+                      : 'max-w-full max-h-full object-contain cursor-zoom-in shadow-[0_2px_20px_rgba(15,23,42,0.06)] dark:shadow-[0_4px_26px_rgba(0,0,0,0.4)]'
+                  }`}
+                />
+              </div>
+            ) : pdfPreviewable ? (
+              <div className="flex-1 min-h-0 flex flex-col bg-t-subtle/60 p-3 sm:p-5">
+                <div className="flex-1 min-h-0 rounded-xl border border-t-border bg-t-surface overflow-hidden flex flex-col shadow-2xs">
+                  <div className="px-4 py-2 bg-t-subtle/80 border-b border-t-border flex items-center justify-between gap-2 text-[11px] text-t-text-3 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <FileTypeIcon kind="pdf" className="w-4 h-4" />
+                      PDF 原件预览
                     </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="truncate">{activeGroupMeta.reason}</span>
+                    <span className="font-mono text-[11px] text-t-muted">内嵌渲染 · 可滚动</span>
                   </div>
-                )}
-                <div className="p-4 bg-[#0B0F17] flex items-center justify-center overflow-auto flex-1">
-                  <img
+                  <iframe
                     src={activeAttachment.dataUrl}
-                    alt={activeAttachment.name}
-                    referrerPolicy="no-referrer"
-                    onLoad={(e) => {
-                      const img = e.currentTarget;
-                      if (img.naturalWidth && img.naturalHeight) {
-                        setNaturalSize({
-                          width: img.naturalWidth,
-                          height: img.naturalHeight,
-                        });
-                      }
-                    }}
-                    onError={() => setImgBroken(true)}
-                    className="max-w-full max-h-[68vh] object-contain rounded"
+                    title={activeAttachment.name}
+                    className="flex-1 w-full bg-white"
                   />
                 </div>
               </div>
-            ) : pdfPreviewable ? (
-              <div className="flex-1 min-h-0 flex flex-col bg-[#1E293B]">
-                <div className="px-4 py-2 bg-t-input border-b border-t-border flex items-center justify-between gap-2 text-[11px] text-t-text-3 shrink-0">
-                  <span className="inline-flex items-center gap-1.5 font-medium">
-                    <FileTypeIcon kind="pdf" className="w-4 h-4" />
-                    PDF 原件预览
-                  </span>
-                  <span className="font-mono text-[11px] text-t-muted">内嵌渲染 · 可滚动</span>
-                </div>
-                <iframe
-                  src={activeAttachment.dataUrl}
-                  title={activeAttachment.name}
-                  className="flex-1 w-full bg-white"
-                />
-              </div>
             ) : activeTable ? (
-              <div className="flex-1 overflow-auto bg-t-surface">
-                <div className="sticky top-0 z-10 px-4 py-2 bg-t-input border-b border-t-border flex items-center justify-between gap-2 text-[11px] text-t-text-3">
-                  <span className="inline-flex items-center gap-1.5 font-medium">
-                    <AttachmentTypeIcon name={activeAttachment.name} mimeType={activeAttachment.mimeType} className="w-4 h-4" />
-                    表格预览
-                  </span>
-                  <span className="font-mono text-[11px] text-t-muted">
-                    {activeTable.rows.length} 行 × {activeTable.columns.length} 列
-                  </span>
-                </div>
-                <table className="w-full text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-t-elevated text-t-text-3">
-                      {activeTable.columns.map((col, idx) => (
-                        <th
-                          key={`${col}-${idx}`}
-                          className="px-3 py-1.5 text-left font-medium border-b border-t-border whitespace-nowrap sticky top-[33px] bg-t-elevated"
-                        >
-                          {col}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeTable.rows.map((row, rowIdx) => (
-                      <tr key={rowIdx} className="odd:bg-t-surface even:bg-t-subtle hover:bg-t-elevated">
-                        {row.map((cell, cellIdx) => (
-                          <td
-                            key={cellIdx}
-                            className="px-3 py-1.5 border-b border-t-border text-t-text align-top max-w-[260px] truncate"
-                            title={cell}
-                          >
-                            {cell}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : plainTextPreview ? (
-              <div className="flex-1 overflow-auto bg-t-input">
-                <div className="sticky top-0 px-4 py-2 bg-t-surface border-b border-t-border text-[11px] text-t-text-3 font-medium">
-                  文本预览 · {activeFormatMeta.fullLabel}
-                </div>
-                <pre className="px-4 py-3 text-xs leading-relaxed font-mono text-t-text whitespace-pre-wrap break-words">
-                  {plainTextPreview}
-                </pre>
-              </div>
-            ) : structuredPreview ? (
-              <div className="flex-1 overflow-y-auto bg-t-surface">
-                <div className="px-5 py-3 border-b border-t-border bg-t-accent-soft/60">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-t-text">{structuredPreview.title}</span>
-                    {activeFormatTag}
+              <div className="flex-1 overflow-auto bg-t-subtle/45 p-4 sm:p-6">
+                <div className="mx-auto w-full max-w-[1120px] rounded-xl border border-t-border bg-t-surface overflow-hidden shadow-2xs">
+                  <div className="px-4 py-2.5 bg-t-shell/70 border-b border-t-border flex items-center justify-between gap-2 text-[11px] text-t-text-3">
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <AttachmentTypeIcon
+                        name={activeAttachment.name}
+                        mimeType={activeAttachment.mimeType}
+                        className="w-4 h-4"
+                      />
+                      表格预览
+                    </span>
+                    <span className="font-mono tabular-nums text-[11px] text-t-muted">
+                      {activeTable.rows.length} 行 × {activeTable.columns.length} 列
+                    </span>
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-t-text-3">{structuredPreview.caption}</p>
-                </div>
-                {structuredPreview.table && (
-                  <div className="overflow-x-auto border-b border-t-border">
-                    <table className="w-full text-[11px] border-collapse">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs border-collapse">
                       <thead>
-                        <tr className="bg-t-elevated text-t-text-3">
-                          {structuredPreview.table.columns.map((col, idx) => (
-                            <th key={`${col}-${idx}`} className="px-3 py-1.5 text-left font-medium border-b border-t-border whitespace-nowrap">
+                        <tr className="bg-t-elevated/85 text-t-text-3 text-[11px]">
+                          {activeTable.columns.map((col, idx) => (
+                            <th
+                              key={`${col}-${idx}`}
+                              className="px-3.5 py-2 text-left font-semibold border-b border-t-border whitespace-nowrap"
+                            >
                               {col}
                             </th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
-                        {structuredPreview.table.rows.map((row, rowIdx) => (
-                          <tr key={rowIdx} className="odd:bg-t-surface even:bg-t-subtle">
+                        {activeTable.rows.map((row, rowIdx) => (
+                          <tr
+                            key={rowIdx}
+                            className="odd:bg-t-surface even:bg-t-subtle/60 hover:bg-t-elevated/60 transition-colors"
+                          >
                             {row.map((cell, cellIdx) => (
-                              <td key={cellIdx} className="px-3 py-1.5 border-b border-t-border text-t-text align-top max-w-[220px] truncate" title={cell}>
+                              <td
+                                key={cellIdx}
+                                className="px-3.5 py-2 border-b border-t-border/70 text-t-text align-top max-w-[280px] truncate"
+                                title={cell}
+                              >
                                 {cell}
                               </td>
                             ))}
@@ -747,95 +723,163 @@ export function AttachmentPreviewModal({
                       </tbody>
                     </table>
                   </div>
-                )}
-                <div className="divide-y divide-t-border">
-                  {structuredPreview.sections.map((section) => (
-                    <section key={section.heading} className="px-5 py-3">
-                      <h4 className="text-[11px] font-semibold text-t-text">{section.heading}</h4>
-                      <dl className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
-                        {section.fields.map((field) => (
-                          <div key={`${section.heading}-${field.label}`} className="flex items-baseline gap-2 text-[11px] min-w-0">
-                            <dt className="w-[86px] shrink-0 text-t-muted">{field.label}</dt>
-                            <dd className="min-w-0 flex-1 text-t-text break-words">{field.value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </section>
-                  ))}
+                </div>
+              </div>
+            ) : plainTextPreview ? (
+              <div className="flex-1 overflow-y-auto bg-t-subtle/45 p-4 sm:p-6">
+                <div className="mx-auto w-full max-w-[920px] rounded-2xl border border-t-border bg-t-surface overflow-hidden shadow-2xs">
+                  <div className="px-4 py-2.5 bg-t-shell/70 border-b border-t-border text-[11px] text-t-text-3 font-medium">
+                    文本预览 · {activeFormatMeta.fullLabel}
+                  </div>
+                  <pre className="px-5 py-4 text-xs leading-relaxed font-mono text-t-text whitespace-pre-wrap break-words">
+                    {plainTextPreview}
+                  </pre>
+                </div>
+              </div>
+            ) : structuredPreview ? (
+              <div className="flex-1 overflow-y-auto bg-t-subtle/45 p-4 sm:p-6">
+                <div className="mx-auto w-full max-w-[880px] rounded-2xl border border-t-border bg-t-surface overflow-hidden shadow-2xs">
+                  <div className="px-5 py-3.5 border-b border-t-border bg-t-accent-soft/50">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] font-semibold text-t-text">
+                        {structuredPreview.title}
+                      </span>
+                      {activeFormatTag}
+                    </div>
+                    <p className="mt-1 text-[11.5px] leading-relaxed text-t-text-3">
+                      {structuredPreview.caption}
+                    </p>
+                  </div>
+                  {structuredPreview.table && (
+                    <div className="overflow-x-auto border-b border-t-border">
+                      <table className="w-full text-[11.5px] border-collapse">
+                        <thead>
+                          <tr className="bg-t-elevated/80 text-t-text-3">
+                            {structuredPreview.table.columns.map((col, idx) => (
+                              <th
+                                key={`${col}-${idx}`}
+                                className="px-4 py-2 text-left font-medium border-b border-t-border whitespace-nowrap"
+                              >
+                                {col}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {structuredPreview.table.rows.map((row, rowIdx) => (
+                            <tr key={rowIdx} className="odd:bg-t-surface even:bg-t-subtle/60">
+                              {row.map((cell, cellIdx) => (
+                                <td
+                                  key={cellIdx}
+                                  className="px-4 py-2 border-b border-t-border/70 text-t-text align-top max-w-[240px] truncate"
+                                  title={cell}
+                                >
+                                  {cell}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  <div className="divide-y divide-t-border/75">
+                    {structuredPreview.sections.map((section) => (
+                      <section key={section.heading} className="px-5 py-3.5">
+                        <h4 className="text-xs font-semibold text-t-text">{section.heading}</h4>
+                        <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
+                          {section.fields.map((field) => (
+                            <div
+                              key={`${section.heading}-${field.label}`}
+                              className="flex items-baseline gap-2.5 text-xs min-w-0"
+                            >
+                              <dt className="w-[86px] shrink-0 text-t-muted">{field.label}</dt>
+                              <dd className="min-w-0 flex-1 text-t-text break-words">
+                                {field.value}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </section>
+                    ))}
+                  </div>
                 </div>
               </div>
             ) : (
               docSummary && (
-                <div className="flex-1 overflow-y-auto bg-t-surface">
-                  {/* Key Attributes Strip */}
-                  <div className="grid grid-cols-3 border-b border-t-border divide-x divide-t-border bg-t-surface">
-                    {docSummary.metrics.map((m) => (
-                      <div key={m.label} className="px-4 py-2.5 min-w-0">
-                        <div className="text-[11px] text-t-muted">{m.label}</div>
-                        <div className="mt-0.5 text-xs font-medium font-mono tabular-nums text-t-text truncate">
-                          {m.value}
+                <div className="flex-1 overflow-y-auto bg-t-subtle/45 p-4 sm:p-6">
+                  <div className="mx-auto w-full max-w-[880px] rounded-2xl border border-t-border bg-t-surface overflow-hidden shadow-2xs">
+                    {/* Key Attributes Strip */}
+                    <div className="grid grid-cols-3 border-b border-t-border divide-x divide-t-border bg-t-surface">
+                      {docSummary.metrics.map((m) => (
+                        <div key={m.label} className="px-4 py-3 min-w-0">
+                          <div className="text-[11px] text-t-muted">{m.label}</div>
+                          <div className="mt-0.5 text-xs font-medium font-mono tabular-nums text-t-text truncate">
+                            {m.value}
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* AI Group Rationale when grouped */}
-                  {activeGroupMeta && (
-                    <div className="px-5 py-2.5 border-b border-t-border bg-t-accent-soft/60 flex items-center gap-2 text-xs">
-                      <span
-                        className={`font-semibold shrink-0 ${
-                          CATEGORY_META[activeGroupMeta.category].accentClass
-                        }`}
-                      >
-                        AI 归类：{activeGroupMeta.category}
-                      </span>
-                      <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#475569]">
-                        ·
-                      </span>
-                      <span className="text-t-text-3">{activeGroupMeta.reason}</span>
-                    </div>
-                  )}
-
-                  {/* Concise Summary */}
-                  <div className="px-5 py-4 space-y-2.5">
-                    <div className="text-xs font-semibold text-t-text">文档摘要</div>
-                    <ul className="space-y-1.5 text-xs text-t-text-2 leading-relaxed">
-                      {docSummary.summaryLines.map((line, idx) => (
-                        <li key={idx} className="flex items-start gap-2">
-                          <span
-                            aria-hidden="true"
-                            className="mt-1.5 w-1 h-1 rounded-full bg-t-accent shrink-0"
-                          />
-                          <span>{line}</span>
-                        </li>
                       ))}
-                    </ul>
-                  </div>
+                    </div>
 
-                  {/* Local Text Excerpt */}
-                  {docSummary.excerpt ? (
-                    <div className="px-5 py-3.5 border-t border-t-border bg-t-input space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-t-muted">
-                        <span className="font-medium text-t-text">正文片段预览</span>
-                        <span className="font-mono tabular-nums">
-                          {docSummary.excerpt.length} 字符
+                    {/* AI Group Rationale when grouped */}
+                    {activeGroupMeta && (
+                      <div className="px-5 py-2.5 border-b border-t-border bg-t-accent-soft/50 flex items-center gap-2 text-xs">
+                        <span
+                          className={`font-semibold shrink-0 ${
+                            CATEGORY_META[activeGroupMeta.category].accentClass
+                          }`}
+                        >
+                          AI 归类：{activeGroupMeta.category}
                         </span>
+                        <span aria-hidden="true" className="text-t-muted/50">
+                          ·
+                        </span>
+                        <span className="text-t-text-3">{activeGroupMeta.reason}</span>
                       </div>
-                      <pre className="text-xs text-t-text font-mono whitespace-pre-wrap break-words leading-relaxed max-h-[300px] overflow-y-auto">
-                        {docSummary.excerpt}
-                      </pre>
+                    )}
+
+                    {/* Concise Summary */}
+                    <div className="px-5 py-4 space-y-2.5">
+                      <div className="text-xs font-semibold text-t-text">文档摘要</div>
+                      <ul className="space-y-1.5 text-xs text-t-text-2 leading-relaxed">
+                        {docSummary.summaryLines.map((line, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span
+                              aria-hidden="true"
+                              className="mt-1.5 w-1 h-1 rounded-full bg-t-accent shrink-0"
+                            />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
-                  ) : (
-                    <div className="px-5 py-3 border-t border-t-border bg-t-input text-[11px] text-t-muted">
-                      本地轻量预览模式：已展示基础属性与摘要信息。
-                    </div>
-                  )}
+
+                    {/* Local Text Excerpt */}
+                    {docSummary.excerpt ? (
+                      <div className="px-5 py-3.5 border-t border-t-border bg-t-input space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-t-muted">
+                          <span className="font-medium text-t-text">正文片段预览</span>
+                          <span className="font-mono tabular-nums">
+                            {docSummary.excerpt.length} 字符
+                          </span>
+                        </div>
+                        <pre className="text-xs text-t-text font-mono whitespace-pre-wrap break-words leading-relaxed max-h-[340px] overflow-y-auto">
+                          {docSummary.excerpt}
+                        </pre>
+                      </div>
+                    ) : (
+                      <div className="px-5 py-3 border-t border-t-border bg-t-input text-[11px] text-t-muted">
+                        本地轻量预览模式：已展示基础属性与摘要信息。
+                      </div>
+                    )}
+                  </div>
                 </div>
               )
             )}
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

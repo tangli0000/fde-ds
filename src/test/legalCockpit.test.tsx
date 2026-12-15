@@ -3,6 +3,8 @@ import { beforeEach, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from '../App';
+import { resetLegalState } from '../mock/legal';
+import { resetWorkbenchStore } from '../mock/store';
 
 if (!window.requestAnimationFrame) {
   window.requestAnimationFrame = (cb: FrameRequestCallback) => window.setTimeout(() => cb(Date.now()), 16);
@@ -49,67 +51,126 @@ function buttonByText(root: ParentNode, text: string): HTMLButtonElement | null 
 beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, '', '/');
+  resetLegalState();
+  resetWorkbenchStore();
 });
 
 it('lets the legal director approve a forced suit and lands a new case', async () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  await act(async () => {
-    root.render(<App />);
-  });
+  try {
+    await act(async () => {
+      root.render(<App />);
+    });
 
-  await waitFor(() => container.querySelector('[data-nav="legal"]') !== null, 'nav');
-  click(container.querySelector('[data-nav="legal"]'), 'nav');
-  await waitFor(() => container.querySelector('[role="tablist"][aria-label="法务驾驶舱分区"]') !== null, 'tablist');
-  expect(container.textContent).toContain('风险敞口');
+    await waitFor(() => container.querySelector('[data-nav="legal"]') !== null, 'nav');
+    click(container.querySelector('[data-nav="legal"]'), 'nav');
+    await waitFor(() => container.querySelector('[role="tablist"][aria-label="法务驾驶舱分区"]') !== null, 'tablist');
+    expect(container.textContent).toContain('风险敞口');
+    expect(container.textContent).toContain('法务主管 · 林知远');
+    expect(container.textContent).not.toContain('主管视图 · 顾明远');
+    expect(container.textContent).toContain('起诉 3 · 和解 2 · 费用 1 · 核销 1');
 
-  click(container.querySelector('[data-tab="contracts"]'), 'contracts tab');
-  await waitFor(() => container.querySelector('[data-contract-id="ct-0231"]') !== null, 'mandatory row');
-  const rows = container.querySelectorAll('[data-contract-id]');
-  expect(rows.length).toBe(11);
+    click(container.querySelector('[data-tab="contracts"]'), 'contracts tab');
+    await waitFor(() => container.querySelector('[data-contract-id="ct-0231"]') !== null, 'mandatory row');
+    // KpiStrip is scoped to Overview only, freeing space in sub-tabs
+    expect(container.textContent).not.toContain('90 天内时效届满');
 
-  click(container.querySelector('[data-contract-id="ct-0231"]'), 'row');
-  const drawer = container.querySelector('[role="dialog"][aria-label="合同准入决策"]');
-  expect(drawer).not.toBeNull();
-  expect(drawer?.textContent).toContain('中远建材');
-  const sue = buttonByText(drawer as HTMLElement, '批准起诉');
-  expect(sue?.disabled).toBe(true);
+    const rows = container.querySelectorAll('[data-contract-id]');
+    expect(rows.length).toBe(11);
 
-  click(buttonByText(container, '切换为总监'), 'switch role');
-  await waitFor(() => buttonByText(drawer as HTMLElement, '批准起诉')?.disabled === false, 'director enabled');
+    click(container.querySelector('[data-contract-id="ct-0231"]'), 'row');
+    const drawer = document.body.querySelector('[role="dialog"][aria-label="合同准入决策"]');
+    expect(drawer).not.toBeNull();
+    expect(drawer?.textContent).toContain('中远建材');
+    const sue = buttonByText(drawer as HTMLElement, '批准起诉');
+    expect(sue?.disabled).toBe(true);
 
-  click(buttonByText(drawer as HTMLElement, '批准起诉'), 'approve');
-  await waitFor(() => container.querySelector('[role="status"]') !== null, 'toast');
-  expect(container.querySelector('[role="status"]')?.textContent).toContain('生成案件');
+    click(buttonByText(container, '切换为总监'), 'switch role');
+    await waitFor(() => buttonByText(drawer as HTMLElement, '批准起诉')?.disabled === false, 'director enabled');
 
-  await waitFor(
-    () => (container.querySelector('[data-contract-id="ct-0231"]')?.textContent ?? '').includes('已诉'),
-    'row marked sued'
-  );
-  click(container.querySelector('[data-tab="cases"]'), 'cases tab');
-  await waitFor(() => (container.textContent ?? '').includes('中远建材'), 'new case in list');
+    click(buttonByText(drawer as HTMLElement, '批准起诉'), 'approve');
+    await waitFor(() => document.body.querySelector('[role="status"]') !== null, 'toast');
+    expect(document.body.querySelector('[role="status"]')?.textContent).toContain('生成案件');
+
+    await waitFor(
+      () => (container.querySelector('[data-contract-id="ct-0231"]')?.textContent ?? '').includes('已诉'),
+      'row marked sued'
+    );
+    click(container.querySelector('[data-tab="cases"]'), 'cases tab');
+    await waitFor(() => (container.textContent ?? '').includes('中远建材'), 'new case in list');
+
+    // Return to Overview and verify dynamic decision breakdown updated
+    click(container.querySelector('[data-tab="overview"]'), 'back to overview');
+    await waitFor(() => (container.textContent ?? '').includes('待我决策'), 'overview back');
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }
 }, 20000);
 
-it('shows firm fees and the retrospective ledger', async () => {
+it('supports case decision modal, risk click-through, and clause fix progression', async () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  await act(async () => {
-    root.render(<App />);
-  });
+  try {
+    await act(async () => {
+      root.render(<App />);
+    });
 
-  await waitFor(() => container.querySelector('[data-nav="legal"]') !== null, 'nav');
-  click(container.querySelector('[data-nav="legal"]'), 'nav');
-  await waitFor(() => container.querySelector('[data-tab="firms"]') !== null, 'tabs');
+    await waitFor(() => container.querySelector('[data-nav="legal"]') !== null, 'nav');
+    click(container.querySelector('[data-nav="legal"]'), 'nav');
+    await waitFor(() => container.querySelector('[data-testid="legal-decision-action-dc-04"]') !== null, 'overview loaded');
 
-  click(container.querySelector('[data-tab="firms"]'), 'firms tab');
-  await waitFor(() => (container.textContent ?? '').includes('律所组合'), 'firm table');
-  expect(container.textContent).toContain('费用明细');
-  expect(container.textContent).toContain('预算占用');
+    // Switch to director to test decision modal & clause progression
+    click(buttonByText(container, '切换为总监'), 'switch role');
+    await waitFor(() => (container.textContent ?? '').includes('法务总监 · 陈岚'), 'director active');
 
-  click(container.querySelector('[data-tab="retro"]'), 'retro tab');
-  await waitFor(() => (container.textContent ?? '').includes('条款反哺'), 'clause table');
-  expect(container.textContent).toContain('决策台账');
-  expect(buttonByText(container, '导出台账')).not.toBeNull();
+    // Open a non-contract decision item via CaseDecisionModal
+    const approveTrigger = container.querySelector('[data-testid="legal-decision-action-dc-04"]');
+    expect(approveTrigger).not.toBeNull();
+    click(approveTrigger, 'open decision modal');
+    const modal = document.body.querySelector('[role="dialog"][aria-label="审批事项详情"]');
+    expect(modal).not.toBeNull();
+    click(buttonByText(modal as HTMLElement, '批准'), 'approve settlement');
+    await waitFor(
+      () => document.body.querySelector('[role="dialog"][aria-label="审批事项详情"]') === null,
+      'modal closed'
+    );
+    // Dynamic decision breakdown hint should drop from 和解 2 -> 和解 1
+    await waitFor(() => (container.textContent ?? '').includes('起诉 3 · 和解 1'), 'dynamic decision count');
+
+    // Click risk bar in Overview -> jumps to RisksTab filtered
+    const riskBarBtn = buttonByText(container, '时效临界');
+    expect(riskBarBtn).not.toBeNull();
+    click(riskBarBtn, 'risk drilldown');
+    await waitFor(() => (container.textContent ?? '').includes('建议动作'), 'risks table');
+
+    click(container.querySelector('[data-tab="firms"]'), 'firms tab');
+    await waitFor(() => (container.textContent ?? '').includes('律所组合'), 'firm table');
+    expect(container.textContent).toContain('费用明细');
+    expect(container.textContent).toContain('预算占用');
+
+    click(container.querySelector('[data-tab="retro"]'), 'retro tab');
+    await waitFor(() => (container.textContent ?? '').includes('条款反哺'), 'clause table');
+    expect(container.textContent).toContain('决策台账');
+    expect(buttonByText(container, '导出台账')).not.toBeNull();
+
+    // Advance a clause fix status
+    const startRevise = buttonByText(container, '发起修订');
+    expect(startRevise).not.toBeNull();
+    click(startRevise, 'start revise');
+    await waitFor(
+      () => (document.body.querySelector('[role="status"]')?.textContent ?? '').includes('修订中'),
+      'clause updated'
+    );
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }
 }, 20000);

@@ -36,6 +36,7 @@ import {
   getLegalRetro,
   listContracts,
   resetLegalState,
+  updateClauseFixStatus,
 } from './legal';
 import { isApproverStation } from '../utils/roleScope';
 import {
@@ -418,6 +419,23 @@ async function dispatchMockRequest<T>(input: RequestInfo | URL, init: RequestIni
       return json({ ok: true } as T);
     } catch (error) {
       return badRequest(error instanceof Error ? error.message : '审批提交失败。');
+    }
+  }
+
+  if (method === 'POST' && path === '/api/legal/clause-fix') {
+    const role = getCurrentRole();
+    if (role !== 'approver' && role !== 'manager') {
+      return badRequest('仅法务总监或主管可推进条款修订状态。');
+    }
+    const clause = typeof body.clause === 'string' ? body.clause : '';
+    const status = body.status;
+    if (status !== '待修订' && status !== '修订中' && status !== '已修订') {
+      return badRequest('无效的条款修订状态。');
+    }
+    try {
+      return json({ clauseFix: updateClauseFixStatus(clause, status) } as T);
+    } catch (error) {
+      return badRequest(error instanceof Error ? error.message : '条款状态更新失败。');
     }
   }
   const detailMatch = path.match(/^\/api\/workflows\/([^/]+)$/);
