@@ -663,9 +663,6 @@ export function DraftGuideWorkspace({
             const hasAttachments = attachments.length > 0;
             const imageAtts = attachments.filter((a) => isImageAttachment(a));
             const fileAtts = attachments.filter((a) => !isImageAttachment(a));
-            const isPendingMsg = msg.status === 'sending';
-            const isErrorMsg = msg.status === 'error';
-
             const hasQueueStatus = attachments.some(
               (a) => a.status === 'queued' || a.status === 'uploading' || a.status === 'ready'
             );
@@ -673,10 +670,15 @@ export function DraftGuideWorkspace({
             const activeIdx = attachments.findIndex((a) => a.status === 'uploading');
             const queuedCount = attachments.filter((a) => a.status === 'queued').length;
 
+            const hasActiveQueue =
+              hasAttachments && hasQueueStatus && (activeIdx >= 0 || queuedCount > 0);
+            const isPendingMsg = hasActiveQueue;
+            const isErrorMsg = msg.status === 'error';
+
             return (
               <div
                 key={msg.id}
-                data-message-status={msg.status || 'sent'}
+                data-message-status={isPendingMsg ? 'sending' : msg.status || 'sent'}
                 className={`flex flex-col items-end ${
                   isPendingMsg ? 'animate-bubble-send-up' : 'animate-message-enter'
                 }`}
@@ -684,13 +686,11 @@ export function DraftGuideWorkspace({
                 <div className="flex items-center gap-1.5 mb-1 text-[11px] text-t-muted">
                   <span className="font-semibold text-t-text">我</span>
                   <span aria-hidden="true">·</span>
-                  {isPendingMsg ? (
+                  {hasActiveQueue ? (
                     <span className="inline-flex items-center gap-1 text-t-accent font-medium px-2 py-0.5 rounded-full bg-t-accent-soft text-[10px] shadow-2xs border border-t-accent-border/50">
                       <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0 text-t-accent" />
                       <span>
-                        {hasAttachments && hasQueueStatus && (activeIdx >= 0 || queuedCount > 0)
-                          ? `排队上传 ${Math.min(attachments.length, activeIdx >= 0 ? activeIdx + 1 : readyCount)}/${attachments.length}...`
-                          : '发送中...'}
+                        {`排队上传 ${Math.min(attachments.length, activeIdx >= 0 ? activeIdx + 1 : readyCount)}/${attachments.length}...`}
                       </span>
                     </span>
                   ) : isErrorMsg ? (
@@ -700,7 +700,7 @@ export function DraftGuideWorkspace({
                   ) : (
                     <span className="font-mono tabular-nums">{msg.timestamp}</span>
                   )}
-                  {(isPendingMsg || isErrorMsg) && (
+                  {(hasActiveQueue || isErrorMsg) && (
                     <>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">{msg.timestamp}</span>

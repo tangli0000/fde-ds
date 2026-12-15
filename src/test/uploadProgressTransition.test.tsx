@@ -312,6 +312,35 @@ describe('upload loading progress and send-to-bubble transition', () => {
     expect(settledBubble?.textContent).not.toContain('排队上传');
     expect(settledBubble?.textContent).not.toContain('排队中');
     expect(settledBubble?.textContent).not.toContain('排队处理');
+    expect(settledBubble?.textContent).not.toContain('发送中');
+
+    // Even if message status is 'sending' while images are already loaded ('ready'), never show '发送中...'
+    const readyImgsMsg: AgentMessage = {
+      ...settledMsg,
+      id: 'u-ready-imgs',
+      status: 'sending',
+    };
+    await act(async () => {
+      root.render(
+        <SuperAgentWorkspace
+          workflow={workflow}
+          messages={[readyImgsMsg]}
+          role="manager"
+          participants={[]}
+          sending={true}
+          chatError={null}
+          onSendMessage={async () => {}}
+          onCompleteStep={async () => {}}
+          onEngineTransition={async () => {}}
+          onSimulateStep={async () => {}}
+          onOpenH5={() => {}}
+          onQuickSupervise={() => {}}
+        />
+      );
+    });
+    const readyBubble = container.querySelector('[data-message-id="u-ready-imgs"]');
+    expect(readyBubble?.getAttribute('data-message-status')).toBe('sent');
+    expect(readyBubble?.textContent).not.toContain('发送中');
 
     await act(async () => {
       root.unmount();

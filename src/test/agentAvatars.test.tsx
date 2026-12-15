@@ -210,6 +210,50 @@ it('renders all 7 legal bot avatars inside the mounted workbench sidebar and kee
   expect(left3AgentMsgAvatar?.style.width).toBe('32px');
   expect(left3AgentMsgAvatar?.style.height).toBe('32px');
 
+  // Sending a chat message: only the active AgentThinkingCard avatar moves; Left-2 sidebar and Left-3 top bar remain idle
+  const textarea = container.querySelector('textarea[aria-label="对话输入框"]') as HTMLTextAreaElement | null;
+  const sendBtn = container.querySelector('button[aria-label="发送"]') as HTMLButtonElement | null;
+  expect(textarea).not.toBeNull();
+  expect(sendBtn).not.toBeNull();
+
+  act(() => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    setter?.call(textarea, '核查当前节点进展');
+    textarea?.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  act(() => {
+    (container.querySelector('button[aria-label="发送"]') as HTMLButtonElement | null)?.click();
+  });
+
+  const thinkingCard = container.querySelector('[data-testid="agent-thinking-card"]');
+  expect(thinkingCard).not.toBeNull();
+  expect(
+    thinkingCard?.querySelector('[data-avatar-motion]')?.getAttribute('data-avatar-motion')
+  ).toBe('thinking');
+
+  const sidebarDuringThinking = Array.from(
+    sidebar?.querySelectorAll('[data-avatar-motion]') ?? []
+  ).map((el) => el.getAttribute('data-avatar-motion'));
+  expect(sidebarDuringThinking).toEqual(['idle', 'idle', 'idle', 'idle', 'idle', 'idle', 'idle']);
+
+  const left3HeaderAvatar = container.querySelector(
+    '[aria-label="SuperAgent 视角工作台"] > div:first-child [data-avatar-motion]'
+  );
+  expect(left3HeaderAvatar?.getAttribute('data-avatar-motion')).toBe('idle');
+
+  const stopBtn = container.querySelector('button[aria-label="暂停思考"]') as HTMLButtonElement | null;
+  if (stopBtn) {
+    act(() => {
+      stopBtn.click();
+    });
+  }
+
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+  });
+
   await act(async () => root.unmount());
   container.remove();
 });
+

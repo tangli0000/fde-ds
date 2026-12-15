@@ -87,6 +87,7 @@ it('shows the uploaded attachment in the sent conversation turn', async () => {
   expect(turn).toBeTruthy();
   expect(turn?.textContent).toContain('对账单.csv');
   expect(turn?.textContent).toContain('30 B');
+  await settle(30);
   const saved = window.localStorage.getItem('flowpulse_demo_state') || '';
   expect(saved).toContain('对账单.csv');
   expect(saved).not.toContain('data:text/csv');

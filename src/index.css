@@ -852,6 +852,61 @@
   animation-play-state: paused !important;
 }
 
+/* Card feedback micro-animations */
+@keyframes card-action-like {
+  0% { transform: scale(1) rotate(0deg); }
+  28% { transform: scale(1.28) translateY(-2px) rotate(-14deg); }
+  58% { transform: scale(0.92) translateY(0.5px) rotate(5deg); }
+  80% { transform: scale(1.08) rotate(-2deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes card-action-dislike {
+  0% { transform: scale(1) rotate(0deg); }
+  28% { transform: scale(1.2) translateY(2px) rotate(12deg); }
+  62% { transform: scale(0.94) translateY(-0.5px) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes card-action-bookmark {
+  0% { transform: scale(1) translateY(0); }
+  32% { transform: scale(1.28) translateY(-2.5px); }
+  64% { transform: scale(0.94) translateY(0.5px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+@keyframes card-action-share {
+  0% { transform: scale(1) translate(0, 0); }
+  35% { transform: scale(1.24) translate(1.5px, -1.5px); }
+  68% { transform: scale(0.95) translate(0, 0); }
+  100% { transform: scale(1) translate(0, 0); }
+}
+
+@keyframes card-action-ring {
+  0% { transform: scale(0.65); opacity: 0.55; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+
+.animate-action-like {
+  animation: card-action-like 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-action-dislike {
+  animation: card-action-dislike 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-action-bookmark {
+  animation: card-action-bookmark 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-action-share {
+  animation: card-action-share 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-action-ring {
+  animation: card-action-ring 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

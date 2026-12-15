@@ -765,16 +765,16 @@ export default function App() {
     const cleanText = text.trim();
     const initialQueueAttachments: ChatAttachment[] | undefined =
       attachments && attachments.length > 0
-        ? attachments.map((att, idx) => ({
+        ? attachments.map((att) => ({
             ...att,
-            status: idx === 0 ? 'uploading' : 'queued',
-            isUploading: true,
-            uploadProgress: idx === 0 ? 22 : 0,
+            status: 'ready',
+            isUploading: false,
+            uploadProgress: 100,
           }))
         : undefined;
 
     const userMessage: AgentMessage = {
-      id: `u-draft-${Date.now()}`,
+      id: `u-draft-sent-${Date.now()}`,
       role: 'user',
       ownerRole: 'executor',
       timestamp: nowStr,
@@ -784,7 +784,7 @@ export default function App() {
           ? `已上传 ${initialQueueAttachments.length} 份参考材料`
           : ''),
       attachments: initialQueueAttachments,
-      status: 'sending',
+      status: 'sent',
     };
 
     const archivedAttachments =
@@ -813,8 +813,8 @@ export default function App() {
       userMessageId: userMessage.id,
       attachments: attachments ?? [],
       startedAt: Date.now(),
-      settledUpload: false,
-      settledAt: undefined as number | undefined,
+      settledUpload: !hasPendingUpload,
+      settledAt: !hasPendingUpload ? Date.now() : (undefined as number | undefined),
     };
     draftAbortRef.current = controller;
     draftActiveMetaRef.current = meta;
@@ -829,12 +829,12 @@ export default function App() {
         (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
 
       const queueProgressTask = async () => {
+        if (!hasPendingUpload) return;
         if (isTestEnv) {
           await waitAbortable(15, controller.signal);
           return;
         }
         if (!initialQueueAttachments || initialQueueAttachments.length === 0) {
-          await waitAbortable(320, controller.signal);
           return;
         }
         const steps = [48, 86];
@@ -1084,11 +1084,11 @@ export default function App() {
     const cleanText = text.trim();
     const optimisticAttachments: ChatAttachment[] | undefined =
       attachments && attachments.length > 0
-        ? attachments.map((att, idx) => ({
+        ? attachments.map((att) => ({
             ...att,
-            status: idx === 0 ? 'uploading' : 'queued',
-            isUploading: true,
-            uploadProgress: idx === 0 ? 22 : 0,
+            status: 'ready',
+            isUploading: false,
+            uploadProgress: 100,
           }))
         : undefined;
     // 附件名称交给附件 chip 展示，正文不再重复文件名，避免一句话里同一份材料出现三次。
@@ -1100,7 +1100,7 @@ export default function App() {
           : `请核验这 ${optimisticAttachments.length} 份材料。`
         : '');
     const optimisticMessage: AgentMessage = {
-      id: `u-pending-${Date.now()}`,
+      id: `u-sent-${Date.now()}`,
       role: 'user',
       ownerRole: role,
       content: optimisticContent,
@@ -1110,7 +1110,7 @@ export default function App() {
         hour12: false,
       }),
       attachments: optimisticAttachments,
-      status: 'sending',
+      status: 'sent',
     };
 
     const meta = {
@@ -1118,8 +1118,8 @@ export default function App() {
       userMessageId: optimisticMessage.id,
       attachments: attachments ?? [],
       startedAt: Date.now(),
-      settledUpload: false,
-      settledAt: undefined as number | undefined,
+      settledUpload: true,
+      settledAt: Date.now(),
     };
     chatAbortRef.current = controller;
     chatActiveMetaRef.current = meta;
@@ -1136,12 +1136,12 @@ export default function App() {
         (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
 
       const queueProgressTask = async () => {
+        if (!hasPendingUpload) return;
         if (isTestEnv) {
           await waitAbortable(15, controller.signal);
           return;
         }
         if (!optimisticAttachments || optimisticAttachments.length === 0) {
-          await waitAbortable(320, controller.signal);
           return;
         }
         const steps = [48, 86];
@@ -2460,13 +2460,6 @@ export default function App() {
                                   agentName={agent.name}
                                   size={34}
                                   hovered={hoveredAgentId === agent.agentId}
-                                  thinking={
-                                    creatingAgentId === agent.agentId ||
-                                    (draftSession
-                                      ? draftSession.agentId === agent.agentId && sendingDraftChat
-                                      : selectedWorkflow.superAgent.agentId === agent.agentId &&
-                                        (sendingChat || simulatingStep))
-                                  }
                                 />
                                 <span className="truncate">{agent.name}</span>
                                 <span className="font-mono text-[10px] font-normal text-t-muted/80 tabular-nums shrink-0">
@@ -2610,7 +2603,6 @@ export default function App() {
                         agentName={draftSession ? draftSession.agentName : selectedWorkflow.superAgent.name}
                         size={32}
                         hovered={left3AgentHovered}
-                        thinking={draftSession ? sendingDraftChat : sendingChat || simulatingStep}
                       />
                       <span className="text-xs font-semibold text-t-text truncate">
                         {draftSession
