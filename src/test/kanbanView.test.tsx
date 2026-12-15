@@ -394,6 +394,7 @@ it('renders horizontal deviation chart, modern non-flashing cards, and custom fi
   expect(singleStageGrid).not.toBeNull();
   expect(singleStageGrid?.className).toContain('md:grid-cols-2');
   expect(singleStageGrid?.className).toContain('xl:grid-cols-4');
+  expect(container.querySelector('[data-testid="kanban-lane-meter-pending_action"]')).toBeNull();
 
   await act(async () => root.unmount());
   container.remove();

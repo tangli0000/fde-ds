@@ -2083,13 +2083,20 @@ function VirtualizedKanbanColumn({
           </div>
         </div>
 
-        {/* Hairline Stage Volume Share Bar */}
-        <div className="mt-2 h-[3px] w-full rounded-full bg-t-elevated overflow-hidden">
+        {/* Hairline Stage Volume Share Bar (multi-column comparison only) */}
+        {isSingleStage ? (
+          <div className="mt-2.5 h-px w-full bg-t-border/70" aria-hidden="true" />
+        ) : (
           <div
-            className={`h-full rounded-full transition-all duration-300 ${laneMeterTone}`}
-            style={{ width: `${laneSharePct}%`, opacity: items.length > 0 ? 0.85 : 0 }}
-          />
-        </div>
+            data-testid={`kanban-lane-meter-${stage}`}
+            className="mt-2 h-[3px] w-full rounded-full bg-t-elevated overflow-hidden"
+          >
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${laneMeterTone}`}
+              style={{ width: `${laneSharePct}%`, opacity: items.length > 0 ? 0.85 : 0 }}
+            />
+          </div>
+        )}
       </div>
 
       {items.length === 0 ? (
