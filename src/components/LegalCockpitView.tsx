@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Check, Download, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, Download, Eye, RefreshCw, Upload, UserCheck } from "lucide-react";
 import { apiFetchJson } from "../utils/apiClient";
 import type {
   LegalCaseRow,
@@ -307,17 +307,50 @@ export default function LegalCockpitView({
         </nav>
 
         <div className="flex items-center gap-2 py-1.5 shrink-0">
-          <div className="flex items-center gap-1.5 rounded-lg border border-t-border px-2.5 h-7 bg-t-subtle">
-            <span className="text-[11px] font-medium text-t-text-2">{ROLE_DISPLAY[role]}</span>
-            <span aria-hidden="true" className="text-t-border-strong">
-              ·
-            </span>
+          <div
+            role="group"
+            aria-label="驾驶舱角色切换"
+            className="inline-flex items-center p-0.5 h-7 rounded-lg bg-t-elevated/85 border border-t-border/80 gap-0.5"
+          >
+            {role === "executor" ? (
+              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-[6px] bg-t-surface text-t-text text-[11px] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10 whitespace-nowrap">
+                <Upload className="w-3 h-3 text-t-text-2 shrink-0" />
+                <span>{ROLE_DISPLAY.executor}</span>
+              </span>
+            ) : null}
             <button
               type="button"
-              onClick={() => onSwitchRole(canDecide ? "manager" : "approver")}
-              className="text-[11px] font-medium text-t-accent hover:underline cursor-pointer"
+              aria-pressed={role === "manager"}
+              onClick={() => onSwitchRole("manager")}
+              className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-[6px] text-[11px] transition-all cursor-pointer whitespace-nowrap ${
+                role === "manager"
+                  ? "bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10"
+                  : "text-t-text-3 hover:text-t-text font-medium"
+              }`}
             >
-              {canDecide ? "切回主管" : "切换为总监"}
+              <Eye
+                className={`w-3 h-3 shrink-0 ${
+                  role === "manager" ? "text-t-text-2" : "text-t-muted"
+                }`}
+              />
+              <span>{role === "manager" ? ROLE_DISPLAY.manager : "切回主管"}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={role === "approver"}
+              onClick={() => onSwitchRole("approver")}
+              className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-[6px] text-[11px] transition-all cursor-pointer whitespace-nowrap ${
+                role === "approver"
+                  ? "bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10"
+                  : "text-t-text-3 hover:text-t-text font-medium"
+              }`}
+            >
+              <UserCheck
+                className={`w-3 h-3 shrink-0 ${
+                  role === "approver" ? "text-t-text-2" : "text-t-muted"
+                }`}
+              />
+              <span>{role === "approver" ? ROLE_DISPLAY.approver : "切换为总监"}</span>
             </button>
           </div>
 

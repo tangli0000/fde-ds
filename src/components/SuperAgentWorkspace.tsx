@@ -57,18 +57,23 @@ import { AttachmentPreviewModal } from './AttachmentPreviewModal';
 import { AgentBotAvatar } from './AgentBotAvatar';
 import { AgentReplyCard } from './AgentReplyCard';
 import { AgentThinkingCard } from './AgentThinkingCard';
+import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { AvatarWithFallback } from './AvatarWithFallback';
 import { ChatComposer } from './ChatComposer';
+import { CustomSelect } from './CustomSelect';
 import { FileTypeIcon } from './FileTypeIcon';
 import { FormattedText } from './FormattedText';
 
 interface AttachmentDraft {
+  id?: string;
   name: string;
   sizeLabel: string;
   kind?: 'image' | 'file';
   mimeType?: string;
   dataUrl?: string;
   textSnippet?: string;
+  status?: 'queued' | 'uploading' | 'ready';
+  uploadProgress?: number;
 }
 
 function parseReminderLogEntry(raw: string): {
@@ -833,23 +838,92 @@ export function SuperAgentWorkspace({
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    try {
-      const built = await Promise.all(Array.from(files).map((f) => buildChatAttachment(f)));
-      const picked: AttachmentDraft[] = built.map((att) => ({
-        name: att.name,
-        sizeLabel: att.sizeLabel,
-        kind: att.kind,
-        mimeType: att.mimeType,
-        dataUrl: att.dataUrl,
-        textSnippet: att.textSnippet,
-      }));
-      setAttachments((prev) => [...prev, ...picked]);
-    } catch {
-      // Ignore individual file read failures
-    }
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
     e.target.value = '';
+
+    const isTestEnv =
+      (typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test') ||
+      (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
+
+    const placeholders: AttachmentDraft[] = files.map((file, idx) => {
+      const isImage =
+        file.type.startsWith('image/') ||
+        /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
+      return {
+        id: `deliverable-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        name: file.name,
+        sizeLabel: formatFileSize(file.size),
+        kind: isImage ? 'image' : 'file',
+        mimeType: file.type || (isImage ? 'image/png' : 'application/octet-stream'),
+        status: idx === 0 ? 'uploading' : 'queued',
+        uploadProgress: idx === 0 ? 15 : 0,
+      };
+    });
+
+    setAttachments((prev) => [...prev, ...placeholders]);
+
+    const progressSteps = isTestEnv ? [] : [28, 56, 84, 100];
+    const stepInterval = 135;
+
+    for (let i = 0; i < files.length; i++) {
+      const targetId = placeholders[i].id;
+      const file = files[i];
+      if (!isMountedRef.current) return;
+
+      setAttachments((prev) =>
+        prev.map((att) =>
+          att.id === targetId
+            ? {
+                ...att,
+                status: 'uploading',
+                uploadProgress: Math.max(18, att.uploadProgress ?? 18),
+              }
+            : att
+        )
+      );
+
+      const buildPromise = buildChatAttachment(file)
+        .then((built) => ({ status: 'fulfilled' as const, value: built }))
+        .catch(() => ({ status: 'rejected' as const }));
+
+      for (const pct of progressSteps) {
+        await new Promise((resolve) => setTimeout(resolve, stepInterval));
+        if (!isMountedRef.current) return;
+        setAttachments((prev) =>
+          prev.map((att) =>
+            att.id === targetId && att.status === 'uploading'
+              ? { ...att, uploadProgress: pct }
+              : att
+          )
+        );
+      }
+
+      const result = await buildPromise;
+      if (!isMountedRef.current) return;
+
+      setAttachments((prev) =>
+        prev.map((att) => {
+          if (att.id !== targetId) return att;
+          if (result.status === 'fulfilled') {
+            const built = result.value;
+            return {
+              ...att,
+              name: built.name,
+              sizeLabel: built.sizeLabel,
+              kind: built.kind,
+              mimeType: built.mimeType,
+              dataUrl: built.dataUrl,
+              textSnippet: built.textSnippet,
+              status: 'ready',
+              uploadProgress: 100,
+            };
+          }
+          return { ...att, status: 'ready', uploadProgress: 100 };
+        })
+      );
+    }
   };
 
   const handleAddSampleDocument = () => {
@@ -915,48 +989,48 @@ export function SuperAgentWorkspace({
       <div
         className={`w-full animate-panel-enter ${
           standalone
-            ? 'overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border border-t-border-strong/75 bg-t-surface shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.3)]'
-            : 'pt-3 border-t border-t-border/80 space-y-2.5'
+            ? 'overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border border-t-border-strong/70 bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)]'
+            : 'pt-3 border-t border-t-border/60 space-y-2.5'
         }`}
       >
         <div
           className={
             standalone
-              ? 'px-3.5 py-3 border-b space-y-2 bg-t-accent-soft/65 dark:bg-t-accent-soft/40 border-t-accent-border/50'
-              : 'space-y-1.5'
+              ? 'px-4 py-2.5 border-b border-t-border/60 bg-t-subtle/60'
+              : ''
           }
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
-              <span className="text-xs font-semibold text-t-text truncate">
+              <span className="text-[12.5px] font-semibold text-t-text truncate">
                 {standalone
                   ? `第 ${(targetStep ?? currentStation).index} 站 · ${(targetStep ?? currentStation).title}`
                   : targetStep
                   ? `第 ${targetStep.index} 站待交付 · ${targetStep.title}`
                   : '本节点状态'}
               </span>
+              {standalone && (
+                <span className="text-[11px] font-medium text-t-text-3 shrink-0 whitespace-nowrap">
+                  · {targetStep ? '待确认交付' : '只读'}
+                </span>
+              )}
             </div>
             {(targetStep ?? currentStation).externalAction && onOpenExternalStep && (
               <button
                 type="button"
                 onClick={() => onOpenExternalStep(targetStep ?? currentStation)}
-                className="text-[11.5px] font-medium text-t-accent bg-t-surface/80 hover:bg-t-surface px-2.5 py-1 rounded-lg border border-t-accent-border/60 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs"
+                className="text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 px-2.5 py-1 rounded-lg border border-t-border-strong/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
               >
                 <ExternalLink className="w-3 h-3" />
                 <span>{(targetStep ?? currentStation).externalAction?.label}</span>
               </button>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium text-t-accent bg-t-surface/90 border border-t-accent-border/50 shrink-0 whitespace-nowrap shadow-2xs">
-              {targetStep ? '待确认交付' : '只读'}
-            </span>
-          </div>
         </div>
 
         {targetStep ? (
-          <form onSubmit={handleExecuteSubmit} className={standalone ? 'p-3.5 bg-t-surface space-y-3' : 'space-y-3'}>
+          <form onSubmit={handleExecuteSubmit} className={standalone ? 'p-4 bg-t-surface space-y-4' : 'space-y-3.5'}>
             {(targetStep.humanTask || targetStep.aiRoleTask) && (
               <p className="text-xs text-t-text-2 leading-relaxed">
                 {targetStep.humanTask || targetStep.aiRoleTask}
@@ -964,154 +1038,254 @@ export function SuperAgentWorkspace({
             )}
 
             {/* File upload zone inside chat card */}
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex-1 h-9 px-3 rounded-lg border border-dashed border-t-border-strong hover:border-t-accent hover:bg-t-accent-soft bg-t-input transition-colors flex items-center justify-center gap-2 text-xs text-t-text-2 cursor-pointer"
+                  className="flex-1 h-9 px-3 rounded-lg border border-dashed border-t-border-strong/80 hover:border-t-accent/70 hover:bg-t-accent-soft/40 bg-t-subtle/60 transition-colors flex items-center justify-center gap-2 text-xs font-medium text-t-text-2 cursor-pointer"
                 >
-                  <Upload className="w-3.5 h-3.5 text-t-accent" />
+                  <Upload className="w-3.5 h-3.5 text-t-text-2" />
                   <span>上传交付文书</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleAddSampleDocument}
-                  className="h-9 px-3 text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft border border-t-accent-border rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+                  className="h-9 px-3 text-xs font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/75 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                 >
                   + 示例文书
                 </button>
               </div>
 
-              {(attachments.length > 0 || (workflow.uploadedFiles && workflow.uploadedFiles.length > 0)) && (
-                <div className="space-y-1">
-                  {attachments.map((file, idx) => (
-                    <div
-                      key={`${file.name}-${idx}`}
-                      className="group/file flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-t-elevated text-[11px] text-t-text"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setPreviewAttachment(file)}
-                        className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-t-accent transition-colors cursor-pointer"
-                        title="点击预览附件"
-                      >
-                        <AttachmentTypeIcon name={file.name} mimeType={file.mimeType} className="w-4 h-4" />
-                        <span className="truncate font-medium underline-offset-2 hover:underline">
-                          {file.name}
-                        </span>
-                        <span className="text-[11px] font-mono text-t-muted shrink-0">
-                          {file.sizeLabel}
-                        </span>
-                        <Eye className="w-3 h-3 shrink-0 text-t-accent opacity-0 group-hover/file:opacity-100" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setAttachments((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        className="text-t-muted hover:text-t-danger cursor-pointer shrink-0"
-                        aria-label={`移除 ${file.name}`}
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
+              {(attachments.length > 0 || (workflow.uploadedFiles && workflow.uploadedFiles.length > 0)) && (() => {
+                const savedFiles = workflow.uploadedFiles ?? [];
+                const totalFiles = attachments.length + savedFiles.length;
+                const uploadingCount = attachments.filter(
+                  (a) => a.status === 'uploading' || a.status === 'queued'
+                ).length;
+                const readyDraftCount = attachments.length - uploadingCount;
+                return (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-t-muted">
+                      <span>交付附件（{totalFiles}）</span>
+                      <span className="font-mono tabular-nums">
+                        {uploadingCount > 0 ? `上传中 ${uploadingCount}` : ''}
+                        {uploadingCount > 0 && (readyDraftCount > 0 || savedFiles.length > 0) ? ' · ' : ''}
+                        {readyDraftCount > 0 ? `待提交 ${readyDraftCount}` : ''}
+                        {readyDraftCount > 0 && savedFiles.length > 0 ? ' · ' : ''}
+                        {savedFiles.length > 0 ? `已归档 ${savedFiles.length}` : ''}
+                      </span>
                     </div>
-                  ))}
-                  {workflow.uploadedFiles?.map((uf, idx) => (
-                      <button
-                        key={`saved-${uf.name}-${idx}`}
-                        type="button"
-                        onClick={() => setPreviewAttachment(uf)}
-                        className="group/file w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-t-ok-soft hover:bg-t-ok-soft text-xs text-t-ok transition-colors cursor-pointer text-left"
-                        title="点击查看文件预览"
-                      >
-                        <span className="inline-flex items-center gap-1.5 min-w-0">
-                          <AttachmentTypeIcon name={uf.name} mimeType={uf.mimeType} className="w-3.5 h-3.5" />
-                          <span className="truncate hover:underline underline-offset-2">
-                            {uf.name}
+                    <div
+                      className={`grid gap-1.5 max-h-[172px] overflow-y-auto pr-0.5 ${
+                        totalFiles > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                      }`}
+                    >
+                      {attachments.map((file, idx) => {
+                        const isUploading = file.status === 'uploading';
+                        const isQueued = file.status === 'queued';
+                        const isBusy = isUploading || isQueued;
+                        const pct = Math.round(file.uploadProgress ?? 0);
+                        return (
+                          <div
+                            key={file.id || `${file.name}-${idx}`}
+                            data-upload-status={file.status ?? 'ready'}
+                            className={`group/file relative overflow-hidden h-8 flex items-center justify-between gap-2 px-2.5 rounded-lg border text-xs transition-colors ${
+                              isUploading
+                                ? 'bg-t-accent-soft/35 border-t-accent-border/80 text-t-text'
+                                : 'bg-t-subtle/90 hover:bg-t-elevated/85 border-t-border/80 text-t-text'
+                            } ${totalFiles > 1 && file.name.length > 24 ? 'sm:col-span-2' : ''}`}
+                          >
+                            {isUploading && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute left-0 bottom-0 h-[2px] bg-t-accent transition-all duration-150"
+                                style={{ width: `${Math.max(12, pct)}%` }}
+                              />
+                            )}
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => !isBusy && setPreviewAttachment(file)}
+                              className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-t-accent transition-colors cursor-pointer disabled:cursor-default disabled:hover:text-t-text"
+                              title={
+                                isUploading
+                                  ? `正在上传 ${file.name}`
+                                  : isQueued
+                                  ? `等待上传 ${file.name}`
+                                  : `预览 ${file.name}`
+                              }
+                            >
+                              {isUploading ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-t-accent shrink-0" />
+                              ) : isQueued ? (
+                                <Clock className="w-3.5 h-3.5 text-t-muted shrink-0" />
+                              ) : (
+                                <AttachmentTypeIcon
+                                  name={file.name}
+                                  mimeType={file.mimeType}
+                                  className="w-3.5 h-3.5 shrink-0"
+                                />
+                              )}
+                              <span className="truncate text-[11.5px] font-medium">
+                                {file.name}
+                              </span>
+                              {isUploading ? (
+                                <span className="text-[10.5px] font-mono tabular-nums text-t-accent shrink-0">
+                                  {pct}%
+                                </span>
+                              ) : isQueued ? (
+                                <span className="text-[10.5px] text-t-muted shrink-0">
+                                  排队中
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="text-[10.5px] font-mono text-t-muted shrink-0">
+                                    {file.sizeLabel}
+                                  </span>
+                                  <Eye className="w-3 h-3 shrink-0 text-t-text-3 opacity-0 group-hover/file:opacity-100 transition-opacity" />
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAttachments((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="p-0.5 rounded text-t-muted hover:text-t-danger hover:bg-t-danger-soft/60 cursor-pointer shrink-0 transition-colors"
+                              aria-label={`移除 ${file.name}`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                      {savedFiles.map((uf, idx) => (
+                        <button
+                          key={`saved-${uf.name}-${idx}`}
+                          type="button"
+                          onClick={() => setPreviewAttachment(uf)}
+                          className={`group/file h-8 w-full flex items-center justify-between gap-2 px-2.5 rounded-lg bg-t-subtle/60 hover:bg-t-elevated/75 border border-t-border/75 text-xs text-t-text-2 hover:text-t-text transition-colors cursor-pointer text-left ${
+                            totalFiles > 1 && uf.name.length > 24 ? 'sm:col-span-2' : ''
+                          }`}
+                          title={`预览已归档文件 ${uf.name}`}
+                        >
+                          <span className="inline-flex items-center gap-1.5 min-w-0 flex-1">
+                            <AttachmentTypeIcon name={uf.name} mimeType={uf.mimeType} className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate text-[11.5px] font-medium">
+                              {uf.name}
+                            </span>
                           </span>
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-mono shrink-0">
-                          <Eye className="w-3 h-3 opacity-0 group-hover/file:opacity-75" />
-                          <span>{uf.uploadedAt}</span>
-                        </span>
-                      </button>
-                    ))}
-                </div>
-              )}
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-mono text-t-muted shrink-0">
+                            <Eye className="w-3 h-3 opacity-0 group-hover/file:opacity-100 text-t-text-3 transition-opacity" />
+                            <Check className="w-3 h-3 text-t-ok shrink-0" aria-hidden="true" />
+                            <span>{uf.uploadedAt}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Key Form Fields */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-t-border">
-              {workflow.h5Fields.map((field) => (
-                <div
-                  key={field.key}
-                  className={field.type === 'textarea' ? 'sm:col-span-2 space-y-1' : 'space-y-1'}
-                >
-                  <label
-                    htmlFor={`card-${cardKey}-${workflow.id}-${field.key}`}
-                    className="block text-xs font-normal text-t-text-2"
-                  >
-                    {field.label}
-                    {field.required && <span className="text-t-danger ml-0.5">*</span>}
-                  </label>
-                  {field.type === 'select' && field.options ? (
-                    <select
-                      id={`card-${cardKey}-${workflow.id}-${field.key}`}
-                      value={formValues[field.key] ?? ''}
-                      onChange={(e) =>
-                        setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text border border-t-border-strong rounded-lg focus:outline-none focus:border-t-accent"
-                    >
-                      {field.options.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  ) : field.type === 'textarea' ? (
-                    <textarea
-                      id={`card-${cardKey}-${workflow.id}-${field.key}`}
-                      rows={2}
-                      value={formValues[field.key] ?? ''}
-                      onChange={(e) =>
-                        setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text border border-t-border-strong rounded-lg focus:outline-none focus:border-t-accent"
-                    />
-                  ) : (
-                    <input
-                      id={`card-${cardKey}-${workflow.id}-${field.key}`}
-                      type={field.type === 'number' ? 'number' : 'text'}
-                      value={formValues[field.key] ?? ''}
-                      onChange={(e) =>
-                        setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text border border-t-border-strong rounded-lg focus:outline-none focus:border-t-accent"
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
+            {workflow.h5Fields.length > 0 && (() => {
+              const nonTextareaFields = workflow.h5Fields.filter((f) => f.type !== 'textarea');
+              const hasNumberAndSelect =
+                nonTextareaFields.length === 2 &&
+                nonTextareaFields.some((f) => f.type === 'number') &&
+                nonTextareaFields.some((f) => f.type === 'select');
+              const inputShell =
+                'w-full px-3 text-xs bg-t-surface text-t-text placeholder:text-t-muted/80 border border-t-border hover:border-t-border-strong/80 rounded-lg focus:outline-none focus:border-t-accent focus:ring-2 focus:ring-t-accent/12 transition-all';
 
-            <div className="pt-2.5 border-t border-t-border/60 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-t-text-2">
-                核验无误后提交，流转至下一站点
-              </span>
-              <button
-                type="submit"
-                disabled={submittingExec}
-                className="h-9 px-4 text-[12.5px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_2px_8px_color-mix(in_srgb,var(--t-cta)_30%,transparent)] hover:shadow-[0_4px_12px_color-mix(in_srgb,var(--t-cta)_38%,transparent)] active:scale-[0.98] transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
-              >
-                {submittingExec ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Check className="w-3.5 h-3.5" />
-                )}
-                <span>提交交付件并推进</span>
-              </button>
-            </div>
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-x-3 gap-y-3.5 pt-3.5 border-t border-t-border/70">
+                  {workflow.h5Fields.map((field) => {
+                    const colSpan =
+                      field.type === 'textarea' || nonTextareaFields.length === 1
+                        ? 'sm:col-span-12'
+                        : hasNumberAndSelect
+                        ? field.type === 'number'
+                          ? 'sm:col-span-4'
+                          : 'sm:col-span-8'
+                        : 'sm:col-span-6';
+                    return (
+                      <div key={field.key} className={`${colSpan} space-y-1.5 min-w-0`}>
+                        <label
+                          htmlFor={`card-${cardKey}-${workflow.id}-${field.key}`}
+                          className="block text-[11px] font-medium text-t-text-3 leading-none"
+                        >
+                          {field.label}
+                          {field.required && <span className="text-t-danger ml-0.5">*</span>}
+                        </label>
+                        {field.type === 'select' && field.options ? (
+                          <CustomSelect
+                            id={`card-${cardKey}-${workflow.id}-${field.key}`}
+                            ariaLabel={field.label}
+                            value={formValues[field.key] ?? ''}
+                            options={field.options}
+                            onChange={(nextVal) =>
+                              setFormValues((prev) => ({ ...prev, [field.key]: nextVal }))
+                            }
+                          />
+                        ) : field.type === 'textarea' ? (
+                          <AutoGrowTextarea
+                            id={`card-${cardKey}-${workflow.id}-${field.key}`}
+                            minRows={2}
+                            maxHeight={128}
+                            value={formValues[field.key] ?? ''}
+                            onChange={(e) =>
+                              setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
+                            }
+                            className={`${inputShell} py-2 leading-relaxed`}
+                          />
+                        ) : (
+                          <input
+                            id={`card-${cardKey}-${workflow.id}-${field.key}`}
+                            type={field.type === 'number' ? 'number' : 'text'}
+                            value={formValues[field.key] ?? ''}
+                            onChange={(e) =>
+                              setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
+                            }
+                            className={`${inputShell} h-9 ${field.type === 'number' ? 'font-mono tabular-nums' : ''}`}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            {(() => {
+              const hasUploadingDeliverables = attachments.some(
+                (a) => a.status === 'uploading' || a.status === 'queued'
+              );
+              return (
+                <div className="pt-3 border-t border-t-border/70 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-t-muted">
+                    {hasUploadingDeliverables
+                      ? '文书上传中，请稍候...'
+                      : '核验无误后提交，流转至下一站点'}
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={submittingExec || hasUploadingDeliverables}
+                    className="h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                  >
+                    {submittingExec || hasUploadingDeliverables ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Check className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {hasUploadingDeliverables ? '上传文书中...' : '提交交付件并推进'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
           </form>
         ) : (
           <div className={standalone ? 'p-3.5 bg-t-surface flex flex-wrap items-center justify-between gap-2 text-xs' : 'flex flex-wrap items-center justify-between gap-2 text-xs'}>
@@ -1164,21 +1338,21 @@ export function SuperAgentWorkspace({
       <div
         className={`w-full animate-panel-enter ${
           standalone
-            ? 'overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border border-t-border-strong/75 bg-t-surface shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.3)]'
-            : 'pt-3 border-t border-t-border/80 space-y-2.5'
+            ? 'overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border border-t-border-strong/70 bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)]'
+            : 'pt-3 border-t border-t-border/60 space-y-2.5'
         }`}
       >
         <div
           className={
             standalone
-              ? 'px-3.5 py-2.5 border-b bg-t-accent-soft/65 dark:bg-t-accent-soft/40 border-t-accent-border/50'
+              ? 'px-4 py-2.5 border-b border-t-border/60 bg-t-subtle/60'
               : ''
           }
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
-              <span className="text-xs font-semibold text-t-text truncate">
+              <span className="text-[12.5px] font-semibold text-t-text truncate">
                 {standalone
                   ? `第 ${approvalTargetStep.index} 站 · ${approvalTargetStep.title}`
                   : `本节点审批 · 第 ${approvalTargetStep.index} 站「${approvalTargetStep.title}」`}
@@ -1189,13 +1363,13 @@ export function SuperAgentWorkspace({
                 </span>
               )}
               {approvalTargetStep.status !== 'awaiting_approval' ? (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-t-ok-soft/85 text-t-ok text-[10.5px] font-medium shrink-0 whitespace-nowrap">
-                  <Check className="w-2.5 h-2.5 shrink-0" />
+                <span className="inline-flex items-center gap-1 text-t-ok text-[11px] font-medium shrink-0 whitespace-nowrap">
+                  · <Check className="w-3 h-3 shrink-0" />
                   <span>已处理</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-t-warn-soft/85 text-t-warn text-[10.5px] font-medium shrink-0 whitespace-nowrap">
-                  待确认审批
+                <span className="inline-flex items-center text-t-warn text-[11px] font-medium shrink-0 whitespace-nowrap">
+                  · 待确认审批
                 </span>
               )}
             </div>
@@ -1203,7 +1377,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onJumpToRoleSample('approver')}
-                className="text-[11.5px] font-medium text-t-accent bg-t-accent-soft/80 hover:bg-t-accent-soft px-2.5 py-1 rounded-lg border border-t-accent-border/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
+                className="text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 px-2.5 py-1 rounded-lg border border-t-border-strong/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
               >
                 <span>跳转待审批</span>
                 <ArrowRight className="w-3 h-3" />
@@ -1212,7 +1386,7 @@ export function SuperAgentWorkspace({
           </div>
         </div>
 
-        <div className={standalone ? 'p-3.5 bg-t-surface space-y-3' : 'space-y-2.5'}>
+        <div className={standalone ? 'p-4 bg-t-surface space-y-3' : 'space-y-2.5'}>
           {/* Compact 3 Key Metrics (standalone only so embedded card stays uncrowded) */}
           {standalone && (
             <div className="grid grid-cols-3 pb-2.5 border-b border-t-border divide-x divide-t-border">
@@ -1292,14 +1466,15 @@ export function SuperAgentWorkspace({
           </div>
 
           {/* Comment + 5 Core Approval Operations */}
-          <div className="pt-2.5 border-t border-t-border/60 space-y-2.5">
-            <input
-              type="text"
+          <div className="pt-3 border-t border-t-border/70 space-y-2.5">
+            <AutoGrowTextarea
+              minRows={1}
+              maxHeight={120}
               aria-label="审批意见"
               value={approvalComment}
               onChange={(e) => setApprovalComment(e.target.value)}
-              placeholder="审批意见..."
-              className="w-full px-2.5 py-1.5 text-xs bg-t-surface text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-lg focus:outline-none focus:border-t-accent"
+              placeholder="填写审批意见（支持多行展开）..."
+              className="w-full px-3 py-2 text-xs leading-relaxed bg-t-surface text-t-text placeholder:text-t-muted/80 border border-t-border hover:border-t-border-strong/80 rounded-lg focus:outline-none focus:border-t-accent focus:ring-2 focus:ring-t-accent/12 transition-all"
             />
 
             <div className="flex flex-wrap items-center gap-2">
@@ -1311,7 +1486,7 @@ export function SuperAgentWorkspace({
                     reason: approvalComment.trim() || undefined,
                   })
                 }
-                className="inline-flex items-center gap-1.5 h-9 px-4 text-[12.5px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_2px_8px_color-mix(in_srgb,var(--t-cta)_30%,transparent)] hover:shadow-[0_4px_12px_color-mix(in_srgb,var(--t-cta)_38%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 {busyCardAction === 'approve' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1327,10 +1502,10 @@ export function SuperAgentWorkspace({
                 onClick={() =>
                   setApproverPanelMode((p) => (p === 'reject' ? null : 'reject'))
                 }
-                className={`inline-flex items-center gap-1.5 h-9 px-3 text-[12px] font-medium rounded-lg border shadow-2xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                   approverPanelMode === 'reject'
                     ? 'bg-t-danger-soft border-t-danger text-t-danger'
-                    : 'bg-t-surface border-t-danger-border text-t-danger hover:bg-t-danger-soft'
+                    : 'bg-t-surface border-t-border-strong/70 text-t-danger hover:bg-t-danger-soft/70'
                 }`}
               >
                 <XCircle className="w-3.5 h-3.5" />
@@ -1343,13 +1518,13 @@ export function SuperAgentWorkspace({
                 onClick={() =>
                   setApproverPanelMode((p) => (p === 'rollback' ? null : 'rollback'))
                 }
-                className={`inline-flex items-center gap-1.5 h-9 px-3 text-[12px] font-medium rounded-lg border shadow-2xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                   approverPanelMode === 'rollback'
                     ? 'bg-t-accent-soft border-t-accent text-t-accent'
-                    : 'bg-t-surface border-t-border-strong text-t-accent hover:bg-t-accent-soft'
+                    : 'bg-t-surface border-t-border-strong/70 text-t-text-2 hover:text-t-text hover:bg-t-elevated'
                 }`}
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3.5 h-3.5 text-t-muted" />
                 <span>驳回</span>
               </button>
 
@@ -1359,13 +1534,13 @@ export function SuperAgentWorkspace({
                 onClick={() =>
                   setApproverPanelMode((p) => (p === 'pre_sign' ? null : 'pre_sign'))
                 }
-                className={`inline-flex items-center gap-1.5 h-9 px-3 text-[12px] font-medium rounded-lg border shadow-2xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                   approverPanelMode === 'pre_sign'
                     ? 'bg-t-accent-soft border-t-accent text-t-accent'
-                    : 'bg-t-surface border-t-border-strong/75 text-t-text hover:bg-t-elevated'
+                    : 'bg-t-surface border-t-border-strong/70 text-t-text-2 hover:text-t-text hover:bg-t-elevated'
                 }`}
               >
-                <UserPlus className="w-3.5 h-3.5" />
+                <UserPlus className="w-3.5 h-3.5 text-t-muted" />
                 <span>前加签</span>
               </button>
 
@@ -1375,13 +1550,13 @@ export function SuperAgentWorkspace({
                 onClick={() =>
                   setApproverPanelMode((p) => (p === 'post_sign' ? null : 'post_sign'))
                 }
-                className={`inline-flex items-center gap-1.5 h-9 px-3 text-[12px] font-medium rounded-lg border shadow-2xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                   approverPanelMode === 'post_sign'
                     ? 'bg-t-accent-soft border-t-accent text-t-accent'
-                    : 'bg-t-surface border-t-border-strong/75 text-t-text hover:bg-t-elevated'
+                    : 'bg-t-surface border-t-border-strong/70 text-t-text-2 hover:text-t-text hover:bg-t-elevated'
                 }`}
               >
-                <UserCheck className="w-3.5 h-3.5" />
+                <UserCheck className="w-3.5 h-3.5 text-t-muted" />
                 <span>后加签</span>
               </button>
             </div>
@@ -1408,22 +1583,22 @@ export function SuperAgentWorkspace({
 
             {approverPanelMode === 'rollback' && (
               <div className="p-2.5 rounded-lg bg-t-accent-soft border border-t-accent-border flex flex-wrap items-center justify-between gap-2 animate-panel-enter">
-                <div className="flex items-center gap-2 flex-1 min-w-[180px]">
+                <div className="flex items-center gap-2 flex-1 min-w-[200px]">
                   <span className="text-[11px] font-medium text-t-accent shrink-0">
                     驳回至
                   </span>
-                  <select
-                    aria-label="驳回目标站点"
-                    value={rollbackTargetId}
-                    onChange={(e) => setRollbackTargetId(e.target.value)}
-                    className="flex-1 px-2 py-1 text-[11px] bg-t-input text-t-text border border-t-accent-border rounded-lg focus:outline-none"
-                  >
-                    {rollbackCandidates.map((cand) => (
-                      <option key={cand.id} value={cand.id}>
-                        第 {cand.index} 站 · {cand.title}（{cand.assigneeName}）
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex-1 min-w-0">
+                    <CustomSelect
+                      ariaLabel="驳回目标站点"
+                      size="sm"
+                      value={rollbackTargetId}
+                      options={rollbackCandidates.map((cand) => ({
+                        value: cand.id,
+                        label: `第 ${cand.index} 站 · ${cand.title}（${cand.assigneeName}）`,
+                      }))}
+                      onChange={setRollbackTargetId}
+                    />
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -1503,21 +1678,21 @@ export function SuperAgentWorkspace({
       <div
         className={`w-full animate-panel-enter ${
           standalone
-            ? 'overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border border-t-border-strong/75 bg-t-surface shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.3)]'
-            : 'pt-3 border-t border-t-border/80 space-y-2.5'
+            ? 'overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border border-t-border-strong/70 bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)]'
+            : 'pt-3 border-t border-t-border/60 space-y-2.5'
         }`}
       >
         <div
           className={
             standalone
-              ? 'px-3.5 py-3 border-b space-y-2 bg-t-accent-soft/65 dark:bg-t-accent-soft/40 border-t-accent-border/50'
-              : 'space-y-1.5'
+              ? 'px-4 py-2.5 border-b border-t-border/60 bg-t-subtle/60'
+              : ''
           }
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2 h-2 rounded-full bg-t-accent shrink-0" />
-              <span className="text-xs font-semibold text-t-text truncate">
+              <span className="text-[12.5px] font-semibold text-t-text truncate">
                 {isDone
                   ? '全流程已闭环归档'
                   : `第 ${currentStation.index} 站 · ${currentStation.title}（${currentStation.assigneeName}）`}
@@ -1527,21 +1702,16 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onOpenExternalStep(currentStation)}
-                className="text-[11.5px] font-medium text-t-accent bg-t-surface/80 hover:bg-t-surface px-2.5 py-1 rounded-lg border border-t-accent-border/60 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs"
+                className="text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 px-2.5 py-1 rounded-lg border border-t-border-strong/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
               >
                 <ExternalLink className="w-3 h-3" />
                 <span>{currentStation.externalAction.label}</span>
               </button>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium text-t-accent bg-t-surface/90 border border-t-accent-border/50 shrink-0 whitespace-nowrap shadow-2xs">
-              {isDone ? '已归档' : '待确认调度'}
-            </span>
-          </div>
         </div>
 
-        <div className={standalone ? 'p-3.5 bg-t-surface space-y-3' : 'space-y-2'}>
+        <div className={standalone ? 'p-4 bg-t-surface space-y-3' : 'space-y-2'}>
           {standalone && (
             <div className="grid grid-cols-3 pb-2.5 border-b border-t-border divide-x divide-t-border">
               {compactMetrics.map((metric, idx) => (
@@ -1564,7 +1734,7 @@ export function SuperAgentWorkspace({
           )}
 
           {!isDone && (
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-2">
               {isPaused || isBlocked ? (
                 <button
                   type="button"
@@ -1572,7 +1742,7 @@ export function SuperAgentWorkspace({
                   onClick={() =>
                     handleEngineCardAction('resume', { stepId: currentStation.id })
                   }
-                  className="inline-flex items-center gap-1.5 h-9 px-4 text-[12.5px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_2px_8px_color-mix(in_srgb,var(--t-cta)_30%,transparent)] hover:shadow-[0_4px_12px_color-mix(in_srgb,var(--t-cta)_38%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>{isBlocked ? '解除阻塞' : '恢复运行'}</span>
@@ -1586,7 +1756,7 @@ export function SuperAgentWorkspace({
                       stepId: currentStation.id,
                     })
                   }
-                  className="inline-flex items-center gap-1.5 h-9 px-4 text-[12.5px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_2px_8px_color-mix(in_srgb,var(--t-cta)_30%,transparent)] hover:shadow-[0_4px_12px_color-mix(in_srgb,var(--t-cta)_38%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <ArrowRight className="w-3.5 h-3.5" />
                   <span>{isAwaiting ? '审批通过' : '推进节点'}</span>
@@ -1603,7 +1773,7 @@ export function SuperAgentWorkspace({
                       reason: '管理员于对话操作卡发起临时挂起',
                     })
                   }
-                  className="inline-flex items-center gap-1.5 h-9 px-3 text-[12px] font-medium text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/75 rounded-lg shadow-2xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/70 rounded-lg active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <Pause className="w-3.5 h-3.5 text-t-muted" />
                   <span>挂起</span>
@@ -1621,9 +1791,9 @@ export function SuperAgentWorkspace({
                       reason: currentStation.rollbackLabel || '退回上游复核',
                     })
                   }
-                  className="inline-flex items-center gap-1.5 h-9 px-3 text-[12px] font-medium text-t-accent bg-t-surface hover:bg-t-accent-soft border border-t-accent-border rounded-lg shadow-2xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/70 rounded-lg active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-3.5 h-3.5 text-t-muted" />
                   <span>回退</span>
                 </button>
               )}
@@ -1631,7 +1801,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onQuickSupervise(workflow.id)}
-                className="inline-flex items-center gap-1.5 h-9 px-3 text-[12px] font-medium text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/75 rounded-lg shadow-2xs active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/70 rounded-lg active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
               >
                 <MessageSquareShare className="w-3.5 h-3.5 text-t-muted" />
                 <span>督办</span>

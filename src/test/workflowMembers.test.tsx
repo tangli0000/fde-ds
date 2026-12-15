@@ -361,3 +361,113 @@ it('auto-dismisses GroupSettingsPanel status notice after fixed duration', async
   container.remove();
   vi.useRealTimers();
 });
+
+it('defaults Right-1 to 流程地铁图 without 群组设置 when switching items, and restores previous Right-1 state when switching back', async () => {
+  window.localStorage.clear();
+  window.history.replaceState({}, '', '/');
+
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(<App />);
+  });
+
+  for (
+    let i = 0;
+    i < 40 && !container.querySelector('[data-testid="workflow-members-trigger"]');
+    i += 1
+  ) {
+    await flushTicks(25);
+  }
+
+  // On initial item wf-0918, open Group Settings and maximize Right-1
+  await act(async () => {
+    (
+      container.querySelector(
+        '[data-testid="workflow-members-trigger"]'
+      ) as HTMLButtonElement
+    )?.click();
+  });
+  expect(
+    container.querySelector('[data-testid="right-tab-group-settings"]')
+  ).not.toBeNull();
+  expect(
+    container.querySelector('[data-testid="group-settings-panel"]')
+  ).not.toBeNull();
+
+  await act(async () => {
+    (
+      container.querySelector(
+        '[aria-label="最大化侧边面板"]'
+      ) as HTMLButtonElement
+    )?.click();
+  });
+  expect(
+    container.querySelector('[aria-label="还原双栏布局"]')
+  ).not.toBeNull();
+
+  // Switch to another item wf-1203 in Left-2: should default to 流程地铁图 (split) without 群组设置
+  const otherItemBtn = container.querySelector(
+    '[data-workflow-id="wf-1203"]'
+  ) as HTMLButtonElement | null;
+  expect(otherItemBtn).not.toBeNull();
+  await act(async () => {
+    otherItemBtn?.click();
+  });
+  for (
+    let i = 0;
+    i < 40 &&
+    !container
+      .querySelector('[data-testid="workflow-members-trigger"]')
+      ?.textContent?.includes('2人');
+    i += 1
+  ) {
+    await flushTicks(25);
+  }
+
+  expect(
+    container.querySelector('[data-testid="right-tab-group-settings"]')
+  ).toBeNull();
+  expect(
+    container.querySelector('[data-testid="group-settings-panel"]')
+  ).toBeNull();
+  expect(
+    container.querySelector('[aria-label="竖向流程地铁推进图"]')
+  ).not.toBeNull();
+  expect(
+    container.querySelector('[aria-label="最大化侧边面板"]')
+  ).not.toBeNull();
+
+  // Switch back to original item wf-0918: should restore maximized 群组设置 drawer
+  const originalItemBtn = container.querySelector(
+    '[data-workflow-id="wf-0918"]'
+  ) as HTMLButtonElement | null;
+  expect(originalItemBtn).not.toBeNull();
+  await act(async () => {
+    originalItemBtn?.click();
+  });
+  for (
+    let i = 0;
+    i < 40 &&
+    !container.querySelector('[data-testid="group-settings-panel"]');
+    i += 1
+  ) {
+    await flushTicks(25);
+  }
+
+  expect(
+    container.querySelector('[data-testid="right-tab-group-settings"]')
+  ).not.toBeNull();
+  expect(
+    container.querySelector('[data-testid="group-settings-panel"]')
+  ).not.toBeNull();
+  expect(
+    container.querySelector('[aria-label="还原双栏布局"]')
+  ).not.toBeNull();
+
+  await act(async () => root.unmount());
+  container.remove();
+});
+

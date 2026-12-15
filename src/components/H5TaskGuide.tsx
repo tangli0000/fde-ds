@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { WorkbenchRole, WorkflowItem } from '../types/workflow';
 import { AgentBotAvatar } from './AgentBotAvatar';
+import { CustomSelect } from './CustomSelect';
 
 interface H5TaskGuideProps {
   workflow: WorkflowItem;
@@ -268,24 +269,20 @@ export function H5TaskGuide({
                             <label htmlFor={fieldId} className="block text-[11px] font-medium text-[#4A4A4A]">
                               {field.label}
                             </label>
-                            {field.type === 'select' ? (
-                              <select
+                            {field.type === 'select' && field.options ? (
+                              <CustomSelect
                                 id={fieldId}
-                                value={formValues[field.key] ?? field.defaultValue}
-                                onChange={(e) =>
+                                ariaLabel={field.label}
+                                variant="h5"
+                                value={formValues[field.key] ?? field.defaultValue ?? ''}
+                                options={field.options}
+                                onChange={(nextVal) =>
                                   setFormValues((prev) => ({
                                     ...prev,
-                                    [field.key]: e.target.value,
+                                    [field.key]: nextVal,
                                   }))
                                 }
-                                className="w-full min-h-[36px] px-2.5 py-1.5 text-xs bg-white border border-[#DCDCDC] rounded-md focus:outline-none focus:border-[#07C160]"
-                              >
-                                {field.options?.map((opt) => (
-                                  <option key={opt} value={opt}>
-                                    {opt}
-                                  </option>
-                                ))}
-                              </select>
+                              />
                             ) : field.type === 'textarea' ? (
                               <textarea
                                 id={fieldId}

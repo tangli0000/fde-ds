@@ -24,8 +24,10 @@ import {
   Loader2,
   MessageSquare,
   MessageSquareShare,
+  RotateCcw,
   Search,
   Send,
+  ShieldCheck,
   Smartphone,
   Square,
   X,
@@ -38,6 +40,7 @@ import type {
 } from '../types/workflow';
 import { AgentBotAvatar } from './AgentBotAvatar';
 import { AvatarWithFallback } from './AvatarWithFallback';
+import { IsometricElevatorEmpty } from './IsometricElevatorEmpty';
 import { useVirtualWindow } from '../hooks/useVirtualWindow';
 
 export type BatchActionType =
@@ -88,6 +91,198 @@ function StageColumnIcon({ stage }: { stage: KanbanStage }) {
     return <CheckCircle2 className="w-3.5 h-3.5 text-t-ok shrink-0" />;
   }
   return <Clock className="w-3.5 h-3.5 text-t-accent shrink-0" />;
+}
+
+interface StageEmptyDescriptor {
+  defaultFloor: 0 | 1 | 2 | 3;
+  tone: 'accent' | 'ok' | 'warn' | 'muted';
+  pagedTitle: string;
+  emptyTitle: string;
+  emptySub: string;
+  jumpLabel: string;
+}
+
+const STAGE_EMPTY_META: Record<KanbanStage, StageEmptyDescriptor> = {
+  pending_action: {
+    defaultFloor: 3,
+    tone: 'accent',
+    pagedTitle: '本页暂无待我执行',
+    emptyTitle: '暂无待我执行',
+    emptySub: '在办节点已流转',
+    jumpLabel: '查看待我执行',
+  },
+  blocked: {
+    defaultFloor: 2,
+    tone: 'ok',
+    pagedTitle: '本页暂无异常阻塞',
+    emptyTitle: '暂无异常阻塞',
+    emptySub: 'SLA 运行正常',
+    jumpLabel: '查看异常阻塞',
+  },
+  awaiting_approval: {
+    defaultFloor: 1,
+    tone: 'warn',
+    pagedTitle: '本页暂无待下游审批',
+    emptyTitle: '暂无待下游审批',
+    emptySub: '提审后将流转至此',
+    jumpLabel: '查看待下游审批',
+  },
+  completed: {
+    defaultFloor: 0,
+    tone: 'ok',
+    pagedTitle: '本页暂无已归档',
+    emptyTitle: '暂无已归档',
+    emptySub: '结案卷宗沉淀于此',
+    jumpLabel: '查看已归档',
+  },
+};
+
+interface KanbanEmptyStateProps {
+  mode: 'column' | 'table';
+  stage?: KanbanStage;
+  stageTitle?: string;
+  isSingleStage?: boolean;
+  hasActiveFilter: boolean;
+  activeAgentLabel?: string;
+  activeSearchQuery: string;
+  sortLabel: string;
+  sortBy: KanbanQueryParams['sortBy'];
+  queryStage: 'all' | KanbanStage;
+  currentPage: number;
+  totalPages: number;
+  totalMatchedCount: number;
+  onResetFilters: () => void;
+  onJumpToStage: (stage: 'all' | KanbanStage) => void;
+  onGoFirstPage: () => void;
+  onInspectDwell: () => void;
+}
+
+function KanbanEmptyState({
+  mode,
+  stage = 'pending_action',
+  stageTitle,
+  isSingleStage = false,
+  hasActiveFilter,
+  sortLabel,
+  queryStage,
+  currentPage,
+  totalPages,
+  onResetFilters,
+  onJumpToStage,
+  onGoFirstPage,
+}: KanbanEmptyStateProps) {
+  const meta = STAGE_EMPTY_META[stage];
+  const isPagedSlice = !hasActiveFilter && queryStage === 'all' && totalPages > 1;
+
+  if (mode === 'table') {
+    const title = hasActiveFilter
+      ? '无匹配流程实例'
+      : queryStage !== 'all' && stageTitle
+      ? `暂无${stageTitle}`
+      : '暂无流程实例';
+    const sub = hasActiveFilter ? '调整筛选条件后重试' : '新流程将展示于此';
+
+    return (
+      <div
+        data-testid="kanban-empty-table"
+        className="flex flex-col items-center justify-center px-6 py-8 text-center max-w-sm mx-auto"
+      >
+        <IsometricElevatorEmpty
+          defaultFloor={queryStage === 'all' ? 2 : meta.defaultFloor}
+          accentTone={hasActiveFilter ? 'muted' : queryStage === 'all' ? 'accent' : meta.tone}
+          size="regular"
+        />
+        <h4 className="mt-1 text-[13px] font-semibold text-t-text tracking-tight">{title}</h4>
+        <p className="mt-1 text-[11.5px] text-t-muted">{sub}</p>
+        {(hasActiveFilter || queryStage !== 'all') && (
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="h-7 px-3 inline-flex items-center gap-1.5 text-[11.5px] font-medium rounded-lg bg-t-surface text-t-text-2 hover:text-t-text border border-t-border hover:border-t-border-strong shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3 text-t-muted" />
+                <span>清空筛选</span>
+              </button>
+            )}
+            {queryStage !== 'all' && (
+              <button
+                type="button"
+                onClick={() => onJumpToStage('all')}
+                className="h-7 px-2.5 inline-flex items-center gap-1 text-[11.5px] font-medium rounded-lg text-t-accent hover:bg-t-accent-soft/70 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <span>全部阶段</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const resolvedTitle = hasActiveFilter
+    ? `无匹配${stageTitle ?? '案件'}`
+    : isPagedSlice
+    ? meta.pagedTitle
+    : meta.emptyTitle;
+
+  return (
+    <div
+      data-testid={`kanban-empty-${stage}`}
+      className={`flex-1 flex flex-col items-center justify-center px-3 pt-4 pb-8 text-center ${
+        isSingleStage ? 'min-h-[300px]' : 'min-h-[260px]'
+      }`}
+    >
+      <div className="flex flex-col items-center max-w-[200px]">
+        <IsometricElevatorEmpty
+          defaultFloor={meta.defaultFloor}
+          accentTone={hasActiveFilter ? 'muted' : meta.tone}
+          size={isSingleStage ? 'regular' : 'compact'}
+        />
+
+        <h4 className="mt-1 text-[12.5px] font-semibold text-t-text tracking-tight">
+          {resolvedTitle}
+        </h4>
+
+        {(hasActiveFilter || isSingleStage) && (
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+            {hasActiveFilter ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onResetFilters}
+                  className="h-7 px-2.5 inline-flex items-center gap-1 text-[11px] font-medium rounded-lg bg-t-surface text-t-text-2 hover:text-t-text border border-t-border hover:border-t-border-strong shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3 text-t-muted shrink-0" />
+                  <span>清空筛选</span>
+                </button>
+                {isSingleStage && (
+                  <button
+                    type="button"
+                    onClick={() => onJumpToStage('all')}
+                    className="h-7 px-2 inline-flex items-center text-[11px] font-medium rounded-lg text-t-accent hover:bg-t-accent-soft/70 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    全部阶段
+                  </button>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onJumpToStage('all')}
+                className="h-7 px-2.5 inline-flex items-center gap-1 text-[11px] font-medium rounded-lg bg-t-surface text-t-text-2 hover:text-t-text border border-t-border hover:border-t-border-strong shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <span>全部阶段</span>
+                <ArrowRight className="w-3 h-3 text-t-muted shrink-0" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 interface FilterOption {
@@ -936,7 +1131,16 @@ function TopAnalyticsSection({
           </div>
 
           {data.length === 0 ? (
-            <div className="py-12 text-center text-xs text-t-muted">暂无停留偏差数据</div>
+            <div
+              data-testid="kanban-empty-chart"
+              className="flex-1 py-10 px-4 flex flex-col items-center justify-center text-center"
+            >
+              <div className="w-8 h-8 rounded-lg bg-t-ok-soft/75 ring-1 ring-t-ok-border/80 flex items-center justify-center text-t-ok">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div className="mt-2.5 text-xs font-semibold text-t-text">暂无停留偏差数据</div>
+              <p className="mt-1 text-[11px] text-t-muted">均在标准 SLA 工期内</p>
+            </div>
           ) : chartMode === 'top8' ? (
             /* Mode A: Layered Bullet & Variance Telemetry Plot */
             <div className="relative flex-1 flex flex-col justify-center">
@@ -979,7 +1183,7 @@ function TopAnalyticsSection({
                     : 'var(--t-accent)';
 
                   return (
-                    <div key={item.id} className="relative">
+                    <div key={item.id} className={`relative ${isRowHovered ? 'z-40' : 'z-0'}`}>
                       <button
                         type="button"
                         data-testid={`deviation-row-${item.id}`}
@@ -1323,7 +1527,9 @@ function TopAnalyticsSection({
                       onFocus={() => setHoveredId(item.id)}
                       onBlur={() => setHoveredId((prev) => (prev === item.id ? null : prev))}
                       style={{ left: `${xPct}%`, top: `${yPct}%` }}
-                      className="group/bubble absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none z-10"
+                      className={`group/bubble absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none ${
+                        isHovered ? 'z-40' : isActive ? 'z-20' : 'z-10'
+                      }`}
                       aria-label={`${item.agentName} 实际均耗 ${item.dwellHours}h 预计 ${item.expectedHours}h`}
                     >
                       <span
@@ -1356,20 +1562,39 @@ function TopAnalyticsSection({
                         </span>
                       </span>
 
-                      {/* Interactive Tooltip anchored directly to this bubble */}
+                      {/* Interactive Tooltip anchored cleanly without covering sibling bubbles */}
                       {isHovered && (
                         <div
                           data-testid="kanban-chart-tooltip"
                           className="pointer-events-none absolute z-50 w-[242px] p-2.5 rounded-xl bg-t-surface/98 dark:bg-t-elevated/98 backdrop-blur-md border border-t-border-strong/90 shadow-xl text-xs space-y-1.5 animate-panel-enter text-left"
                           style={{
-                            ...(yPct < 45
-                              ? { top: '100%', marginTop: '8px' }
-                              : { bottom: '100%', marginBottom: '8px' }),
-                            ...(xPct > 68
-                              ? { right: '0', left: 'auto', transform: 'none' }
-                              : xPct < 32
-                              ? { left: '0', right: 'auto', transform: 'none' }
-                              : { left: '50%', transform: 'translateX(-50%)' }),
+                            ...(xPct > 55
+                              ? {
+                                  right: 'calc(100% + 12px)',
+                                  left: 'auto',
+                                  ...(yPct > 65
+                                    ? { bottom: '0' }
+                                    : yPct < 35
+                                    ? { top: '0' }
+                                    : { top: '50%', transform: 'translateY(-50%)' }),
+                                }
+                              : xPct < 35
+                              ? {
+                                  left: 'calc(100% + 12px)',
+                                  right: 'auto',
+                                  ...(yPct > 65
+                                    ? { bottom: '0' }
+                                    : yPct < 35
+                                    ? { top: '0' }
+                                    : { top: '50%', transform: 'translateY(-50%)' }),
+                                }
+                              : {
+                                  left: '50%',
+                                  transform: 'translateX(-50%)',
+                                  ...(yPct < 45
+                                    ? { top: '100%', marginTop: '8px' }
+                                    : { bottom: '100%', marginBottom: '8px' }),
+                                }),
                           }}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -1704,6 +1929,15 @@ interface VirtualizedKanbanColumnProps {
   items: WorkflowSummaryItem[];
   totalVisibleCount: number;
   isSingleStage?: boolean;
+  hasActiveFilter: boolean;
+  activeAgentLabel?: string;
+  activeSearchQuery: string;
+  sortLabel: string;
+  sortBy: KanbanQueryParams['sortBy'];
+  queryStage: 'all' | KanbanStage;
+  currentPage: number;
+  totalPages: number;
+  totalMatchedCount: number;
   selectedWorkflowId: string;
   selectedIdSet: Set<string>;
   onToggleSelect: (id: string) => void;
@@ -1711,6 +1945,10 @@ interface VirtualizedKanbanColumnProps {
   onSelectWorkflow: (id: string) => void;
   onOpenH5: (id: string) => void;
   onQuickSupervise: (id: string) => void;
+  onResetFilters: () => void;
+  onJumpToStage: (stage: 'all' | KanbanStage) => void;
+  onGoFirstPage: () => void;
+  onInspectDwell: () => void;
 }
 
 function getGridColumnsForWidth(width: number): number {
@@ -1726,6 +1964,15 @@ function VirtualizedKanbanColumn({
   items,
   totalVisibleCount,
   isSingleStage = false,
+  hasActiveFilter,
+  activeAgentLabel,
+  activeSearchQuery,
+  sortLabel,
+  sortBy,
+  queryStage,
+  currentPage,
+  totalPages,
+  totalMatchedCount,
   selectedWorkflowId,
   selectedIdSet,
   onToggleSelect,
@@ -1733,6 +1980,10 @@ function VirtualizedKanbanColumn({
   onSelectWorkflow,
   onOpenH5,
   onQuickSupervise,
+  onResetFilters,
+  onJumpToStage,
+  onGoFirstPage,
+  onInspectDwell,
 }: VirtualizedKanbanColumnProps) {
   const [gridCols, setGridCols] = useState(4);
   const gridMeasureRef = useRef<HTMLDivElement | null>(null);
@@ -1842,9 +2093,25 @@ function VirtualizedKanbanColumn({
       </div>
 
       {items.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center p-6 rounded-xl bg-t-surface/55 text-center text-[11px] text-t-muted">
-          本页暂无该阶段实例
-        </div>
+        <KanbanEmptyState
+          mode="column"
+          stage={stage}
+          stageTitle={title}
+          isSingleStage={isSingleStage}
+          hasActiveFilter={hasActiveFilter}
+          activeAgentLabel={activeAgentLabel}
+          activeSearchQuery={activeSearchQuery}
+          sortLabel={sortLabel}
+          sortBy={sortBy}
+          queryStage={queryStage}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          totalMatchedCount={totalMatchedCount}
+          onResetFilters={onResetFilters}
+          onJumpToStage={onJumpToStage}
+          onGoFirstPage={onGoFirstPage}
+          onInspectDwell={onInspectDwell}
+        />
       ) : isSingleStage ? (
         <div
           ref={(node) => {
@@ -2107,6 +2374,23 @@ export function KanbanView({
       : STAGE_COLUMNS.filter((col) => col.id === queryParams.stage);
 
   const isSingleStage = visibleColumns.length === 1;
+  const hasActiveFilter = Boolean(queryParams.q.trim() || queryParams.agentId !== 'all');
+  const activeAgentLabel = useMemo(
+    () => agentOptions.find((opt) => opt.value === queryParams.agentId)?.label,
+    [agentOptions, queryParams.agentId]
+  );
+  const sortLabel = useMemo(
+    () => sortOptions.find((opt) => opt.value === queryParams.sortBy)?.label ?? '紧急优先',
+    [queryParams.sortBy, sortOptions]
+  );
+  const activeStageTitle = useMemo(
+    () => STAGE_COLUMNS.find((col) => col.id === queryParams.stage)?.title,
+    [queryParams.stage]
+  );
+  const resetAllFilters = () => {
+    setSearchInput('');
+    onUpdateQuery({ q: '', agentId: 'all', page: 1 });
+  };
   const totalOnPage = queryResult.items.length;
   const isAllPageSelected = totalOnPage > 0 && selectedIds.length === totalOnPage;
   const isPartialPageSelected = selectedIds.length > 0 && selectedIds.length < totalOnPage;
@@ -2412,8 +2696,25 @@ export function KanbanView({
               <tbody className="divide-y divide-t-border text-xs">
                 {deferredItems.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-t-muted">
-                      暂无符合条件的流程实例
+                    <td colSpan={7} className="p-0">
+                      <KanbanEmptyState
+                        mode="table"
+                        stage={queryParams.stage === 'all' ? 'pending_action' : queryParams.stage}
+                        stageTitle={activeStageTitle}
+                        hasActiveFilter={hasActiveFilter}
+                        activeAgentLabel={activeAgentLabel}
+                        activeSearchQuery={queryParams.q}
+                        sortLabel={sortLabel}
+                        sortBy={queryParams.sortBy}
+                        queryStage={queryParams.stage}
+                        currentPage={queryResult.page}
+                        totalPages={queryResult.totalPages}
+                        totalMatchedCount={queryResult.total}
+                        onResetFilters={resetAllFilters}
+                        onJumpToStage={(nextStage) => onUpdateQuery({ stage: nextStage, page: 1 })}
+                        onGoFirstPage={() => onUpdateQuery({ page: 1 })}
+                        onInspectDwell={() => onUpdateQuery({ sortBy: 'dwell', page: 1 })}
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -2599,6 +2900,15 @@ export function KanbanView({
                 items={itemsByStage[col.id]}
                 totalVisibleCount={deferredItems.length}
                 isSingleStage={isSingleStage}
+                hasActiveFilter={hasActiveFilter}
+                activeAgentLabel={activeAgentLabel}
+                activeSearchQuery={queryParams.q}
+                sortLabel={sortLabel}
+                sortBy={queryParams.sortBy}
+                queryStage={queryParams.stage}
+                currentPage={queryResult.page}
+                totalPages={queryResult.totalPages}
+                totalMatchedCount={queryResult.total}
                 selectedWorkflowId={selectedWorkflowId}
                 selectedIdSet={selectedIdSet}
                 onToggleSelect={toggleSelect}
@@ -2606,6 +2916,10 @@ export function KanbanView({
                 onSelectWorkflow={onSelectWorkflow}
                 onOpenH5={onOpenH5}
                 onQuickSupervise={onQuickSupervise}
+                onResetFilters={resetAllFilters}
+                onJumpToStage={(nextStage) => onUpdateQuery({ stage: nextStage, page: 1 })}
+                onGoFirstPage={() => onUpdateQuery({ page: 1 })}
+                onInspectDwell={() => onUpdateQuery({ sortBy: 'dwell', page: 1 })}
               />
             ))}
           </div>

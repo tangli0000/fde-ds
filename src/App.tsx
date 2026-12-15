@@ -13,6 +13,7 @@ import type { CSSProperties } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Check,
   ChevronDown,
   Eye,
   Globe,
@@ -87,8 +88,34 @@ const LegalCockpitView = lazy(() => import('./components/LegalCockpitView'));
 import { useVirtualWindow } from './hooks/useVirtualWindow';
 import { PALETTE_OPTIONS, usePalette, useTheme } from './hooks/useTheme';
 import { apiFetchJson } from './utils/apiClient';
+import { getWorkbenchRoleMeta, WORKBENCH_ROLE_OPTIONS } from './utils/roleScope';
+
+const WORKBENCH_ROLE_ICONS: Record<WorkbenchRole, typeof Eye> = {
+  manager: Eye,
+  executor: Upload,
+  approver: UserCheck,
+};
 
 type ActiveView = 'workspace' | 'kanban' | 'supervision' | 'legal' | 'h5';
+
+type RightTabId = 'metro' | 'group-settings' | 'web-overview' | string;
+type RightPaneMode = 'split' | 'maximized' | 'collapsed';
+
+interface WorkflowRightPaneState {
+  groupSettingsTabOpen: boolean;
+  activeRightTab: RightTabId;
+  rightExternalStepId: string | null;
+  rightPaneMode: RightPaneMode;
+  highlightedStepId: string | null;
+}
+
+const DEFAULT_RIGHT_PANE_STATE: WorkflowRightPaneState = {
+  groupSettingsTabOpen: false,
+  activeRightTab: 'metro',
+  rightExternalStepId: null,
+  rightPaneMode: 'split',
+  highlightedStepId: null,
+};
 
 const EMPTY_QUERY_RESULT: WorkflowQueryResponse = {
   items: [],
@@ -230,8 +257,12 @@ export default function App() {
     };
   }, []);
 
-  const [highlightedStepId, setHighlightedStepId] = useState<string | null>(null);
-  const [rightExternalStepId, setRightExternalStepId] = useState<string | null>(null);
+  const [rightPaneByWorkflow, setRightPaneByWorkflow] = useState<
+    Record<string, WorkflowRightPaneState>
+  >({});
+  const [draftRightPane, setDraftRightPane] = useState<WorkflowRightPaneState>(
+    DEFAULT_RIGHT_PANE_STATE
+  );
   const [chatWidthPct, setChatWidthPct] = useState<number>(() => {
     if (typeof window === 'undefined') return 60;
     try {
@@ -265,9 +296,7 @@ export default function App() {
   const [hoveredAgentId, setHoveredAgentId] = useState<string | null>(null);
   const [left3AgentHovered, setLeft3AgentHovered] = useState(false);
   const [membersTriggerHovered, setMembersTriggerHovered] = useState(false);
-  const [groupSettingsTabOpen, setGroupSettingsTabOpen] = useState(false);
 
-  const [rightPaneMode, setRightPaneMode] = useState<'split' | 'maximized' | 'collapsed'>('split');
   const [rightWebTabs, setRightWebTabs] = useState<RightWebTab[]>(() => {
     if (typeof window === 'undefined') return [];
     try {
@@ -287,9 +316,46 @@ export default function App() {
       return [];
     }
   });
-  const [activeRightTab, setActiveRightTab] = useState<
-    'metro' | 'group-settings' | 'web-overview' | string
-  >('metro');
+
+  const rawRightPane = draftSession
+    ? draftRightPane
+    : rightPaneByWorkflow[selectedWorkflowId] ?? DEFAULT_RIGHT_PANE_STATE;
+  const groupSettingsTabOpen = !draftSession && rawRightPane.groupSettingsTabOpen;
+  const rightExternalStepId = rawRightPane.rightExternalStepId;
+  const rightPaneMode = rawRightPane.rightPaneMode;
+  const highlightedStepId = rawRightPane.highlightedStepId;
+  const activeRightTab =
+    rawRightPane.activeRightTab === 'metro' ||
+    rawRightPane.activeRightTab === 'web-overview' ||
+    (rawRightPane.activeRightTab === 'group-settings' && groupSettingsTabOpen) ||
+    rightWebTabs.some((t) => t.id === rawRightPane.activeRightTab)
+      ? rawRightPane.activeRightTab
+      : 'metro';
+
+  const updateCurrentRightPane = useCallback(
+    (updater: (prev: WorkflowRightPaneState) => WorkflowRightPaneState) => {
+      if (draftSession) {
+        setDraftRightPane((prev) => updater(prev));
+        return;
+      }
+      setRightPaneByWorkflow((prev) => {
+        const current = prev[selectedWorkflowId] ?? DEFAULT_RIGHT_PANE_STATE;
+        const next = updater(current);
+        if (next === current) return prev;
+        return { ...prev, [selectedWorkflowId]: next };
+      });
+    },
+    [draftSession, selectedWorkflowId]
+  );
+
+  const setHighlightedStepId = useCallback(
+    (stepId: string | null) => {
+      updateCurrentRightPane((prev) =>
+        prev.highlightedStepId === stepId ? prev : { ...prev, highlightedStepId: stepId }
+      );
+    },
+    [updateCurrentRightPane]
+  );
 
   useEffect(() => {
     try {
@@ -522,8 +588,6 @@ export default function App() {
     setDraftSession(null);
     setDraftError(null);
     setSelectedWorkflowId(id);
-    setHighlightedStepId(null);
-    setRightExternalStepId(null);
     setGuidedAnchor(null);
     setChatError(null);
     if (activeView !== targetView) {
@@ -583,7 +647,6 @@ export default function App() {
     }
     setCreatingAgentId(agent.agentId);
     setDraftError(null);
-    setGroupSettingsTabOpen(false);
     try {
       const templateWorkflow =
         selectedDetail?.workflow.id === agent.templateWorkflowId
@@ -648,8 +711,10 @@ export default function App() {
         messages: [welcomeMsg],
         templateWorkflow: templateBlueprint,
       });
-      setHighlightedStepId(templateBlueprint.steps[0]?.id ?? null);
-      setRightExternalStepId(null);
+      setDraftRightPane({
+        ...DEFAULT_RIGHT_PANE_STATE,
+        highlightedStepId: templateBlueprint.steps[0]?.id ?? null,
+      });
       setGuidedAnchor(null);
       setChatError(null);
       switchView('workspace');
@@ -688,9 +753,8 @@ export default function App() {
       );
       setDraftSession(null);
       setDraftError(null);
+      setDraftRightPane(DEFAULT_RIGHT_PANE_STATE);
       setSelectedWorkflowId(data.createdId);
-      setHighlightedStepId(null);
-      setRightExternalStepId(null);
       setGuidedAnchor(null);
       switchView('workspace');
       setChatError(null);
@@ -1388,7 +1452,13 @@ export default function App() {
         ? data.detail.workflow.steps[data.stepIndex - 1]
         : data.detail.workflow.steps[0];
       if (focusStep) {
-        setHighlightedStepId(focusStep.id);
+        setRightPaneByWorkflow((prev) => {
+          const current = prev[workflowId] ?? DEFAULT_RIGHT_PANE_STATE;
+          return {
+            ...prev,
+            [workflowId]: { ...current, highlightedStepId: focusStep.id },
+          };
+        });
       }
     } catch (err) {
       setChatError(err instanceof Error ? err.message : '推演流程步态失败');
@@ -1462,10 +1532,8 @@ export default function App() {
       setSelectedWorkflowId('wf-0918');
       setDraftSession(null);
       setDraftError(null);
-      setGroupSettingsTabOpen(false);
-      setActiveRightTab('metro');
-      setHighlightedStepId(null);
-      setRightExternalStepId(null);
+      setRightPaneByWorkflow({});
+      setDraftRightPane(DEFAULT_RIGHT_PANE_STATE);
       setGuidedAnchor(null);
       setChatError(null);
       setSidebarQuery('');
@@ -1667,13 +1735,19 @@ export default function App() {
     [rightExternalStepId, activeRightWorkflow]
   );
 
-  const handleOpenExternalStep = useCallback((step: WorkflowStep) => {
-    if (!step.externalAction) return;
-    setHighlightedStepId(step.id);
-    setRightExternalStepId(step.id);
-    setActiveRightTab('metro');
-    setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
-  }, []);
+  const handleOpenExternalStep = useCallback(
+    (step: WorkflowStep) => {
+      if (!step.externalAction) return;
+      updateCurrentRightPane((prev) => ({
+        ...prev,
+        highlightedStepId: step.id,
+        rightExternalStepId: step.id,
+        activeRightTab: 'metro',
+        rightPaneMode: prev.rightPaneMode === 'collapsed' ? 'split' : prev.rightPaneMode,
+      }));
+    },
+    [updateCurrentRightPane]
+  );
 
   const handleOpenNewWebTab = useCallback(() => {
     const existingBlank = rightWebTabs.find((t) => !t.url);
@@ -1681,10 +1755,97 @@ export default function App() {
     if (!existingBlank) {
       setRightWebTabs((prev) => [...prev, { id: targetId, title: '新标签页', url: '' }]);
     }
-    setRightExternalStepId(null);
-    setActiveRightTab(targetId);
-    setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
-  }, [rightWebTabs]);
+    updateCurrentRightPane((prev) => ({
+      ...prev,
+      rightExternalStepId: null,
+      activeRightTab: targetId,
+      rightPaneMode: prev.rightPaneMode === 'collapsed' ? 'split' : prev.rightPaneMode,
+    }));
+  }, [rightWebTabs, updateCurrentRightPane]);
+
+  const rightTabStripRef = useRef<HTMLDivElement>(null);
+  const [rightTabStripWidth, setRightTabStripWidth] = useState(0);
+  const [rightTabFade, setRightTabFade] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
+
+  const closableRightTabCount =
+    (activeExternalStep ? 1 : 0) +
+    (groupSettingsTabOpen && !draftSession ? 1 : 0) +
+    rightWebTabs.length;
+
+  const MIN_RIGHT_TAB_WIDTH = 74;
+  const MAX_RIGHT_TAB_WIDTH = 280;
+  const leadFixedWidth =
+    92 +
+    (rightPaneMode === 'maximized' && !leftQueueOpen ? 36 : 0) +
+    closableRightTabCount * 6;
+
+  const rightTabMaxWidth =
+    closableRightTabCount <= 0
+      ? MAX_RIGHT_TAB_WIDTH
+      : rightTabStripWidth > 0
+      ? Math.max(
+          MIN_RIGHT_TAB_WIDTH,
+          Math.min(
+            MAX_RIGHT_TAB_WIDTH,
+            Math.floor(Math.max(0, rightTabStripWidth - leadFixedWidth) / closableRightTabCount)
+          )
+        )
+      : closableRightTabCount <= 1
+      ? 220
+      : closableRightTabCount === 2
+      ? 152
+      : closableRightTabCount === 3
+      ? 120
+      : closableRightTabCount === 4
+      ? 98
+      : 80;
+
+  const syncRightTabFade = useCallback(() => {
+    const el = rightTabStripRef.current;
+    if (!el) return;
+    const cw = el.clientWidth;
+    if (cw > 0) {
+      setRightTabStripWidth((prev) => (prev === cw ? prev : cw));
+    }
+    const maxScroll = el.scrollWidth - cw;
+    if (maxScroll <= 2) {
+      setRightTabFade((prev) => (prev.left || prev.right ? { left: false, right: false } : prev));
+      return;
+    }
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft < maxScroll - 2;
+    setRightTabFade((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right }
+    );
+  }, []);
+
+  useEffect(() => {
+    syncRightTabFade();
+    const el = rightTabStripRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => syncRightTabFade());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [
+    syncRightTabFade,
+    rightWebTabs,
+    groupSettingsTabOpen,
+    rightExternalStepId,
+    rightPaneMode,
+    leftQueueOpen,
+    activeRightTab,
+    rightTabMaxWidth,
+  ]);
+
+  useEffect(() => {
+    const el = rightTabStripRef.current;
+    if (!el) return;
+    const activeNode = el.querySelector('[data-right-tab-active="true"]') as HTMLElement | null;
+    activeNode?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }, [activeRightTab, rightExternalStepId, groupSettingsTabOpen, rightWebTabs.length]);
 
   if (loadingInitial) {
     return (
@@ -1760,8 +1921,10 @@ export default function App() {
       setRole(data.role);
       setOverview(data.overview);
       setDraftSession(null);
-      setHighlightedStepId(null);
       setGuidedAnchor(null);
+      if (stay || data.recommendedWorkflowId === selectedWorkflowId) {
+        setHighlightedStepId(null);
+      }
       if (stay) {
         await fetchDetail(selectedWorkflowId);
         return;
@@ -2052,88 +2215,103 @@ export default function App() {
               )}
             </button>
 
-            {userPopoverOpen && (
-              <div
-                role="dialog"
-                aria-label="当前用户信息"
-                className="absolute right-0 top-full mt-2 lg:right-auto lg:top-auto lg:mt-0 lg:left-full lg:bottom-0 lg:ml-2 z-50 w-64 bg-t-surface rounded-2xl border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.5)] p-3.5 space-y-3 text-left animate-panel-enter"
-              >
-                <div className="flex items-center gap-2.5">
-                  <AvatarWithFallback
-                    src={overview.currentUser.avatarUrl}
-                    name={overview.currentUser.name}
-                    sizeClass="w-10 h-10 rounded-xl"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-sm font-semibold text-t-text truncate">
-                        {overview.currentUser.name}
-                      </span>
-                      <span className="text-[11px] font-mono text-t-muted shrink-0">
-                        {overview.currentUser.id}
-                      </span>
-                    </div>
-                    <div className="text-xs text-t-text-2 truncate">
-                      {overview.currentUser.role}
-                    </div>
-                    <div className="text-[11px] text-t-muted truncate">
-                      {overview.currentUser.department}
+            {userPopoverOpen && (() => {
+              const currentMeta = getWorkbenchRoleMeta(role);
+              return (
+                <div
+                  role="dialog"
+                  aria-label="当前用户信息"
+                  className="absolute right-0 top-full mt-2 lg:right-auto lg:top-auto lg:mt-0 lg:left-full lg:bottom-0 lg:ml-2 z-50 w-[272px] bg-t-surface rounded-2xl border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.5)] p-3.5 space-y-3 text-left animate-panel-enter"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <AvatarWithFallback
+                      src={overview.currentUser.avatarUrl}
+                      name={overview.currentUser.name}
+                      sizeClass="w-10 h-10 rounded-xl ring-1 ring-black/[0.06] dark:ring-white/[0.1]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-sm font-semibold text-t-text truncate">
+                          {overview.currentUser.name}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-t-subtle text-[10.5px] font-mono text-t-muted shrink-0">
+                          {overview.currentUser.id}
+                        </span>
+                      </div>
+                      <div className="text-xs text-t-text-2 truncate mt-0.5">
+                        {overview.currentUser.role}
+                      </div>
+                      <div className="text-[11px] text-t-muted truncate">
+                        {overview.currentUser.department}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="grid grid-cols-2 gap-1.5 p-2 rounded-xl bg-t-input border border-t-border">
-                  <div>
-                    <div className="text-[11px] text-t-muted">待我处理</div>
-                    <div className="text-sm font-mono font-semibold text-t-accent tabular-nums">
-                      {overview.pendingCount}
+                  <div className="grid grid-cols-2 divide-x divide-t-border rounded-xl bg-t-subtle/80 border border-t-border/80 py-2">
+                    <div className="px-3">
+                      <div className="flex items-center gap-1.5 text-[11px] text-t-muted">
+                        <span className="w-1.5 h-1.5 rounded-full bg-t-accent shrink-0" />
+                        <span>待我处理</span>
+                      </div>
+                      <div className="mt-0.5 text-base font-mono font-semibold text-t-text tabular-nums">
+                        {overview.pendingCount}
+                      </div>
+                    </div>
+                    <div className="px-3">
+                      <div className="text-[11px] text-t-muted">我的流程</div>
+                      <div className="mt-0.5 text-base font-mono font-semibold text-t-text tabular-nums">
+                        {overview.myTotalCount}
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <div className="text-[11px] text-t-muted">我的流程</div>
-                    <div className="text-sm font-mono font-semibold text-t-text tabular-nums">
-                      {overview.myTotalCount}
-                    </div>
-                  </div>
-                </div>
 
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-medium text-t-muted">
-                    切换演示身份
-                  </div>
-                  <div className="grid grid-cols-3 gap-1">
-                    {(
-                      [
-                        { id: 'manager', label: '管理者' },
-                        { id: 'executor', label: '执行者' },
-                        { id: 'approver', label: '审批人' },
-                      ] as const
-                    ).map((item) => {
-                      const active = role === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            void handleSwitchRole(item.id);
-                            setHighlightedStepId(null);
-                            setGuidedAnchor(null);
-                            setUserPopoverOpen(false);
-                          }}
-                          className={`py-1.5 text-xs rounded-lg border transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-t-accent-soft text-t-accent border-t-accent-border font-semibold'
-                              : 'bg-t-elevated text-t-text-3 border-transparent font-normal hover:bg-t-elevated hover:text-t-text'
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      );
-                    })}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-t-muted">
+                        切换演示身份
+                      </span>
+                      <span className="text-[11px] text-t-text-3 truncate">
+                        {currentMeta.desc}
+                      </span>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="切换演示身份"
+                      className="grid grid-cols-3 p-0.5 rounded-xl bg-t-elevated/90 border border-t-border/80 gap-0.5"
+                    >
+                      {WORKBENCH_ROLE_OPTIONS.map((item) => {
+                        const active = role === item.id;
+                        const Icon = WORKBENCH_ROLE_ICONS[item.id];
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              void handleSwitchRole(item.id);
+                              setGuidedAnchor(null);
+                              setUserPopoverOpen(false);
+                            }}
+                            className={`h-7 inline-flex items-center justify-center gap-1 rounded-[9px] text-xs transition-all cursor-pointer whitespace-nowrap ${
+                              active
+                                ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10'
+                                : 'text-t-text-3 hover:text-t-text font-medium'
+                            }`}
+                          >
+                            <Icon
+                              className={`w-3 h-3 shrink-0 ${
+                                active ? 'text-t-text-2' : 'text-t-muted'
+                              }`}
+                            />
+                            <span>{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         </div>
       </aside>
@@ -2534,12 +2712,12 @@ export default function App() {
                                       type="button"
                                       aria-label="取消临时发起对话"
                                       title="取消临时对话"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setDraftSession(null);
-                                        setDraftError(null);
-                                        setRightExternalStepId(null);
-                                      }}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setDraftSession(null);
+                                          setDraftError(null);
+                                          setDraftRightPane(DEFAULT_RIGHT_PANE_STATE);
+                                        }}
                                       className="p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer shrink-0"
                                     >
                                       <X className="w-3 h-3" />
@@ -2631,11 +2809,13 @@ export default function App() {
                             onMouseEnter={() => setMembersTriggerHovered(true)}
                             onMouseLeave={() => setMembersTriggerHovered(false)}
                             onClick={() => {
-                              setGroupSettingsTabOpen(true);
-                              setActiveRightTab('group-settings');
-                              setRightPaneMode((prev) =>
-                                prev === 'collapsed' ? 'split' : prev
-                              );
+                              updateCurrentRightPane((prev) => ({
+                                ...prev,
+                                groupSettingsTabOpen: true,
+                                activeRightTab: 'group-settings',
+                                rightPaneMode:
+                                  prev.rightPaneMode === 'collapsed' ? 'split' : prev.rightPaneMode,
+                              }));
                             }}
                             className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
                           >
@@ -2681,79 +2861,92 @@ export default function App() {
                       })()}
 
                       {/* 紧凑角色下拉切换（保留 data-role-tab 于 DOM 便于直达点击与测试） */}
-                      {!draftSession && (
-                        <div ref={roleMenuRef} className="relative">
-                          <button
-                            type="button"
-                            aria-haspopup="true"
-                            aria-expanded={roleMenuOpen}
-                            onClick={() => setRoleMenuOpen((v) => !v)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-normal text-t-text bg-t-surface hover:bg-t-subtle border border-black/[0.07] dark:border-white/[0.08] rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            {role === 'manager' ? (
-                              <Eye className="w-3.5 h-3.5 text-t-accent" />
-                            ) : role === 'executor' ? (
-                              <Upload className="w-3.5 h-3.5 text-t-accent" />
-                            ) : (
-                              <UserCheck className="w-3.5 h-3.5 text-t-accent" />
-                            )}
-                            <span>
-                              {role === 'manager'
-                                ? '管理者'
-                                : role === 'executor'
-                                ? '执行者'
-                                : '审批人'}
-                            </span>
-                            <ChevronDown className="w-3 h-3 text-t-muted" />
-                          </button>
+                      {!draftSession && (() => {
+                        const currentRoleMeta = getWorkbenchRoleMeta(role);
+                        const CurrentRoleIcon = WORKBENCH_ROLE_ICONS[role];
+                        return (
+                          <div ref={roleMenuRef} className="relative">
+                            <button
+                              type="button"
+                              aria-haspopup="true"
+                              aria-expanded={roleMenuOpen}
+                              title={`当前视角：${currentRoleMeta.label} · ${overview.currentUser.name}`}
+                              onClick={() => setRoleMenuOpen((v) => !v)}
+                              className={`h-7 inline-flex items-center gap-1.5 px-2.5 text-xs rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                                roleMenuOpen
+                                  ? 'bg-t-elevated/80 border-t-border-strong text-t-text'
+                                  : 'bg-t-surface hover:bg-t-subtle border-t-border text-t-text shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+                              }`}
+                            >
+                              <CurrentRoleIcon className="w-3.5 h-3.5 text-t-text-2 shrink-0" />
+                              <span className="font-medium">{currentRoleMeta.label}</span>
+                              <ChevronDown
+                                className={`w-3 h-3 text-t-muted transition-transform duration-150 shrink-0 ${
+                                  roleMenuOpen ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
 
-                          <div
-                            role="tablist"
-                            aria-label="工作台使用视角"
-                            className={`absolute right-0 top-full mt-1.5 z-50 w-44 bg-t-surface rounded-xl border border-t-border shadow-[0_10px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)] p-1 space-y-0.5 transition-all origin-top-right ${
-                              roleMenuOpen
-                                ? 'opacity-100 scale-100 pointer-events-auto'
-                                : 'opacity-0 scale-95 pointer-events-none'
-                            }`}
-                          >
-                            {(
-                              [
-                                { id: 'manager', label: '管理者', desc: '全局督办与调度', Icon: Eye },
-                                { id: 'executor', label: '执行者', desc: '提交办理材料', Icon: Upload },
-                                { id: 'approver', label: '审批人', desc: '风险研判与审批', Icon: UserCheck },
-                              ] as const
-                            ).map(({ id, label, desc, Icon }) => {
-                              const active = role === id;
-                              return (
-                                <button
-                                  key={id}
-                                  type="button"
-                                  role="tab"
-                                  data-role-tab={id}
-                                  aria-selected={active}
-                                  onClick={() => {
-                                    void handleSwitchRole(id);
-                                    setHighlightedStepId(null);
-                                    setGuidedAnchor(null);
-                                    setRoleMenuOpen(false);
-                                  }}
-                                  className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-lg transition-colors cursor-pointer ${
-                                    active
-                                      ? 'bg-t-accent-soft text-t-accent'
-                                      : 'text-t-text hover:bg-t-elevated'
-                                  }`}
-                                >
-                                  <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-t-accent' : 'text-t-muted'}`} />
-                                  <div className="min-w-0 flex-1">
-                                    <div className={`text-xs leading-tight ${active ? 'font-semibold' : 'font-normal'}`}>{label}</div>
-                                    <div className="text-[11px] text-t-muted leading-tight mt-0.5">{desc}</div>
-                                  </div>
-                                </button>
-                              );
-                            })}
+                            <div
+                              role="tablist"
+                              aria-label="工作台使用视角"
+                              className={`absolute right-0 top-full mt-1.5 z-50 w-56 bg-t-surface rounded-xl border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.5)] p-1.5 space-y-0.5 transition-all origin-top-right ${
+                                roleMenuOpen
+                                  ? 'opacity-100 scale-100 pointer-events-auto'
+                                  : 'opacity-0 scale-95 pointer-events-none'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between px-2 pt-0.5 pb-1.5 mb-0.5 border-b border-t-border/70">
+                                <span className="text-[11px] font-medium text-t-muted">工作台视角</span>
+                                <span className="text-[10.5px] text-t-text-3">{overview.currentUser.name}</span>
+                              </div>
+                              {WORKBENCH_ROLE_OPTIONS.map(({ id, label, desc, personaName }) => {
+                                const active = role === id;
+                                const Icon = WORKBENCH_ROLE_ICONS[id];
+                                return (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    role="tab"
+                                    data-role-tab={id}
+                                    aria-selected={active}
+                                    onClick={() => {
+                                      void handleSwitchRole(id);
+                                      setGuidedAnchor(null);
+                                      setRoleMenuOpen(false);
+                                    }}
+                                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 text-left rounded-lg transition-colors cursor-pointer ${
+                                      active
+                                        ? 'bg-t-elevated/90 text-t-text'
+                                        : 'text-t-text-2 hover:bg-t-subtle hover:text-t-text'
+                                    }`}
+                                  >
+                                    <Icon
+                                      className={`w-3.5 h-3.5 shrink-0 ${
+                                        active ? 'text-t-text' : 'text-t-muted'
+                                      }`}
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1.5 leading-tight">
+                                        <span className={`text-xs ${active ? 'font-semibold text-t-text' : 'font-medium'}`}>
+                                          {label}
+                                        </span>
+                                        <span className="text-[11px] text-t-muted font-normal">
+                                          · {personaName}
+                                        </span>
+                                      </div>
+                                      <div className="text-[11px] text-t-muted leading-tight mt-0.5">
+                                        {desc}
+                                      </div>
+                                    </div>
+                                    {active && <Check className="w-3.5 h-3.5 text-t-accent shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {/* 当右1收起时，在左3标题栏右侧提供新建网址标签页与图标化展开侧边面板入口 */}
                       {rightPaneMode === 'collapsed' && (
@@ -2769,7 +2962,12 @@ export default function App() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setRightPaneMode('split')}
+                            onClick={() =>
+                              updateCurrentRightPane((prev) => ({
+                                ...prev,
+                                rightPaneMode: 'split',
+                              }))
+                            }
                             title="展开侧边面板"
                             aria-label="展开侧边面板"
                             className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
@@ -2806,13 +3004,17 @@ export default function App() {
                           setSendingDraftChat(false);
                           setDraftSession(null);
                           setDraftError(null);
-                          setRightExternalStepId(null);
+                          setDraftRightPane(DEFAULT_RIGHT_PANE_STATE);
                         }}
                         onFocusStep={(stepId) => {
-                          setHighlightedStepId(stepId);
-                          setRightExternalStepId(null);
-                          setActiveRightTab('metro');
-                          setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
+                          updateCurrentRightPane((prev) => ({
+                            ...prev,
+                            highlightedStepId: stepId,
+                            rightExternalStepId: null,
+                            activeRightTab: 'metro',
+                            rightPaneMode:
+                              prev.rightPaneMode === 'collapsed' ? 'split' : prev.rightPaneMode,
+                          }));
                         }}
                         onOpenExternalStep={handleOpenExternalStep}
                         onStopThinking={handleStopDraftChat}
@@ -2833,10 +3035,14 @@ export default function App() {
                         onOpenH5={(id) => handleSelectInstance(id, 'h5')}
                         onQuickSupervise={(id) => handleSelectInstance(id, 'supervision')}
                         onFocusStep={(stepId) => {
-                          setHighlightedStepId(stepId);
-                          setRightExternalStepId(null);
-                          setActiveRightTab('metro');
-                          setRightPaneMode((prev) => (prev === 'collapsed' ? 'split' : prev));
+                          updateCurrentRightPane((prev) => ({
+                            ...prev,
+                            highlightedStepId: stepId,
+                            rightExternalStepId: null,
+                            activeRightTab: 'metro',
+                            rightPaneMode:
+                              prev.rightPaneMode === 'collapsed' ? 'split' : prev.rightPaneMode,
+                          }));
                         }}
                         onOpenExternalStep={handleOpenExternalStep}
                         onJumpToRoleSample={handleJumpToRoleSample}
@@ -2915,134 +3121,287 @@ export default function App() {
                 >
                   {/* 右1 标题栏 */}
                   <div className="h-11 px-3 bg-t-shell flex items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-1 min-w-0 overflow-x-auto">
-                      {rightPaneMode === 'maximized' && !leftQueueOpen && (
-                        <button
-                          type="button"
-                          onClick={() => setLeftQueueOpen(true)}
-                          aria-label="展开流程实例栏"
-                          title="展开流程实例栏"
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0 mr-1"
-                        >
-                          <PanelLeftOpen className="w-4 h-4" />
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveRightTab('metro');
-                          setRightExternalStepId(null);
+                    <div className="relative flex-1 min-w-0 flex items-center">
+                      <div
+                        ref={rightTabStripRef}
+                        data-testid="right-tab-strip"
+                        onScroll={syncRightTabFade}
+                        onWheel={(e) => {
+                          const el = rightTabStripRef.current;
+                          if (!el) return;
+                          if (
+                            el.scrollWidth > el.clientWidth &&
+                            Math.abs(e.deltaY) > Math.abs(e.deltaX)
+                          ) {
+                            el.scrollLeft += e.deltaY;
+                          }
                         }}
-                        className={`px-2.5 py-1 text-xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          activeRightTab === 'metro' && !activeExternalStep
-                            ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:ring-1 dark:ring-white/10'
-                            : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
-                        }`}
+                        className="flex items-center gap-0.5 min-w-0 w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5"
                       >
-                        流程地铁图
-                      </button>
+                        {rightPaneMode === 'maximized' && !leftQueueOpen && (
+                          <button
+                            type="button"
+                            onClick={() => setLeftQueueOpen(true)}
+                            aria-label="展开流程实例栏"
+                            title="展开流程实例栏"
+                            className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0 mr-1"
+                          >
+                            <PanelLeftOpen className="w-4 h-4" />
+                          </button>
+                        )}
 
-                      {activeExternalStep && (
+                        {(() => {
+                          const metroActive = activeRightTab === 'metro' && !activeExternalStep;
+                          const extActive = Boolean(activeExternalStep && activeRightTab === 'metro');
+                          const groupActive = Boolean(
+                            groupSettingsTabOpen && !draftSession && activeRightTab === 'group-settings'
+                          );
+                          let prevTabActive = metroActive;
+
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                data-right-tab-active={metroActive ? 'true' : 'false'}
+                                onClick={() => {
+                                  updateCurrentRightPane((prev) => ({
+                                    ...prev,
+                                    activeRightTab: 'metro',
+                                    rightExternalStepId: null,
+                                  }));
+                                }}
+                                className={`h-7 px-2.5 text-xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                  metroActive
+                                    ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:bg-t-elevated dark:ring-1 dark:ring-white/10'
+                                    : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                                }`}
+                              >
+                                流程地铁图
+                              </button>
+
+                              {activeExternalStep && (() => {
+                                const showDivider = !prevTabActive && !extActive;
+                                prevTabActive = extActive;
+                                const extTitle =
+                                  activeExternalStep.externalAction?.systemName ||
+                                  activeExternalStep.title;
+                                return (
+                                  <div className="contents">
+                                    {showDivider && (
+                                      <span
+                                        aria-hidden="true"
+                                        className="w-px h-3.5 bg-t-border-strong/55 shrink-0 mx-0.5"
+                                      />
+                                    )}
+                                    <div
+                                      data-testid="right-external-tab"
+                                      data-right-tab-active={extActive ? 'true' : 'false'}
+                                      data-tab-max-width={rightTabMaxWidth}
+                                      style={{ maxWidth: `${rightTabMaxWidth}px` }}
+                                      className={`relative group/tab inline-flex items-center min-w-[74px] flex-[0_1_auto] h-7 rounded-lg text-xs transition-colors whitespace-nowrap select-none ${
+                                        extActive
+                                          ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:bg-t-elevated dark:ring-1 dark:ring-white/10'
+                                          : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                                      }`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateCurrentRightPane((prev) => ({
+                                            ...prev,
+                                            activeRightTab: 'metro',
+                                          }))
+                                        }
+                                        title={extTitle}
+                                        className={`w-full min-w-0 h-full inline-flex items-center pl-2.5 cursor-pointer text-left ${
+                                          extActive
+                                            ? 'pr-6'
+                                            : 'pr-2.5 group-hover/tab:pr-6 group-focus-within/tab:pr-6'
+                                        }`}
+                                      >
+                                        <span className="truncate">{extTitle}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label="关闭外部系统页"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          updateCurrentRightPane((prev) => ({
+                                            ...prev,
+                                            rightExternalStepId: null,
+                                          }));
+                                        }}
+                                        className={`absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-danger hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-opacity duration-150 cursor-pointer ${
+                                          extActive
+                                            ? 'opacity-100 pointer-events-auto'
+                                            : 'opacity-0 pointer-events-none group-hover/tab:opacity-100 group-hover/tab:pointer-events-auto group-focus-within/tab:opacity-100 group-focus-within/tab:pointer-events-auto'
+                                        }`}
+                                      >
+                                        <X className="w-2.5 h-2.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+
+                              {groupSettingsTabOpen && !draftSession && (() => {
+                                const showDivider = !prevTabActive && !groupActive;
+                                prevTabActive = groupActive;
+                                return (
+                                  <div className="contents">
+                                    {showDivider && (
+                                      <span
+                                        aria-hidden="true"
+                                        className="w-px h-3.5 bg-t-border-strong/55 shrink-0 mx-0.5"
+                                      />
+                                    )}
+                                    <div
+                                      data-testid="right-tab-group-settings"
+                                      data-right-tab-active={groupActive ? 'true' : 'false'}
+                                      data-tab-max-width={rightTabMaxWidth}
+                                      style={{ maxWidth: `${rightTabMaxWidth}px` }}
+                                      className={`relative group/tab inline-flex items-center min-w-[74px] flex-[0_1_auto] h-7 rounded-lg text-xs transition-colors whitespace-nowrap select-none ${
+                                        groupActive
+                                          ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:bg-t-elevated dark:ring-1 dark:ring-white/10'
+                                          : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                                      }`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateCurrentRightPane((prev) => ({
+                                            ...prev,
+                                            activeRightTab: 'group-settings',
+                                          }))
+                                        }
+                                        title="群组设置"
+                                        className={`w-full min-w-0 h-full inline-flex items-center gap-1.5 pl-2.5 cursor-pointer text-left ${
+                                          groupActive
+                                            ? 'pr-6'
+                                            : 'pr-2.5 group-hover/tab:pr-6 group-focus-within/tab:pr-6'
+                                        }`}
+                                      >
+                                        <Settings className="w-3.5 h-3.5 text-current shrink-0" />
+                                        <span className="truncate">群组设置</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label="关闭群组设置"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          updateCurrentRightPane((prev) => ({
+                                            ...prev,
+                                            groupSettingsTabOpen: false,
+                                            activeRightTab:
+                                              prev.activeRightTab === 'group-settings'
+                                                ? 'metro'
+                                                : prev.activeRightTab,
+                                          }));
+                                        }}
+                                        className={`absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-danger hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-opacity duration-150 cursor-pointer ${
+                                          groupActive
+                                            ? 'opacity-100 pointer-events-auto'
+                                            : 'opacity-0 pointer-events-none group-hover/tab:opacity-100 group-hover/tab:pointer-events-auto group-focus-within/tab:opacity-100 group-focus-within/tab:pointer-events-auto'
+                                        }`}
+                                      >
+                                        <X className="w-2.5 h-2.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+
+                              {rightWebTabs.map((tab) => {
+                                const isActive = activeRightTab === tab.id;
+                                const isBlank = !tab.url;
+                                const showDivider = !prevTabActive && !isActive;
+                                prevTabActive = isActive;
+                                return (
+                                  <div key={tab.id} className="contents">
+                                    {showDivider && (
+                                      <span
+                                        aria-hidden="true"
+                                        className="w-px h-3.5 bg-t-border-strong/55 shrink-0 mx-0.5"
+                                      />
+                                    )}
+                                    <div
+                                      data-testid="right-web-tab"
+                                      data-right-tab-active={isActive ? 'true' : 'false'}
+                                      data-tab-max-width={rightTabMaxWidth}
+                                      style={{ maxWidth: `${rightTabMaxWidth}px` }}
+                                      className={`relative group/tab inline-flex items-center min-w-[74px] flex-[0_1_auto] h-7 rounded-lg text-xs transition-colors whitespace-nowrap select-none ${
+                                        isActive
+                                          ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:bg-t-elevated dark:ring-1 dark:ring-white/10'
+                                          : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                                      }`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateCurrentRightPane((prev) => ({
+                                            ...prev,
+                                            activeRightTab: tab.id,
+                                          }))
+                                        }
+                                        className={`w-full min-w-0 h-full inline-flex items-center gap-1.5 pl-2.5 cursor-pointer text-left ${
+                                          isActive
+                                            ? 'pr-6'
+                                            : 'pr-2.5 group-hover/tab:pr-6 group-focus-within/tab:pr-6'
+                                        }`}
+                                        title={tab.url || '新标签页'}
+                                      >
+                                        {isBlank ? (
+                                          <Plus className="w-3 h-3 text-current shrink-0" />
+                                        ) : (
+                                          <Globe className="w-3 h-3 text-current shrink-0" />
+                                        )}
+                                        <span className="truncate">{tab.title}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label={`关闭网址 ${tab.title}`}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setRightWebTabs((prev) =>
+                                            prev.filter((t) => t.id !== tab.id)
+                                          );
+                                          updateCurrentRightPane((prev) =>
+                                            prev.activeRightTab === tab.id
+                                              ? { ...prev, activeRightTab: 'metro' }
+                                              : prev
+                                          );
+                                        }}
+                                        className={`absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-danger hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-opacity duration-150 cursor-pointer ${
+                                          isActive
+                                            ? 'opacity-100 pointer-events-auto'
+                                            : 'opacity-0 pointer-events-none group-hover/tab:opacity-100 group-hover/tab:pointer-events-auto group-focus-within/tab:opacity-100 group-focus-within/tab:pointer-events-auto'
+                                        }`}
+                                      >
+                                        <X className="w-2.5 h-2.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </>
+                          );
+                        })()}
+                      </div>
+
+                      {rightTabFade.left && (
                         <div
-                          className={`group/tab inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 ${
-                            activeRightTab === 'metro'
-                              ? 'bg-t-surface text-t-accent font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:ring-1 dark:ring-white/10'
-                              : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setActiveRightTab('metro')}
-                            className="cursor-pointer"
-                          >
-                            {activeExternalStep.externalAction?.systemName || activeExternalStep.title}
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="关闭外部系统页"
-                            onClick={() => setRightExternalStepId(null)}
-                            className="p-0.5 rounded text-t-muted hover:text-t-danger cursor-pointer"
-                          >
-                            <X className="w-2.5 h-2.5" />
-                          </button>
-                        </div>
+                          aria-hidden="true"
+                          data-testid="right-tab-fade-left"
+                          className="pointer-events-none absolute inset-y-0 left-0 w-8 z-10 bg-gradient-to-r from-t-shell via-t-shell/75 to-transparent backdrop-blur-[2px] [mask-image:linear-gradient(to_right,black_35%,transparent)]"
+                        />
                       )}
-
-                      {groupSettingsTabOpen && !draftSession && (
+                      {rightTabFade.right && (
                         <div
-                          data-testid="right-tab-group-settings"
-                          className={`group/tab inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 ${
-                            activeRightTab === 'group-settings'
-                              ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:ring-1 dark:ring-white/10'
-                              : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setActiveRightTab('group-settings')}
-                            className="inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Settings className="w-3.5 h-3.5 text-t-accent shrink-0" />
-                            <span>群组设置</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="关闭群组设置"
-                            onClick={() => {
-                              setGroupSettingsTabOpen(false);
-                              if (activeRightTab === 'group-settings') {
-                                setActiveRightTab('metro');
-                              }
-                            }}
-                            className="p-0.5 rounded text-t-muted hover:text-t-danger cursor-pointer"
-                          >
-                            <X className="w-2.5 h-2.5" />
-                          </button>
-                        </div>
+                          aria-hidden="true"
+                          data-testid="right-tab-fade-right"
+                          className="pointer-events-none absolute inset-y-0 right-0 w-9 z-10 bg-gradient-to-l from-t-shell via-t-shell/75 to-transparent backdrop-blur-[2px] [mask-image:linear-gradient(to_left,black_35%,transparent)]"
+                        />
                       )}
-
-                      {rightWebTabs.map((tab) => {
-                        const isActive = activeRightTab === tab.id;
-                        const isBlank = !tab.url;
-                        return (
-                          <div
-                            key={tab.id}
-                            className={`group/tab inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 ${
-                              isActive
-                                ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:ring-1 dark:ring-white/10'
-                                : 'text-t-text-3 font-normal hover:text-t-text hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setActiveRightTab(tab.id)}
-                              className="inline-flex items-center gap-1 max-w-[118px] cursor-pointer"
-                              title={tab.url || '新标签页'}
-                            >
-                              {isBlank ? (
-                                <Plus className="w-3 h-3 text-t-text-3 shrink-0" />
-                              ) : (
-                                <Globe className="w-3 h-3 text-t-accent shrink-0" />
-                              )}
-                              <span className="truncate">{tab.title}</span>
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`关闭网址 ${tab.title}`}
-                              onClick={() => {
-                                setRightWebTabs((prev) => prev.filter((t) => t.id !== tab.id));
-                                if (activeRightTab === tab.id) {
-                                  setActiveRightTab('metro');
-                                }
-                              }}
-                              className="p-0.5 rounded text-t-muted hover:text-t-danger cursor-pointer"
-                            >
-                              <X className="w-2.5 h-2.5" />
-                            </button>
-                          </div>
-                        );
-                      })}
                     </div>
 
                     {/* 右上角动作组（+ / ... / ⤢ / [◫]） */}
@@ -3060,9 +3419,11 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() =>
-                          setActiveRightTab((prev) =>
-                            prev === 'web-overview' ? 'metro' : 'web-overview'
-                          )
+                          updateCurrentRightPane((prev) => ({
+                            ...prev,
+                            activeRightTab:
+                              prev.activeRightTab === 'web-overview' ? 'metro' : 'web-overview',
+                          }))
                         }
                         aria-label="管理已添加网址"
                         title="已打开标签页总览"
@@ -3078,9 +3439,11 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() =>
-                          setRightPaneMode((prev) =>
-                            prev === 'maximized' ? 'split' : 'maximized'
-                          )
+                          updateCurrentRightPane((prev) => ({
+                            ...prev,
+                            rightPaneMode:
+                              prev.rightPaneMode === 'maximized' ? 'split' : 'maximized',
+                          }))
                         }
                         aria-label={
                           rightPaneMode === 'maximized' ? '还原双栏布局' : '最大化侧边面板'
@@ -3103,7 +3466,12 @@ export default function App() {
 
                       <button
                         type="button"
-                        onClick={() => setRightPaneMode('collapsed')}
+                        onClick={() =>
+                          updateCurrentRightPane((prev) => ({
+                            ...prev,
+                            rightPaneMode: 'collapsed',
+                          }))
+                        }
                         aria-label="收起侧边面板"
                         title="收起侧边面板"
                         className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
@@ -3123,6 +3491,7 @@ export default function App() {
                   >
                     {activeRightTab === 'group-settings' && groupSettingsTabOpen && !draftSession ? (
                       <GroupSettingsPanel
+                        key={selectedWorkflow.id}
                         workflow={selectedWorkflow}
                         members={workflowMembers}
                         availableMembers={availableMembers}
@@ -3131,16 +3500,21 @@ export default function App() {
                         onAddMember={handleAddWorkflowMember}
                         onRemoveMember={handleRemoveWorkflowMember}
                         onFocusStep={(stepId) => {
-                          setHighlightedStepId(stepId);
-                          setRightExternalStepId(null);
-                          setActiveRightTab('metro');
+                          updateCurrentRightPane((prev) => ({
+                            ...prev,
+                            highlightedStepId: stepId,
+                            rightExternalStepId: null,
+                            activeRightTab: 'metro',
+                          }));
                         }}
                       />
                     ) : activeRightTab !== 'metro' && activeRightTab !== 'group-settings' ? (
                       <RightWebPanel
                         tabs={rightWebTabs}
                         activeTabId={activeRightTab}
-                        onSelectTab={(tabId) => setActiveRightTab(tabId)}
+                        onSelectTab={(tabId) =>
+                          updateCurrentRightPane((prev) => ({ ...prev, activeRightTab: tabId }))
+                        }
                         onUpdateTabUrl={(tabId, nextUrl, nextTitle) =>
                           setRightWebTabs((prev) =>
                             prev.map((t) =>
@@ -3152,12 +3526,16 @@ export default function App() {
                         }
                         onRemoveTab={(tabId) => {
                           setRightWebTabs((prev) => prev.filter((t) => t.id !== tabId));
-                          if (activeRightTab === tabId) {
-                            setActiveRightTab('metro');
-                          }
+                          updateCurrentRightPane((prev) =>
+                            prev.activeRightTab === tabId
+                              ? { ...prev, activeRightTab: 'metro' }
+                              : prev
+                          );
                         }}
                         onCreateNewTab={handleOpenNewWebTab}
-                        onBackToMetro={() => setActiveRightTab('metro')}
+                        onBackToMetro={() =>
+                          updateCurrentRightPane((prev) => ({ ...prev, activeRightTab: 'metro' }))
+                        }
                         onQuickAction={(targetView) => switchView(targetView)}
                       />
                     ) : activeExternalStep && activeExternalStep.externalAction ? (

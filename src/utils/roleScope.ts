@@ -41,3 +41,19 @@ export function isStepVisibleForRole(
   return isApproverStation(step);
 }
 
+export interface WorkbenchRoleOption {
+  id: WorkbenchRole;
+  label: string;
+  desc: string;
+  personaName: string;
+}
+
+export const WORKBENCH_ROLE_OPTIONS: readonly WorkbenchRoleOption[] = [
+  { id: 'manager', label: '管理者', desc: '全局督办与调度', personaName: '顾明远' },
+  { id: 'executor', label: '执行者', desc: '提交办理材料', personaName: '林知远' },
+  { id: 'approver', label: '审批人', desc: '风险研判与审批', personaName: '陈岚' },
+];
+
+export function getWorkbenchRoleMeta(role: WorkbenchRole): WorkbenchRoleOption {
+  return WORKBENCH_ROLE_OPTIONS.find((item) => item.id === role) ?? WORKBENCH_ROLE_OPTIONS[0];
+}

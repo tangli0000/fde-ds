@@ -32,7 +32,9 @@ import { AgentBotAvatar } from './AgentBotAvatar';
 import { AgentThinkingCard } from './AgentThinkingCard';
 import { AttachmentTypeIcon } from './AttachmentBits';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';
+import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { ChatComposer } from './ChatComposer';
+import { CustomSelect } from './CustomSelect';
 import { FileTypeIcon } from './FileTypeIcon';
 import { FormattedText } from './FormattedText';
 
@@ -156,6 +158,14 @@ export function DraftGuideWorkspace({
   const [localCardPreviews, setLocalCardPreviews] = useState<
     Record<string, PreviewableAttachment>
   >({});
+  const [uploadingCardFiles, setUploadingCardFiles] = useState<
+    Array<{
+      id: string;
+      name: string;
+      status: 'uploading' | 'queued';
+      uploadProgress: number;
+    }>
+  >([]);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const activeUploadPromiseRef = useRef<Promise<void> | null>(null);
   const pendingAttachmentsRef = useRef<ChatAttachment[]>([]);
@@ -452,38 +462,87 @@ export function DraftGuideWorkspace({
   };
 
   const handleCardFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    const nowTime = new Date().toLocaleTimeString('zh-CN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-    try {
-      const built = await Promise.all(Array.from(files).map((f) => buildChatAttachment(f)));
-      const previewPatch: Record<string, PreviewableAttachment> = {};
-      const picked = built.map((att) => {
-        previewPatch[att.name] = {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    e.target.value = '';
+
+    const isTestEnv =
+      (typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test') ||
+      (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
+
+    const placeholders = files.map((file, idx) => ({
+      id: `draft-card-att-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      name: file.name,
+      status: (idx === 0 ? 'uploading' : 'queued') as 'uploading' | 'queued',
+      uploadProgress: idx === 0 ? 15 : 0,
+    }));
+    setUploadingCardFiles((prev) => [...prev, ...placeholders]);
+
+    const progressSteps = isTestEnv ? [] : [28, 56, 84, 100];
+    const stepInterval = 135;
+
+    for (let i = 0; i < files.length; i++) {
+      const targetId = placeholders[i].id;
+      const file = files[i];
+      if (!isMountedRef.current) return;
+
+      setUploadingCardFiles((prev) =>
+        prev.map((item) =>
+          item.id === targetId
+            ? { ...item, status: 'uploading', uploadProgress: Math.max(18, item.uploadProgress) }
+            : item
+        )
+      );
+
+      const buildPromise = buildChatAttachment(file)
+        .then((built) => ({ status: 'fulfilled' as const, value: built }))
+        .catch(() => ({ status: 'rejected' as const }));
+
+      for (const pct of progressSteps) {
+        await new Promise((resolve) => setTimeout(resolve, stepInterval));
+        if (!isMountedRef.current) return;
+        setUploadingCardFiles((prev) =>
+          prev.map((item) =>
+            item.id === targetId && item.status === 'uploading'
+              ? { ...item, uploadProgress: pct }
+              : item
+          )
+        );
+      }
+
+      const result = await buildPromise;
+      if (!isMountedRef.current) return;
+
+      setUploadingCardFiles((prev) => prev.filter((item) => item.id !== targetId));
+
+      if (result.status === 'fulfilled') {
+        const att = result.value;
+        const nowTime = new Date().toLocaleTimeString('zh-CN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+        const previewItem: PreviewableAttachment = {
           ...att,
           stepTitle: firstStep?.title || '流程发起',
           uploadedAt: nowTime,
         };
-        return {
-          name: att.name,
-          sizeLabel: att.sizeLabel,
-          stepTitle: firstStep?.title || '流程发起',
-          uploadedAt: nowTime,
-        };
-      });
-      setLocalCardPreviews((prev) => ({ ...prev, ...previewPatch }));
-      onUpdateDraft((prev) => ({
-        ...prev,
-        attachments: [...prev.attachments, ...picked],
-      }));
-    } catch {
-      // Ignore individual file read failures
+        setLocalCardPreviews((prev) => ({ ...prev, [att.name]: previewItem }));
+        onUpdateDraft((prev) => ({
+          ...prev,
+          attachments: [
+            ...prev.attachments,
+            {
+              name: att.name,
+              sizeLabel: att.sizeLabel,
+              stepTitle: firstStep?.title || '流程发起',
+              uploadedAt: nowTime,
+            },
+          ],
+        }));
+      }
     }
-    e.target.value = '';
   };
 
   const handleAddSampleAttachment = () => {
@@ -1210,28 +1269,74 @@ export function DraftGuideWorkspace({
             </div>
 
             {/* Starter Materials */}
-            <div className="space-y-2 pt-2 border-t border-t-border">
+            <div className="space-y-2.5 pt-3 border-t border-t-border/70">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => cardFileInputRef.current?.click()}
-                  className="flex-1 py-1.5 px-3 rounded-md border border-dashed border-t-border-strong hover:border-t-accent hover:bg-t-accent-soft bg-t-input transition-colors flex items-center justify-center gap-2 text-xs text-t-text-2 cursor-pointer"
+                  className="flex-1 h-9 px-3 rounded-lg border border-dashed border-t-border-strong/80 hover:border-t-accent/70 hover:bg-t-accent-soft/40 bg-t-subtle/60 transition-colors flex items-center justify-center gap-2 text-xs font-medium text-t-text-2 cursor-pointer"
                 >
-                  <Upload className="w-3.5 h-3.5 text-t-accent" />
+                  <Upload className="w-3.5 h-3.5 text-t-text-2" />
                   <span>添加立项材料</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleAddSampleAttachment}
-                  className="px-2.5 py-1.5 text-[11px] font-medium text-t-accent hover:bg-t-accent-soft border border-t-accent-border rounded-md cursor-pointer whitespace-nowrap transition-colors"
+                  className="h-9 px-3 text-xs font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/75 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                 >
                   + 示例材料
                 </button>
               </div>
 
-              {draft.attachments.length > 0 && (
-                <div className="space-y-1">
-                  {draft.attachments.map((file, idx) => {
+              {(draft.attachments.length > 0 || uploadingCardFiles.length > 0) && (() => {
+                const totalCardFiles = draft.attachments.length + uploadingCardFiles.length;
+                return (
+                  <div
+                    className={`grid gap-1.5 max-h-[172px] overflow-y-auto pr-0.5 ${
+                      totalCardFiles > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                    }`}
+                  >
+                    {uploadingCardFiles.map((item) => {
+                      const isUploading = item.status === 'uploading';
+                      const pct = Math.round(item.uploadProgress);
+                      return (
+                        <div
+                          key={item.id}
+                          data-upload-status={item.status}
+                          className={`relative overflow-hidden h-8 flex items-center justify-between gap-2 px-2.5 rounded-lg border text-xs transition-colors ${
+                            isUploading
+                              ? 'bg-t-accent-soft/35 border-t-accent-border/80 text-t-text'
+                              : 'bg-t-subtle/80 border-t-border/80 text-t-text-2'
+                          } ${totalCardFiles > 1 && item.name.length > 24 ? 'sm:col-span-2' : ''}`}
+                        >
+                          {isUploading && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-0 bottom-0 h-[2px] bg-t-accent transition-all duration-150"
+                              style={{ width: `${Math.max(12, pct)}%` }}
+                            />
+                          )}
+                          <span className="inline-flex items-center gap-1.5 min-w-0 flex-1">
+                            {isUploading ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-t-accent shrink-0" />
+                            ) : (
+                              <Clock className="w-3.5 h-3.5 text-t-muted shrink-0" />
+                            )}
+                            <span className="truncate text-[11.5px] font-medium">
+                              {item.name}
+                            </span>
+                          </span>
+                          <span
+                            className={`text-[10.5px] font-mono tabular-nums shrink-0 ${
+                              isUploading ? 'text-t-accent' : 'text-t-muted'
+                            }`}
+                          >
+                            {isUploading ? `${pct}%` : '排队中'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {draft.attachments.map((file, idx) => {
                     const matchedMsgAtt = draft.messages
                       .flatMap((m) => m.attachments || [])
                       .find((a) => a.name === file.name);
@@ -1243,25 +1348,28 @@ export function DraftGuideWorkspace({
                     return (
                       <div
                         key={`${file.name}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-t-elevated text-[11px] text-t-text"
+                        className={`group/file h-8 flex items-center justify-between gap-2 px-2.5 rounded-lg bg-t-subtle/90 hover:bg-t-elevated/85 border border-t-border/80 text-xs text-t-text transition-colors ${
+                          totalCardFiles > 1 && file.name.length > 24 ? 'sm:col-span-2' : ''
+                        }`}
                       >
                         <button
                           type="button"
                           onClick={() => setPreviewAttachment(previewTarget)}
                           className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-t-accent transition-colors cursor-pointer"
-                          title="点击预览附件"
+                          title={`预览 ${file.name}`}
                         >
                           <AttachmentTypeIcon
                             name={file.name}
                             mimeType={file.mimeType}
-                            className="w-4 h-4"
+                            className="w-3.5 h-3.5 shrink-0"
                           />
-                          <span className="truncate font-medium underline-offset-2 hover:underline">
+                          <span className="truncate text-[11.5px] font-medium">
                             {file.name}
                           </span>
-                          <span className="text-[11px] font-mono text-t-muted shrink-0">
+                          <span className="text-[10.5px] font-mono text-t-muted shrink-0">
                             {file.sizeLabel}
                           </span>
+                          <Eye className="w-3 h-3 shrink-0 text-t-text-3 opacity-0 group-hover/file:opacity-100 transition-opacity" />
                         </button>
                         <button
                           type="button"
@@ -1271,7 +1379,7 @@ export function DraftGuideWorkspace({
                               attachments: prev.attachments.filter((_, i) => i !== idx),
                             }))
                           }
-                          className="text-t-muted hover:text-t-danger cursor-pointer shrink-0"
+                          className="p-0.5 rounded text-t-muted hover:text-t-danger hover:bg-t-danger-soft/60 cursor-pointer shrink-0 transition-colors"
                           aria-label={`移除 ${file.name}`}
                         >
                           <X className="w-3.5 h-3.5" />
@@ -1279,83 +1387,95 @@ export function DraftGuideWorkspace({
                       </div>
                     );
                   })}
-                </div>
-              )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Dynamic Template Fields */}
-            {draft.templateWorkflow.h5Fields.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-t-border">
-                {draft.templateWorkflow.h5Fields.map((field) => (
-                  <div
-                    key={field.key}
-                    className={
-                      field.type === 'textarea' ? 'sm:col-span-2 space-y-1' : 'space-y-1'
-                    }
-                  >
-                    <label
-                      htmlFor={`draft-field-${field.key}`}
-                      className="block text-[11px] font-medium text-t-text-2"
-                    >
-                      {field.label}
-                      {field.required && <span className="text-t-danger ml-0.5">*</span>}
-                    </label>
-                    {field.type === 'select' && field.options ? (
-                      <select
-                        id={`draft-field-${field.key}`}
-                        value={draft.formData[field.key] ?? field.defaultValue ?? ''}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          onUpdateDraft((prev) => ({
-                            ...prev,
-                            formData: { ...prev.formData, [field.key]: val },
-                          }));
-                        }}
-                        className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
-                      >
-                        {field.options.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    ) : field.type === 'textarea' ? (
-                      <textarea
-                        id={`draft-field-${field.key}`}
-                        rows={2}
-                        value={draft.formData[field.key] ?? ''}
-                        placeholder={field.placeholder || field.defaultValue}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          onUpdateDraft((prev) => ({
-                            ...prev,
-                            formData: { ...prev.formData, [field.key]: val },
-                          }));
-                        }}
-                        className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
-                      />
-                    ) : (
-                      <input
-                        id={`draft-field-${field.key}`}
-                        type={field.type === 'number' ? 'number' : 'text'}
-                        value={draft.formData[field.key] ?? ''}
-                        placeholder={field.placeholder || field.defaultValue}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          onUpdateDraft((prev) => ({
-                            ...prev,
-                            formData: { ...prev.formData, [field.key]: val },
-                          }));
-                        }}
-                        className="w-full px-2.5 py-1.5 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-md focus:outline-none focus:border-t-accent"
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+            {draft.templateWorkflow.h5Fields.length > 0 && (() => {
+              const fields = draft.templateWorkflow.h5Fields;
+              const nonTextareaFields = fields.filter((f) => f.type !== 'textarea');
+              const hasNumberAndSelect =
+                nonTextareaFields.length === 2 &&
+                nonTextareaFields.some((f) => f.type === 'number') &&
+                nonTextareaFields.some((f) => f.type === 'select');
+              const inputShell =
+                'w-full px-3 text-xs bg-t-surface text-t-text placeholder:text-t-muted/80 border border-t-border hover:border-t-border-strong/80 rounded-lg focus:outline-none focus:border-t-accent focus:ring-2 focus:ring-t-accent/12 transition-all';
 
-            <div className="pt-2 border-t border-t-border flex items-center justify-between gap-2">
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-x-3 gap-y-3.5 pt-3.5 border-t border-t-border/70">
+                  {fields.map((field) => {
+                    const colSpan =
+                      field.type === 'textarea' || nonTextareaFields.length === 1
+                        ? 'sm:col-span-12'
+                        : hasNumberAndSelect
+                        ? field.type === 'number'
+                          ? 'sm:col-span-4'
+                          : 'sm:col-span-8'
+                        : 'sm:col-span-6';
+                    return (
+                      <div key={field.key} className={`${colSpan} space-y-1.5 min-w-0`}>
+                        <label
+                          htmlFor={`draft-field-${field.key}`}
+                          className="block text-[11px] font-medium text-t-text-3 leading-none"
+                        >
+                          {field.label}
+                          {field.required && <span className="text-t-danger ml-0.5">*</span>}
+                        </label>
+                        {field.type === 'select' && field.options ? (
+                          <CustomSelect
+                            id={`draft-field-${field.key}`}
+                            ariaLabel={field.label}
+                            value={draft.formData[field.key] ?? field.defaultValue ?? ''}
+                            options={field.options}
+                            onChange={(val) => {
+                              onUpdateDraft((prev) => ({
+                                ...prev,
+                                formData: { ...prev.formData, [field.key]: val },
+                              }));
+                            }}
+                          />
+                        ) : field.type === 'textarea' ? (
+                          <AutoGrowTextarea
+                            id={`draft-field-${field.key}`}
+                            minRows={2}
+                            maxHeight={128}
+                            value={draft.formData[field.key] ?? ''}
+                            placeholder={field.placeholder || field.defaultValue}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              onUpdateDraft((prev) => ({
+                                ...prev,
+                                formData: { ...prev.formData, [field.key]: val },
+                              }));
+                            }}
+                            className={`${inputShell} py-2 leading-relaxed`}
+                          />
+                        ) : (
+                          <input
+                            id={`draft-field-${field.key}`}
+                            type={field.type === 'number' ? 'number' : 'text'}
+                            value={draft.formData[field.key] ?? ''}
+                            placeholder={field.placeholder || field.defaultValue}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              onUpdateDraft((prev) => ({
+                                ...prev,
+                                formData: { ...prev.formData, [field.key]: val },
+                              }));
+                            }}
+                            className={`${inputShell} h-9 ${field.type === 'number' ? 'font-mono tabular-nums' : ''}`}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            <div className="pt-3 border-t border-t-border/70 flex items-center justify-between gap-2">
               <button
                 type="button"
                 disabled={launching}
@@ -1366,15 +1486,17 @@ export function DraftGuideWorkspace({
               </button>
               <button
                 type="submit"
-                disabled={launching || sending}
+                disabled={launching || sending || uploadingCardFiles.length > 0}
                 className="px-3.5 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-md transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
               >
-                {launching ? (
+                {launching || uploadingCardFiles.length > 0 ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <Check className="w-3.5 h-3.5" />
                 )}
-                <span>确认发起正式流程</span>
+                <span>
+                  {uploadingCardFiles.length > 0 ? '上传材料中...' : '确认发起正式流程'}
+                </span>
               </button>
             </div>
           </form>

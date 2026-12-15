@@ -73,14 +73,15 @@ export function DecisionDrawer({
   return createPortal(
     <div className="fixed inset-0 z-[9990] flex justify-end">
       <div
-        className="absolute inset-0 bg-slate-900/20 dark:bg-black/45 backdrop-blur-[1px]"
+        data-testid="decision-drawer-backdrop"
+        className="absolute inset-0 bg-white/10 dark:bg-slate-950/15 backdrop-blur-sm"
         onClick={onClose}
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="合同准入决策"
-        className="relative w-[460px] max-w-full h-full bg-t-surface border-l border-t-border shadow-2xl flex flex-col animate-panel-enter"
+        className="relative w-[460px] max-w-full h-full bg-t-surface border-l border-t-border-strong/70 shadow-[-12px_0_36px_-8px_rgba(15,23,42,0.12)] dark:shadow-2xl flex flex-col animate-panel-enter"
       >
         <header className="px-4 py-3 border-b border-t-border flex items-start gap-2.5 shrink-0">
           <div className="min-w-0 flex-1">

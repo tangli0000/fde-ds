@@ -151,9 +151,6 @@ export function OverviewTab({
   );
 
   const maxRiskCount = Math.max(1, ...riskBreakdown.map((r) => r[1].total));
-  const hoveredStageItem = hoveredStage
-    ? stages.find((s) => s.stage === hoveredStage) ?? null
-    : null;
   const hoveredPointIndex = hoveredMonth
     ? trend.findIndex((point) => point.month === hoveredMonth)
     : -1;
@@ -541,10 +538,7 @@ export function OverviewTab({
               action={<span className="text-[11px] text-t-muted">点击阶段节点下钻案件</span>}
             />
 
-            <div
-              className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-1"
-              onMouseMove={(e) => setMousePos({ x: e.clientX, y: e.clientY })}
-            >
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-1">
               {stages.map((stage, idx) => {
                 const amountShare = ratio(stage.amount, totalStageAmount);
                 const heightPct = Math.max(12, Math.round((stage.amount / maxStageAmount) * 100));
@@ -615,44 +609,6 @@ export function OverviewTab({
                         ) : null}
                       </div>
                     </button>
-
-                    {isHovered && (
-                      <div
-                        role="tooltip"
-                        className="pointer-events-none fixed z-[9999] w-[184px] px-3 py-2 rounded-xl bg-t-surface/95 dark:bg-t-elevated/95 backdrop-blur-md border border-t-border-strong/85 shadow-lg text-[11px] space-y-1 animate-panel-enter"
-                        style={{
-                          left: Math.min(window.innerWidth - 200, mousePos.x + 14),
-                          top: Math.max(16, mousePos.y - 75),
-                        }}
-                      >
-                        <div className="font-semibold text-t-text flex items-center justify-between gap-3">
-                          <span>{stage.label}</span>
-                          <span className="font-mono tabular-nums text-t-accent">
-                            {stage.count} 件
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-t-text-2">
-                          <span>阶段标的额</span>
-                          <span className="font-mono tabular-nums font-medium">
-                            {wan(stage.amount)} 万
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-t-text-2">
-                          <span>占总标的</span>
-                          <span className="font-mono tabular-nums">
-                            {amountShare}%
-                          </span>
-                        </div>
-                        {stage.overdue > 0 ? (
-                          <div className="flex items-center justify-between text-t-danger border-t border-t-border pt-1">
-                            <span>超期停留</span>
-                            <span className="font-mono tabular-nums font-semibold">
-                              {stage.overdue} 件
-                            </span>
-                          </div>
-                        ) : null}
-                      </div>
-                    )}
 
                     {idx < stages.length - 1 ? (
                       <ChevronRight

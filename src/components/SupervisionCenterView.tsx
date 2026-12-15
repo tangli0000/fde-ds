@@ -15,6 +15,7 @@ import type {
   WorkflowSummaryItem,
 } from '../types/workflow';
 import { AgentBotAvatar } from './AgentBotAvatar';
+import { CustomSelect } from './CustomSelect';
 
 interface SupervisionCenterViewProps {
   priorityWorkflows: WorkflowSummaryItem[];
@@ -98,18 +99,16 @@ export function SupervisionCenterView({
             <label htmlFor="supervise-workflow" className="block text-xs font-medium text-t-text-2">
               流程实例
             </label>
-            <select
+            <CustomSelect
               id="supervise-workflow"
+              ariaLabel="流程实例"
               value={selectedWorkflow?.id || ''}
-              onChange={(e) => setSelectedWorkflowId(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-t-subtle border border-t-border-strong rounded-md text-t-text focus:outline-none focus:border-t-accent"
-            >
-              {priorityWorkflows.map((wf) => (
-                <option key={wf.id} value={wf.id}>
-                  [{wf.code}] {wf.title} · {wf.currentStageDwellHours}h
-                </option>
-              ))}
-            </select>
+              options={priorityWorkflows.map((wf) => ({
+                value: wf.id,
+                label: `[${wf.code}] ${wf.title} · ${wf.currentStageDwellHours}h`,
+              }))}
+              onChange={setSelectedWorkflowId}
+            />
           </div>
 
           <div className="space-y-1.5">

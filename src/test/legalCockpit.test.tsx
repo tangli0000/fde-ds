@@ -83,6 +83,9 @@ it('lets the legal director approve a forced suit and lands a new case', async (
     click(container.querySelector('[data-contract-id="ct-0231"]'), 'row');
     const drawer = document.body.querySelector('[role="dialog"][aria-label="合同准入决策"]');
     expect(drawer).not.toBeNull();
+    const drawerBackdrop = document.body.querySelector('[data-testid="decision-drawer-backdrop"]');
+    expect(drawerBackdrop?.className).toContain('bg-white/10');
+    expect(drawerBackdrop?.className).toContain('backdrop-blur-sm');
     expect(drawer?.textContent).toContain('中远建材');
     const sue = buttonByText(drawer as HTMLElement, '批准起诉');
     expect(sue?.disabled).toBe(true);
@@ -135,6 +138,9 @@ it('supports case decision modal, risk click-through, and clause fix progression
     click(approveTrigger, 'open decision modal');
     const modal = document.body.querySelector('[role="dialog"][aria-label="审批事项详情"]');
     expect(modal).not.toBeNull();
+    const modalBackdrop = document.body.querySelector('[data-testid="case-decision-backdrop"]');
+    expect(modalBackdrop?.className).toContain('bg-white/10');
+    expect(modalBackdrop?.className).toContain('backdrop-blur-sm');
     click(buttonByText(modal as HTMLElement, '批准'), 'approve settlement');
     await waitFor(
       () => document.body.querySelector('[role="dialog"][aria-label="审批事项详情"]') === null,

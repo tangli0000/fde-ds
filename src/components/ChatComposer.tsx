@@ -1158,9 +1158,9 @@ export function ChatComposer({
               className="relative z-20 flex items-center gap-2 min-w-0 flex-1 [--t-goo:#ffffff] dark:[--t-goo:var(--t-elevated)]"
             >
               <Liquid
-                blur={6}
+                blur={5}
                 contrast={18}
-                filterPadding={72}
+                filterPadding={60}
                 fill="var(--t-goo)"
                 shadow="0 2px 6px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.10)"
                 className="relative inline-flex items-center shrink-0"
@@ -1190,7 +1190,7 @@ export function ChatComposer({
 
                 <Liquid.Item
                   x={0}
-                  y={attachMenuOpen ? -58 : 0}
+                  y={attachMenuOpen ? -42 : 0}
                   transition="bouncy"
                   radius={16}
                   style={{
@@ -1224,8 +1224,8 @@ export function ChatComposer({
                 </Liquid.Item>
 
                 <Liquid.Item
-                  x={attachMenuOpen ? 54 : 0}
-                  y={attachMenuOpen ? -34 : 0}
+                  x={attachMenuOpen ? 38 : 0}
+                  y={attachMenuOpen ? -22 : 0}
                   transition="bouncy"
                   delay={attachMenuOpen ? 40 : 0}
                   radius={16}

@@ -399,3 +399,141 @@ it('renders horizontal deviation chart, modern non-flashing cards, and custom fi
   container.remove();
 });
 
+it('renders minimalist empty states with interactive isometric elevator floor control', async () => {
+  const onUpdateQuery = vi.fn();
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+
+  // 1. Paginated multi-page board where awaiting_approval and completed are empty on page 1
+  await act(async () => {
+    root.render(
+      <KanbanView
+        overview={mockOverview}
+        queryResult={{ ...mockQueryResult, total: 587, totalPages: 30 }}
+        queryParams={defaultQueryParams}
+        loadingQuery={false}
+        selectedWorkflowId="wf-2"
+        onUpdateQuery={onUpdateQuery}
+        onSelectWorkflow={vi.fn()}
+        onOpenH5={vi.fn()}
+        onQuickSupervise={vi.fn()}
+        onBatchAction={vi.fn(async () => 0)}
+      />
+    );
+  });
+
+  const approvalEmpty = container.querySelector(
+    '[data-testid="kanban-empty-awaiting_approval"]'
+  ) as HTMLElement | null;
+  expect(approvalEmpty).not.toBeNull();
+  expect(approvalEmpty?.textContent).toContain('本页暂无待下游审批');
+  expect(approvalEmpty?.textContent).not.toContain('本页暂无该阶段实例');
+  expect(approvalEmpty?.textContent).not.toContain('查看待下游审批');
+  expect(approvalEmpty?.textContent).not.toContain('第 1/30 页');
+
+  // Isometric elevator SVG responds to hovering/moving pointer across floors
+  const elevatorSvg = approvalEmpty?.querySelector(
+    '[data-testid="isometric-elevator-svg"]'
+  ) as SVGSVGElement | null;
+  expect(elevatorSvg).not.toBeNull();
+  expect(elevatorSvg?.getAttribute('data-active-floor')).toBe('1');
+
+  const floor3 = approvalEmpty?.querySelector('[data-testid="elevator-floor-3"]');
+  expect(floor3).not.toBeNull();
+  await act(async () => {
+    floor3?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  });
+  expect(elevatorSvg?.getAttribute('data-active-floor')).toBe('3');
+  const cab = approvalEmpty?.querySelector('[data-testid="elevator-cab"]') as SVGGElement | null;
+  expect(cab?.style.transform).toContain('translateY(-84px)');
+
+  await act(async () => {
+    elevatorSvg?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+  });
+  expect(elevatorSvg?.getAttribute('data-active-floor')).toBe('1');
+
+  const completedEmpty = container.querySelector(
+    '[data-testid="kanban-empty-completed"]'
+  ) as HTMLElement | null;
+  expect(completedEmpty?.textContent).toContain('本页暂无已归档');
+  expect(completedEmpty?.textContent).not.toContain('查看已归档');
+
+  // 2. True empty single-page board shows concise SLA healthy blocked empty state
+  onUpdateQuery.mockClear();
+  await act(async () => {
+    root.render(
+      <KanbanView
+        overview={{ ...mockOverview, topBottlenecks: [] }}
+        queryResult={{ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 }}
+        queryParams={defaultQueryParams}
+        loadingQuery={false}
+        selectedWorkflowId=""
+        onUpdateQuery={onUpdateQuery}
+        onSelectWorkflow={vi.fn()}
+        onOpenH5={vi.fn()}
+        onQuickSupervise={vi.fn()}
+        onBatchAction={vi.fn(async () => 0)}
+      />
+    );
+  });
+
+  const chartEmpty = container.querySelector('[data-testid="kanban-empty-chart"]');
+  expect(chartEmpty?.textContent).toContain('暂无停留偏差数据');
+  expect(chartEmpty?.textContent).toContain('均在标准 SLA 工期内');
+
+  const blockedEmpty = container.querySelector('[data-testid="kanban-empty-blocked"]');
+  expect(blockedEmpty?.textContent).toContain('暂无异常阻塞');
+
+  // 3. Filtered empty state in both board and table mode triggers filter reset
+  await act(async () => {
+    root.render(
+      <KanbanView
+        overview={mockOverview}
+        queryResult={{ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1 }}
+        queryParams={{ ...defaultQueryParams, q: '不存在案件' }}
+        loadingQuery={false}
+        selectedWorkflowId=""
+        onUpdateQuery={onUpdateQuery}
+        onSelectWorkflow={vi.fn()}
+        onOpenH5={vi.fn()}
+        onQuickSupervise={vi.fn()}
+        onBatchAction={vi.fn(async () => 0)}
+      />
+    );
+  });
+
+  const filteredBlocked = container.querySelector('[data-testid="kanban-empty-blocked"]');
+  expect(filteredBlocked?.textContent).toContain('无匹配异常阻塞');
+  const clearFilterBtn = Array.from(filteredBlocked?.querySelectorAll('button') ?? []).find((b) =>
+    b.textContent?.includes('清空筛选')
+  );
+  await act(async () => {
+    clearFilterBtn?.click();
+  });
+  expect(onUpdateQuery).toHaveBeenCalledWith({ q: '', agentId: 'all', page: 1 });
+
+  // Switch to table view and verify table empty state
+  onUpdateQuery.mockClear();
+  const tableBtn = Array.from(container.querySelectorAll('button')).find(
+    (b) => b.textContent?.trim() === '列表'
+  );
+  await act(async () => {
+    tableBtn?.click();
+  });
+
+  const tableEmpty = container.querySelector('[data-testid="kanban-empty-table"]');
+  expect(tableEmpty).not.toBeNull();
+  expect(tableEmpty?.textContent).toContain('无匹配流程实例');
+  const tableResetBtn = Array.from(tableEmpty?.querySelectorAll('button') ?? []).find((b) =>
+    b.textContent?.includes('清空筛选')
+  );
+  await act(async () => {
+    tableResetBtn?.click();
+  });
+  expect(onUpdateQuery).toHaveBeenCalledWith({ q: '', agentId: 'all', page: 1 });
+
+  await act(async () => root.unmount());
+  container.remove();
+});
+

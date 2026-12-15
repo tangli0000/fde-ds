@@ -55,7 +55,8 @@ export function CaseDecisionModal({
   return createPortal(
     <div className="fixed inset-0 z-[9995] flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-slate-900/20 dark:bg-black/45 backdrop-blur-[1px]"
+        data-testid="case-decision-backdrop"
+        className="absolute inset-0 bg-white/10 dark:bg-slate-950/15 backdrop-blur-sm"
         onClick={onClose}
       />
       <div
