@@ -71,6 +71,7 @@ it('lets the legal director approve a forced suit and lands a new case', async (
     expect(container.textContent).toContain('法务主管 · 林知远');
     expect(container.textContent).not.toContain('主管视图 · 顾明远');
     expect(container.textContent).toContain('起诉 3 · 和解 2 · 费用 1 · 核销 1');
+    expect(container.textContent).toContain('诉讼口径校验清单');
 
     click(container.querySelector('[data-tab="contracts"]'), 'contracts tab');
     await waitFor(() => container.querySelector('[data-contract-id="ct-0231"]') !== null, 'mandatory row');
@@ -159,6 +160,10 @@ it('supports case decision modal, risk click-through, and clause fix progression
     await waitFor(() => (container.textContent ?? '').includes('律所组合'), 'firm table');
     expect(container.textContent).toContain('费用明细');
     expect(container.textContent).toContain('预算占用');
+    expect(container.textContent).toContain('003 律所负荷 × 效果四象限');
+    expect(container.textContent).toContain('四维评分拆解与第一志愿派单');
+    expect(container.textContent).toContain('口径降级');
+    expect(container.textContent).toContain('核心主力');
 
     click(container.querySelector('[data-tab="retro"]'), 'retro tab');
     await waitFor(() => (container.textContent ?? '').includes('条款反哺'), 'clause table');

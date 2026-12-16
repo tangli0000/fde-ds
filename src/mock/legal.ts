@@ -1,5 +1,8 @@
 import type {
   CaseProfile,
+  FirmQuadrant,
+  FirmScoringDetail,
+  LegalCaliberRule,
   LegalCaseRow,
   LegalCollectionRow,
   LegalContract,
@@ -94,6 +97,8 @@ const CONTRACT_SEEDS: LegalContract[] = [
     costEstimate: 63000,
     jurisdiction: '杭州拱墅区人民法院',
     owner: '林知远',
+    deductedArrears: 1280000,
+    triageRouteHint: '减免后欠款 ¥128 万 ≥ ¥6,000 · 通过 002 后直连 003 派所；发函不重算 910 天',
   }),
   makeContract({
     id: 'ct-1108',
@@ -114,11 +119,13 @@ const CONTRACT_SEEDS: LegalContract[] = [
     triggers: ['R2', 'R3', 'R4'],
     advice: 'mandatory',
     score: 93,
-    reason: '担保已解除且法人失联，逾期 812 天，须立即保全',
+    reason: '担保已解除且法人失联，逾期 812 天（距 910 天强制线 98 天），须立即保全',
     recoveryRate: 31,
     costEstimate: 42000,
     jurisdiction: '宁波鄞州区人民法院',
     owner: '林知远',
+    deductedArrears: 860000,
+    triageRouteHint: '减免后欠款 ¥86 万 ≥ ¥6,000 · 910 自然日到期强制直连 003 派所',
   }),
   makeContract({
     id: 'ct-0417',
@@ -144,6 +151,8 @@ const CONTRACT_SEEDS: LegalContract[] = [
     costEstimate: 152000,
     jurisdiction: '杭州市中级人民法院',
     owner: '陈岚',
+    deductedArrears: 3400000,
+    triageRouteHint: '减免后欠款 ¥340 万 ≥ ¥6,000 · 口头分期不刷新 910 天与诉讼时效',
   }),
   makeContract({
     id: 'ct-0602',
@@ -356,6 +365,7 @@ type CaseSeed = CaseProfile & {
   dwellDays: number;
   expectedDays: number;
   workflowId?: string;
+  postJudgmentTag?: string;
 };
 
 const CASE_SEEDS: CaseSeed[] = [
@@ -374,13 +384,14 @@ const CASE_SEEDS: CaseSeed[] = [
     region: '浙江',
     stage: 'filing',
     riskLevel: '中',
-    nextMilestone: { label: '立案受理', date: '12-08' },
+    nextMilestone: { label: '009 用印完成→60天立案', date: '12-08' },
     priority: '高优',
-    currentStep: '用印与借阅',
+    currentStep: '微信群提用印/借阅需求',
     owner: '陈岚',
     dwellDays: 9,
     expectedDays: 12,
     workflowId: 'wf-1201',
+    postJudgmentTag: '用印完成起算 60 天立案 SLA · 立案至判决 180 天',
   },
   {
     id: 'wf-1208',
@@ -494,6 +505,7 @@ const CASE_SEEDS: CaseSeed[] = [
     expectedDays: 10,
     enforcement: '房产二押，轮候查封；另有 2 辆车已查控',
     workflowId: 'wf-1202',
+    postJudgmentTag: '判决后 20 天强执线（015 不足额→021）',
   },
   {
     id: 'wf-1206',
@@ -510,14 +522,15 @@ const CASE_SEEDS: CaseSeed[] = [
     region: '浙江',
     stage: 'terminated',
     riskLevel: '高',
-    nextMilestone: { label: '恢复执行评估', date: '12-30' },
+    nextMilestone: { label: '新线索恢复评估', date: '12-30' },
     priority: '高优',
     currentStep: '终本核查',
     owner: '林知远',
     dwellDays: 88,
     expectedDays: 45,
-    enforcement: '无财产线索，已终本；待发现财产恢复执行',
+    enforcement: '终本转 501 悬赏池（不做周期监控，保留债权余额）',
     workflowId: 'wf-1206',
+    postJudgmentTag: '023 终本不灭债权 · 严禁标记经营结清',
   },
   {
     id: 'wf-1207',
@@ -535,11 +548,12 @@ const CASE_SEEDS: CaseSeed[] = [
     stage: 'closed',
     riskLevel: '低',
     priority: '常规',
-    currentStep: '结案归档',
+    currentStep: '更新案件最后状态',
     owner: '林知远',
     dwellDays: 0,
     expectedDays: 3,
     workflowId: 'wf-1207',
+    postJudgmentTag: '调解书约定还款+3天缓冲（已清截断）',
   },
   {
     id: 'wf-1203',
@@ -555,13 +569,14 @@ const CASE_SEEDS: CaseSeed[] = [
     region: '浙江',
     stage: 'intake',
     riskLevel: '中',
-    nextMilestone: { label: '门店用印', date: '12-05' },
+    nextMilestone: { label: '028 门店用印', date: '12-05' },
     priority: '常规',
-    currentStep: '门店用印',
+    currentStep: '整理用印资料 发起用印申请',
     owner: '林知远',
     dwellDays: 6,
     expectedDays: 7,
     workflowId: 'wf-1203',
+    postJudgmentTag: '门店快轨不受 6000 限制（030 垫付人待厘清）',
   },
   {
     id: 'arc-2024-0312',
@@ -911,12 +926,12 @@ const COLLECTION_PLAN: Record<
     nextPlanAmount: 1800000,
   },
   'wf-1206': {
-    measure: '终本，待财产线索恢复执行',
+    measure: '终本转 501 悬赏池（不设周期监控·保留债权）',
     lastPaymentAt: '2025-12-18',
     nextPlanAt: null,
     nextPlanAmount: 0,
   },
-  'wf-1207': { measure: '调解结案，款项已全额到账', lastPaymentAt: '11-21', nextPlanAt: null, nextPlanAmount: 0 },
+  'wf-1207': { measure: '调解结案，约定还款+3天内全额清偿（025 核对无负值）', lastPaymentAt: '11-21', nextPlanAt: null, nextPlanAmount: 0 },
   'arc-2024-0312': { measure: '已归档', lastPaymentAt: '2024-09-30', nextPlanAt: null, nextPlanAmount: 0 },
   'arc-2024-0788': { measure: '拟核销 124.7 万', lastPaymentAt: '2024-11-08', nextPlanAt: null, nextPlanAmount: 0 },
   'arc-2024-0951': { measure: '已归档', lastPaymentAt: '2024-12-19', nextPlanAt: null, nextPlanAmount: 0 },
@@ -1127,6 +1142,65 @@ export function getLegalRisks(workflows: WorkflowItem[] = []): LegalRiskItem[] {
   return risks.sort((a, b) => RISK_WEIGHT[a.level] - RISK_WEIGHT[b.level] || a.days - b.days);
 }
 
+export const LEGAL_CALIBER_RULES: LegalCaliberRule[] = [
+  {
+    id: 'cal-6000',
+    scope: '分诊 + 加签',
+    rule: '6000 阈值按同案减免后欠款合计判定',
+    status: '已定',
+    detail: '入口一法务 <6,000 转总部法务加签（不通过直接作废，不自动转门店）；入口二 <6,000 转门店自诉+002店长审批，≥6,000 直连 003 派所。',
+  },
+  {
+    id: 'cal-910',
+    scope: '279 / 280 到期',
+    rule: '910 自然日只看合同时间不重算',
+    status: '已定',
+    detail: '按同一案件最后一笔退场单签署日起算 910 自然日强制发起；发律师函、催收动作均不刷新两年半倒计时。',
+  },
+  {
+    id: 'cal-firm',
+    scope: '003 律所派单',
+    rule: '区域内四维评分 + 第一志愿轮转',
+    status: '已定',
+    detail: '效果 = 产出×0.5 + 效率×0.3 + 风险×0.2；回款无法计算用积压反向替代标「口径降级」，效率样本 <30 条权重归一不填 0。',
+  },
+  {
+    id: 'cal-judgment',
+    scope: '014 / 判决链',
+    rule: '判决后 20 天强执 · 调解书另立时间轴',
+    status: '已定',
+    detail: '判决书从载明日期起算 20 天提醒强执；调解书不走 20 天，按约定还款日+3天缓冲，提前还款即截断。',
+  },
+  {
+    id: 'cal-terminated',
+    scope: '023 终本口径',
+    rule: '终本不灭债权 · 直接流入 501 悬赏池',
+    status: '已定',
+    detail: '终本不做周期监控，有新线索再介入；余额、法律状态与费用全部保留，严禁标记经营结清。',
+  },
+  {
+    id: 'cal-revenue',
+    scope: '016 / 025 业财',
+    rule: '欠款为负全额转违约金 · 退费与回款不拆账',
+    status: '已定',
+    detail: '025 监测到系统欠款 ≤0 时由 Agent 自动调账（无人工前置审批）；016 多余诉讼费退回与执行回款按现状不拆账。',
+  },
+  {
+    id: 'cal-500',
+    scope: '121 败诉减免',
+    rule: '500/502 减免与分摊暂无规则',
+    status: '待确认',
+    detail: '只推送单据与金额、一律人工审批；门店责任分摊比例待销管制度明确。',
+  },
+  {
+    id: 'cal-030',
+    scope: '030 门店垫付',
+    rule: '门店轨诉讼费垫付归属待厘清',
+    status: '待确认',
+    detail: '法务主轨（012）由律所垫付；门店快轨（030）无律所，暂按门店/业务经理垫付记录。',
+  },
+];
+
 export function getLegalOverview(workflows: WorkflowItem[] = []): LegalOverviewPayload {
   const cases = getLegalCases(workflows);
   const live = cases.filter((row) => !row.archived);
@@ -1202,6 +1276,7 @@ export function getLegalOverview(workflows: WorkflowItem[] = []): LegalOverviewP
             mandatory.reduce((sum, contract) => sum + contract.principal, 0),
           )} 万），最早时效仅剩 ${limitation.minDays} 天；瑞成物流和解缺口 107 万待决。`
         : `本季度无强制起诉积压，回款缺口 ${wan(plan - recovered)} 万，时效临界 ${limitation.count} 件。`,
+    caliberRules: LEGAL_CALIBER_RULES,
   };
 }
 
@@ -1367,14 +1442,221 @@ export function buildIntakeBlueprint(args: {
 }
 
 // ---------------------------------------------------------------------------
-// 律所与费用：代理口径的分配与计费，不做律所管理。
+// 律所与费用：003 律所四维评分（区域内百分位）+ 第一志愿派单 + 费用口径，不做律所管理。
 // ---------------------------------------------------------------------------
 
-const FIRM_META: Record<string, { partner: string; feeModel: string; rating: 'A' | 'B' | 'C'; onTimeRate: number; feeBudget: number }> = {
-  '之江律师事务所': { partner: '王启明', feeModel: '固定费 + 风险提成', rating: 'A', onTimeRate: 92, feeBudget: 420000 },
-  '沪衡律师事务所': { partner: '周令仪', feeModel: '计时收费', rating: 'B', onTimeRate: 74, feeBudget: 180000 },
-  '京衡律师事务所': { partner: '许敬川', feeModel: '固定费 + 胜诉奖励', rating: 'B', onTimeRate: 81, feeBudget: 120000 },
-  '瓯越律师事务所': { partner: '林慕之', feeModel: '风险代理', rating: 'C', onTimeRate: 63, feeBudget: 90000 },
+export interface FirmScoreInput {
+  region: string;
+  firstChoiceOrder: number;
+  /** 积压率区域百分位（0–100，待起诉/诉讼中/已判决滞留占比） */
+  backlogRate: number;
+  /** 区域内案件份额百分位（0–100） */
+  caseShareRate: number;
+  /** 回款率百分位（0–100） */
+  recoveryRatePct: number;
+  /** 结清率百分位（0–100） */
+  closureRatePct: number;
+  /** 回款率是否可计算；不可计算时用积压占比反向替代并标「口径降级」 */
+  recoveryCalculable: boolean;
+  /** 分配→立案天数中位数反向百分位（0–100，越快越高） */
+  assignToFileDaysPct: number;
+  /** 立案→结案天数中位数反向百分位（0–100，越快越高） */
+  fileToCloseDaysPct: number;
+  /** 效率分样本量；< 30 条时不计入效率分，剩余权重归一，不填 0 分 */
+  efficiencySampleCount: number;
+  /** 剩余时效为负的超期率反向百分位（0–100，越低得分越高） */
+  overdueRateReversePct: number;
+  /** 已终本占比反向百分位（0–100，越低得分越高） */
+  terminatedRateReversePct: number;
+  dispatchNotes?: string[];
+}
+
+function clampScore(value: number): number {
+  return Math.max(0, Math.min(100, Math.round(value * 10) / 10));
+}
+
+const QUADRANT_META: Record<FirmQuadrant, { label: string; action: string }> = {
+  core_main: { label: '核心主力', action: '保持现有分配' },
+  high_load_low_eff: { label: '高负荷低效', action: '优先干预·暂停新增' },
+  efficient_idle: { label: '高效空闲', action: '可加派案件' },
+  low_eff_watch: { label: '低效待观察', action: '季度复核' },
+};
+
+/**
+ * 003 自动分配律所四维评分算法（已定口径）：
+ * - 负荷 = 积压率 60% + 案件份额 40%
+ * - 产出 = 回款率 70% + 结清率 30%（回款率不可算时用积压占比反向替代并标「口径降级」）
+ * - 效率 = (分配→立案反向百分位 50% + 立案→结案反向百分位 50%)，样本 <30 条不计入（null）
+ * - 风险 = 超期率反向 50% + 终本率反向 50%
+ * - 效果 = 产出×0.5 + 效率×0.3 + 风险×0.2（效率缺失时剩余权重归一：产出 5/7、风险 2/7）
+ */
+export function evaluateFirmFourDimScore(input: FirmScoreInput): FirmScoringDetail {
+  const loadScore = clampScore(input.backlogRate * 0.6 + input.caseShareRate * 0.4);
+  const outputDegraded = !input.recoveryCalculable;
+  const outputScore = outputDegraded
+    ? clampScore(100 - input.backlogRate)
+    : clampScore(input.recoveryRatePct * 0.7 + input.closureRatePct * 0.3);
+
+  const hasEfficiency = input.efficiencySampleCount >= 30;
+  const efficiencyScore = hasEfficiency
+    ? clampScore(input.assignToFileDaysPct * 0.5 + input.fileToCloseDaysPct * 0.5)
+    : null;
+  const riskScore = clampScore(
+    input.overdueRateReversePct * 0.5 + input.terminatedRateReversePct * 0.5,
+  );
+
+  const normalizedWeights = hasEfficiency
+    ? { output: 0.5, efficiency: 0.3, risk: 0.2 }
+    : {
+        output: Math.round((0.5 / 0.7) * 1000) / 1000,
+        efficiency: 0,
+        risk: Math.round((0.2 / 0.7) * 1000) / 1000,
+      };
+
+  const effectScore = clampScore(
+    outputScore * normalizedWeights.output +
+      (efficiencyScore ?? 0) * normalizedWeights.efficiency +
+      riskScore * normalizedWeights.risk,
+  );
+
+  const quadrant: FirmQuadrant =
+    loadScore >= 50
+      ? effectScore >= 50
+        ? 'core_main'
+        : 'high_load_low_eff'
+      : effectScore >= 50
+        ? 'efficient_idle'
+        : 'low_eff_watch';
+
+  const notes = [...(input.dispatchNotes ?? [])];
+  if (outputDegraded) {
+    notes.unshift('口径降级：回款率暂无有效已判样本，已用积压占比反向替代产出分');
+  }
+  if (!hasEfficiency) {
+    notes.unshift(
+      `效率样本 ${input.efficiencySampleCount} 条（<30 条阈值），不计入效率分并已将产出/风险权重归一，不填 0 分`,
+    );
+  }
+
+  return {
+    region: input.region,
+    firstChoiceOrder: input.firstChoiceOrder,
+    loadScore,
+    backlogRate: input.backlogRate,
+    caseShareRate: input.caseShareRate,
+    outputScore,
+    outputDegraded,
+    efficiencyScore,
+    efficiencySampleCount: input.efficiencySampleCount,
+    riskScore,
+    effectScore,
+    normalizedWeights,
+    quadrant,
+    quadrantLabel: QUADRANT_META[quadrant].label,
+    quadrantAction: QUADRANT_META[quadrant].action,
+    dispatchNotes: notes,
+  };
+}
+
+const FIRM_META: Record<
+  string,
+  {
+    partner: string;
+    feeModel: string;
+    rating: 'A' | 'B' | 'C';
+    onTimeRate: number;
+    feeBudget: number;
+    scoreInput: FirmScoreInput;
+  }
+> = {
+  之江律师事务所: {
+    partner: '王启明',
+    feeModel: '固定费 + 风险提成',
+    rating: 'A',
+    onTimeRate: 92,
+    feeBudget: 420000,
+    scoreInput: {
+      region: '浙江',
+      firstChoiceOrder: 1,
+      backlogRate: 68,
+      caseShareRate: 62,
+      recoveryRatePct: 78,
+      closureRatePct: 76,
+      recoveryCalculable: true,
+      assignToFileDaysPct: 84,
+      fileToCloseDaysPct: 80,
+      efficiencySampleCount: 64,
+      overdueRateReversePct: 78,
+      terminatedRateReversePct: 82,
+      dispatchNotes: ['浙江区域第一志愿主责律所 · 履行地与门店不一致时按履行地选所并交专员确认'],
+    },
+  },
+  沪衡律师事务所: {
+    partner: '周令仪',
+    feeModel: '计时收费',
+    rating: 'B',
+    onTimeRate: 74,
+    feeBudget: 180000,
+    scoreInput: {
+      region: '上海',
+      firstChoiceOrder: 1,
+      backlogRate: 82,
+      caseShareRate: 55,
+      recoveryRatePct: 0,
+      closureRatePct: 0,
+      recoveryCalculable: false,
+      assignToFileDaysPct: 38,
+      fileToCloseDaysPct: 40,
+      efficiencySampleCount: 34,
+      overdueRateReversePct: 32,
+      terminatedRateReversePct: 50,
+      dispatchNotes: ['上海区域仅此主责律所、无备选：新案按规则在主责律所排队等待，不另找备选'],
+    },
+  },
+  京衡律师事务所: {
+    partner: '许敬川',
+    feeModel: '固定费 + 胜诉奖励',
+    rating: 'B',
+    onTimeRate: 81,
+    feeBudget: 120000,
+    scoreInput: {
+      region: '浙江',
+      firstChoiceOrder: 2,
+      backlogRate: 28,
+      caseShareRate: 24,
+      recoveryRatePct: 88,
+      closureRatePct: 84,
+      recoveryCalculable: true,
+      assignToFileDaysPct: 75,
+      fileToCloseDaysPct: 72,
+      efficiencySampleCount: 22,
+      overdueRateReversePct: 82,
+      terminatedRateReversePct: 86,
+      dispatchNotes: ['浙江第二志愿顺延承接所 · 一轮派不下去或主力分流时自动顺延'],
+    },
+  },
+  瓯越律师事务所: {
+    partner: '林慕之',
+    feeModel: '风险代理',
+    rating: 'C',
+    onTimeRate: 63,
+    feeBudget: 90000,
+    scoreInput: {
+      region: '浙江',
+      firstChoiceOrder: 3,
+      backlogRate: 44,
+      caseShareRate: 18,
+      recoveryRatePct: 26,
+      closureRatePct: 34,
+      recoveryCalculable: true,
+      assignToFileDaysPct: 48,
+      fileToCloseDaysPct: 42,
+      efficiencySampleCount: 38,
+      overdueRateReversePct: 46,
+      terminatedRateReversePct: 22,
+      dispatchNotes: ['终本占比偏高 · 进入季度复核队列'],
+    },
+  },
 };
 
 // 个别案件的预算封顶已经谈定，其余按实际费用上浮 15% 作为预算参考。
@@ -1390,7 +1672,27 @@ export function getLegalFirms(workflows: WorkflowItem[] = []): LegalFirmPayload 
   const names = Array.from(new Set(cases.map((row) => row.lawFirm)));
   const firms: LegalFirmRow[] = names
     .map((name) => {
-      const meta = FIRM_META[name] ?? { partner: '待指派', feeModel: '待定', rating: 'C' as const, onTimeRate: 0, feeBudget: 0 };
+      const meta = FIRM_META[name] ?? {
+        partner: '待指派',
+        feeModel: '待定',
+        rating: 'C' as const,
+        onTimeRate: 0,
+        feeBudget: 0,
+        scoreInput: {
+          region: '浙江',
+          firstChoiceOrder: 99,
+          backlogRate: 50,
+          caseShareRate: 0,
+          recoveryRatePct: 0,
+          closureRatePct: 0,
+          recoveryCalculable: false,
+          assignToFileDaysPct: 50,
+          fileToCloseDaysPct: 50,
+          efficiencySampleCount: 0,
+          overdueRateReversePct: 50,
+          terminatedRateReversePct: 50,
+        },
+      };
       const own = cases.filter((row) => row.lawFirm === name);
       const amount = own.reduce((sum, row) => sum + row.claimAmount, 0);
       const recovered = own.reduce((sum, row) => sum + row.recoveredAmount, 0);
@@ -1409,6 +1711,7 @@ export function getLegalFirms(workflows: WorkflowItem[] = []): LegalFirmPayload 
         onTimeRate: meta.onTimeRate,
         avgDays: Math.round(own.reduce((sum, row) => sum + row.dwellDays, 0) / own.length),
         sharePct: totalAmount > 0 ? Math.round((amount / totalAmount) * 1000) / 10 : 0,
+        scoring: evaluateFirmFourDimScore(meta.scoreInput),
       };
     })
     .sort((a, b) => b.amount - a.amount);
@@ -1437,6 +1740,11 @@ export function getLegalFirms(workflows: WorkflowItem[] = []): LegalFirmPayload 
   return {
     firms,
     fees,
+    dispatchPolicyNotes: [
+      '百分位均按区域内 0–100 计算，不跨区域比较；效果 = 产出×0.5 + 效率×0.3 + 风险×0.2（负荷高仅代表忙碌度，不计入效果好坏）。',
+      '003 派单按「四维评分 + 第一志愿」轮转：一轮未接或冲突（R7）顺延下一志愿；仅主责无备选时在主责律所排队等待。',
+      '合同履行地与门店不一致时，按合同履行地匹配律所，并移交总部诉讼专员确认后发出。',
+    ],
     totals: {
       openCount: cases.length,
       amount: totalAmount,

@@ -1,11 +1,158 @@
 import type {
   EngineState,
   EngineTransitionAction,
+  LitigationEntry,
+  LitigationTrack,
+  LitigationTriageResult,
+  PostJudgmentChainEvaluation,
+  PostJudgmentDocType,
   StepSimulationMeta,
   SupervisionCardMessage,
   WorkflowItem,
   WorkflowStep,
 } from '../types/workflow.ts';
+
+export const LITIGATION_TRIAGE_THRESHOLD_YUAN = 6000;
+export const AUTO_TRIGGER_CONTRACT_DAYS = 910;
+
+export interface LitigationTriageInput {
+  entry: LitigationEntry;
+  track?: LitigationTrack;
+  /** 同一案件下所有合并合同的「减免后系统欠款」（元），不看单个合同金额。 */
+  contractArrears?: number[];
+  /** 若未传分合同数组，则直接传案件减免后系统欠款合计（元）。 */
+  deductedArrearsAmount?: number;
+}
+
+/**
+ * 阶段二 6000 分诊与入口二（910 自然日到期）分流规则（已定口径）：
+ * - 取数口径：同一案件下所有合同「减免后系统欠款」合计；
+ * - 入口一（001 主动发起）+ 法务诉讼：>=6000 直连 003；<6000 拦截转总部法务加签；
+ * - 入口一（001 主动发起）+ 门店诉讼：不看 6000 门槛，过 002 店长审批后进 026 门店快轨；
+ * - 入口二（279 两年半 910 天到期）：>=6000 跳过 001/002/加签直连 003；<6000 转门店自诉并接 002 店长审批（不走法务加签）。
+ */
+export function evaluateLitigationTriage(
+  input: LitigationTriageInput
+): LitigationTriageResult {
+  const totalArrears = Array.isArray(input.contractArrears)
+    ? input.contractArrears.reduce((sum, amt) => sum + Math.max(0, amt), 0)
+    : Math.max(0, input.deductedArrearsAmount ?? 0);
+
+  if (input.entry === 'entry_2_auto_910d') {
+    if (totalArrears >= LITIGATION_TRIAGE_THRESHOLD_YUAN) {
+      return {
+        entry: input.entry,
+        track: 'legal',
+        thresholdYuan: LITIGATION_TRIAGE_THRESHOLD_YUAN,
+        deductedArrearsAmount: totalArrears,
+        outcome: 'direct_assign',
+        requiresLegalAddSign: false,
+        needsStoreManagerApproval: false,
+        reason: `入口二（910 自然日到期）减免后欠款合计 ¥${totalArrears.toLocaleString()} ≥ ¥6,000，跳过 001/002/法务加签直连 003 自动分配律所。`,
+      };
+    }
+    return {
+      entry: input.entry,
+      track: 'store',
+      thresholdYuan: LITIGATION_TRIAGE_THRESHOLD_YUAN,
+      deductedArrearsAmount: totalArrears,
+      outcome: 'auto_store_approve',
+      requiresLegalAddSign: false,
+      needsStoreManagerApproval: true,
+      reason: `入口二（910 自然日到期）减免后欠款合计 ¥${totalArrears.toLocaleString()} < ¥6,000，发起门店自诉并转 002 门店店长审批（不走法务加签）。`,
+    };
+  }
+
+  const effectiveTrack: LitigationTrack = input.track ?? 'legal';
+  if (effectiveTrack === 'store') {
+    return {
+      entry: input.entry,
+      track: 'store',
+      thresholdYuan: LITIGATION_TRIAGE_THRESHOLD_YUAN,
+      deductedArrearsAmount: totalArrears,
+      outcome: 'store_track',
+      requiresLegalAddSign: false,
+      needsStoreManagerApproval: true,
+      reason: '入口一【门店自诉】不看 6000 分诊门槛，经 002 门店店长审批通过后直接进入 026 门店快轨。',
+    };
+  }
+
+  if (totalArrears >= LITIGATION_TRIAGE_THRESHOLD_YUAN) {
+    return {
+      entry: input.entry,
+      track: 'legal',
+      thresholdYuan: LITIGATION_TRIAGE_THRESHOLD_YUAN,
+      deductedArrearsAmount: totalArrears,
+      outcome: 'direct_assign',
+      requiresLegalAddSign: false,
+      needsStoreManagerApproval: true,
+      reason: `入口一【法务诉讼】减免后欠款合计 ¥${totalArrears.toLocaleString()} ≥ ¥6,000，002 店长审批通过后直连 003 自动分配律所。`,
+    };
+  }
+
+  return {
+    entry: input.entry,
+    track: 'legal',
+    thresholdYuan: LITIGATION_TRIAGE_THRESHOLD_YUAN,
+    deductedArrearsAmount: totalArrears,
+    outcome: 'legal_add_sign',
+    requiresLegalAddSign: true,
+    needsStoreManagerApproval: true,
+    reason: `入口一【法务诉讼】减免后欠款合计 ¥${totalArrears.toLocaleString()} < ¥6,000，系统拦截并转总部法务专员加签评估。`,
+  };
+}
+
+export interface PostJudgmentChainInput {
+  docType: PostJudgmentDocType;
+  /** 判决书/调解书载明日期（非系统阶段更新时间）。 */
+  docDate: string;
+  /** 调解书约定的还款日。 */
+  repaymentDueDate?: string;
+  paidBeforeDeadline?: boolean;
+  systemArrears?: number;
+}
+
+/** 阶段六 判决后双时间链（判决 20 天执行 vs 调解书约定还款日 + 3 天缓冲，已还款/归零即截断）。 */
+export function evaluatePostJudgmentChain(
+  input: PostJudgmentChainInput
+): PostJudgmentChainEvaluation {
+  const truncatedByZero = typeof input.systemArrears === 'number' && input.systemArrears <= 0;
+  if (input.paidBeforeDeadline || truncatedByZero) {
+    const truncatedReason = input.paidBeforeDeadline
+      ? '倒计时到期前客户已还款，时间线直接截断不触发强执提醒'
+      : '案件系统欠款已归零/结案，时间线直接截断不触发强执提醒';
+    return {
+      docType: input.docType,
+      startDate: input.docDate,
+      executionThresholdDays: input.docType === 'judgment' ? 20 : 0,
+      bufferDays: input.docType === 'mediation' ? 3 : 0,
+      shouldTriggerExecutionReminder: false,
+      truncatedReason,
+      summary: truncatedReason,
+    };
+  }
+
+  if (input.docType === 'mediation') {
+    const startDate = input.repaymentDueDate || input.docDate;
+    return {
+      docType: 'mediation',
+      startDate,
+      executionThresholdDays: 0,
+      bufferDays: 3,
+      shouldTriggerExecutionReminder: true,
+      summary: `调解书不走 20 天链路：以约定还款日 ${startDate} 另立倒计时，到期未还再给 3 天缓冲后提醒发起 021 强制执行。`,
+    };
+  }
+
+  return {
+    docType: 'judgment',
+    startDate: input.docDate,
+    executionThresholdDays: 20,
+    bufferDays: 0,
+    shouldTriggerExecutionReminder: true,
+    summary: `判决书以载明日期 ${input.docDate} 起算，经送达与 15 日上诉期后按 20 天提醒发起 021 强制执行（不等口头分期）。`,
+  };
+}
 
 export interface EngineTransitionInput {
   action: EngineTransitionAction;
@@ -128,6 +275,70 @@ export function executeEngineTransition(
 
   if (action === 'reject') {
     const rejectNote = reason?.trim() || '材料或审批条件尚不符合要求，审批不通过';
+
+    if (currentStep.onRejectBehavior === 'void_application') {
+      for (const s of workflow.steps) {
+        if (s.index > currentStep.index) {
+          s.status = 'pending';
+          s.completedAt = undefined;
+          s.pauseReason = undefined;
+        }
+      }
+      currentStep.status = 'rolled_back';
+      currentStep.completedAt = undefined;
+      currentStep.pauseReason = `本次申请作废（不通过）：${rejectNote}`;
+      workflow.voidedApplication = {
+        reason: rejectNote,
+        by: actorName,
+        at: nowStr,
+        canReinitiate: true,
+      };
+      workflow.stage = 'blocked';
+      workflow.engineState = 'paused';
+      workflow.slaState = 'warning';
+      workflow.slaRemainingText = '本次申请作废 · 可重新发起';
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.anomaly = {
+        active: true,
+        severity: 'warning',
+        title: `第 ${currentStep.index} 站「${currentStep.title}」不通过 · 本次申请已作废`,
+        detail: `${rejectNote}。按流程口径已退回发起诉讼申请之前的状态，合同可再次发起新申请，不转回自行催收、不自动改道门店快轨。`,
+        detectedAt: nowStr,
+        suggestedAction: '业务经理如需继续追偿，请在手机擎天合同页重新发起新申请（不限制重发次数）。',
+      };
+      workflow.instanceSummary = `审批人 ${actorName} 在第 ${currentStep.index} 站「${currentStep.title}」作出不通过决定（${rejectNote}），本次申请作废并退回发起前状态（可再次发起，不转回催收，不自动改道门店快轨）。`;
+      workflow.autoReminderLog.push(
+        `${nowStr} · [申请作废] ${actorName} 在第 ${currentStep.index} 站「${currentStep.title}」不通过（${rejectNote}），本次申请作废并退回发起前状态。`
+      );
+
+      const card: SupervisionCardMessage = {
+        id: `g-void-${Date.now()}`,
+        channel: 'wechat',
+        groupName: '擎天诉讼发起告知群',
+        workflowId: workflow.id,
+        workflowCode: workflow.code,
+        workflowTitle: workflow.title,
+        senderAgentName: `${workflow.superAgent.name} · 审批中心`,
+        cardType: 'anomaly_alert',
+        headline: `本次申请作废 · 「${currentStep.title}」审批不通过`,
+        summary: `不通过原因：${rejectNote}。已退回发起前状态，合同未被锁死可再次新发起（不转回自行催收）。`,
+        currentStepTitle: currentStep.title,
+        assigneeMention: '@业务经理',
+        slaText: '申请已作废',
+        severity: 'warning',
+        h5ActionLabel: '查看作废说明',
+        timestamp: nowStr,
+        webhookStatusText: '申请作废告知已同步',
+      };
+
+      return {
+        ok: true,
+        message: `第 ${currentStep.index} 站「${currentStep.title}」审批不通过：本次申请已作废并退回发起前状态（可再次新发起，不转回自行催收）。`,
+        notifiedTarget: '原申请人',
+        card,
+      };
+    }
+
     currentStep.status = 'blocked';
     currentStep.pauseReason = `审批不通过：${rejectNote}`;
     workflow.stage = 'blocked';
@@ -448,9 +659,69 @@ export function executeEngineTransition(
     reason?.trim() ||
     currentStep.outputSummary ||
     (action === 'approve' ? `${actorName} 已审批通过` : `${actorName} 已确认通过并推进`);
+  workflow.voidedApplication = undefined;
 
   if (workflow.anomaly?.active) {
     workflow.anomaly.active = false;
+  }
+
+  // 002 审批通过后触发 6000 分诊（仅入口一法务诉讼生效，入口二直连或转门店快轨不走法务加签）
+  if (currentStep.triageGate === '6000_threshold' && workflow.litigationEntry) {
+    const triage = evaluateLitigationTriage({
+      entry: workflow.litigationEntry,
+      track: workflow.litigationTrack,
+      deductedArrearsAmount: workflow.deductedArrearsAmount,
+    });
+    workflow.triageDecision = triage;
+    const curStepIdx = workflow.steps.findIndex((s) => s.id === currentStep.id);
+    const immediateNext = curStepIdx >= 0 ? workflow.steps[curStepIdx + 1] : undefined;
+
+    if (triage.requiresLegalAddSign) {
+      const hasAddSignNext =
+        immediateNext?.onRejectBehavior === 'void_application' &&
+        immediateNext.isAddedSign === 'pre';
+      if (!hasAddSignNext && curStepIdx >= 0) {
+        const addSignStep: WorkflowStep = {
+          id: `${workflow.id}-triage-sign-${Date.now()}`,
+          index: currentStep.index + 1,
+          stageTag: '6000 分诊 · 法务加签',
+          title: '法务专员加签复核',
+          nodeType: 'HUMAN',
+          assigneeName: '陈岚',
+          ownerUserId: 'emp-chen',
+          assigneeRole: '总部法务专员（<6000 加签把关）',
+          isMyStep: false,
+          status: 'awaiting_approval',
+          durationLabel: '加签把关 · 待处理',
+          expectedHours: 8,
+          routeKind: 'serial',
+          isAddedSign: 'pre',
+          onRejectBehavior: 'void_application',
+          humanTask:
+            '案件减免后系统欠款合计 < ¥6,000，评估是否值得投入律师费走法务诉讼；通过后进 003 自动分配律所，不通过则本次申请作废（不自动改道门店快轨）。',
+        };
+        workflow.steps.splice(curStepIdx + 1, 0, addSignStep);
+        workflow.steps.forEach((s, idx) => {
+          s.index = idx + 1;
+        });
+        workflow.currentStageDwellHours = 0.2;
+        workflow.slaState = 'warning';
+        workflow.slaRemainingText = '6000 分诊拦截 · 待法务加签';
+        workflow.updatedAt = `今天 ${nowStr}`;
+        workflow.instanceSummary = `第 ${currentStep.index} 站「${currentStep.title}」已通过。因${triage.reason}已自动转入第 ${addSignStep.index} 站「法务专员加签复核」。`;
+        workflow.autoReminderLog.push(
+          `${nowStr} · [6000 分诊拦截] ${triage.reason} 已插入总部法务加签站等待复核。`
+        );
+        syncWorkflowStageFromSteps(workflow);
+        return {
+          ok: true,
+          message: `已通过「${currentStep.title}」；因案件欠款合计 < ¥6,000，已触发 6000 分诊拦截并流转至总部法务加签。`,
+          notifiedTarget: addSignStep.assigneeName,
+        };
+      }
+    } else {
+      workflow.autoReminderLog.push(`${nowStr} · [6000 分诊] ${triage.reason}`);
+    }
   }
 
   // Case 1: Current step is a parallel_branch inside a branchGroupId -> check sibling branches before merge_join

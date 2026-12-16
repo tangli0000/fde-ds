@@ -67,31 +67,31 @@
   .dark,
   .dark[data-palette="stone"] {
     color-scheme: dark;
-    --t-shell: #0E0E10;
-    --t-surface: #17171A;
-    --t-subtle: #1E1E23;
-    --t-elevated: #26262D;
-    --t-input: #121215;
-    --t-border: #2C2C35;
-    --t-border-strong: #3F3F4A;
-    --t-text: #F4F4F6;
-    --t-text-2: #D1D1D6;
-    --t-text-3: #9898A0;
-    --t-muted: #9898A0;
-    --t-cta: #C86432;
-    --t-cta-hover: #DA7542;
-    --t-accent: #E88B5A;
-    --t-accent-soft: #2E1F18;
-    --t-accent-border: #6E3A26;
+    --t-shell: #111110;
+    --t-surface: #1B1B19;
+    --t-subtle: #161614;
+    --t-elevated: #242421;
+    --t-input: #131312;
+    --t-border: #282825;
+    --t-border-strong: #393935;
+    --t-text: #F5F5F4;
+    --t-text-2: #D6D3D1;
+    --t-text-3: #A8A29E;
+    --t-muted: #8F8A85;
+    --t-cta: #35322F;
+    --t-cta-hover: #433F3B;
+    --t-accent: #DE8659;
+    --t-accent-soft: #251E1A;
+    --t-accent-border: #54392C;
     --t-danger: #F87171;
-    --t-danger-soft: #2E161B;
-    --t-danger-border: #7F292D;
+    --t-danger-soft: #28181B;
+    --t-danger-border: #6F292D;
     --t-warn: #FBBF24;
-    --t-warn-soft: #2B2113;
-    --t-warn-border: #785319;
+    --t-warn-soft: #262015;
+    --t-warn-border: #6B4D1B;
     --t-ok: #34D399;
-    --t-ok-soft: #112921;
-    --t-ok-border: #1D5C46;
+    --t-ok-soft: #15251F;
+    --t-ok-border: #1F5743;
   }
 
   /* 方案二：极简曜靛 (Linear Obsidian & Indigo) */
@@ -127,31 +127,31 @@
   .dark [data-palette="indigo"],
   .dark[data-palette="indigo"] {
     color-scheme: dark;
-    --t-shell: #0E0F14;
-    --t-surface: #161821;
-    --t-subtle: #1D202B;
-    --t-elevated: #252936;
-    --t-input: #12131A;
-    --t-border: #2B3040;
-    --t-border-strong: #3D4459;
-    --t-text: #F3F4F6;
-    --t-text-2: #D1D5DB;
-    --t-text-3: #9CA3AF;
-    --t-muted: #9CA3AF;
-    --t-cta: #4F46E5;
-    --t-cta-hover: #6366F1;
-    --t-accent: #818CF8;
-    --t-accent-soft: #1C1F38;
-    --t-accent-border: #3730A3;
+    --t-shell: #101012;
+    --t-surface: #1B1B1E;
+    --t-subtle: #161618;
+    --t-elevated: #242428;
+    --t-input: #131315;
+    --t-border: #28282D;
+    --t-border-strong: #38383F;
+    --t-text: #F4F4F5;
+    --t-text-2: #D4D4D8;
+    --t-text-3: #A1A1AA;
+    --t-muted: #8B8B94;
+    --t-cta: #32333B;
+    --t-cta-hover: #40414B;
+    --t-accent: #7D88F4;
+    --t-accent-soft: #1E202B;
+    --t-accent-border: #373C5C;
     --t-danger: #F87171;
-    --t-danger-soft: #2E161B;
-    --t-danger-border: #7F292D;
+    --t-danger-soft: #28181B;
+    --t-danger-border: #6F292D;
     --t-warn: #FBBF24;
-    --t-warn-soft: #2B2113;
-    --t-warn-border: #785319;
+    --t-warn-soft: #262015;
+    --t-warn-border: #6B4D1B;
     --t-ok: #34D399;
-    --t-ok-soft: #112921;
-    --t-ok-border: #1D5C46;
+    --t-ok-soft: #15251F;
+    --t-ok-border: #1F5743;
   }
 
   /* 方案三：松烟青黛 (Nordic Slate & Petrol Teal) */
@@ -187,31 +187,31 @@
   .dark [data-palette="teal"],
   .dark[data-palette="teal"] {
     color-scheme: dark;
-    --t-shell: #0A1110;
-    --t-surface: #111B1A;
-    --t-subtle: #162321;
-    --t-elevated: #1B2B29;
-    --t-input: #0D1615;
-    --t-border: #243533;
-    --t-border-strong: #344D4A;
-    --t-text: #ECF5F3;
-    --t-text-2: #CBE0DC;
-    --t-text-3: #94B3AE;
-    --t-muted: #94B3AE;
-    --t-cta: #0D9488;
-    --t-cta-hover: #14B8A6;
-    --t-accent: #2DD4BF;
-    --t-accent-soft: #122D2A;
-    --t-accent-border: #1F5E57;
+    --t-shell: #101212;
+    --t-surface: #1A1D1D;
+    --t-subtle: #151818;
+    --t-elevated: #232727;
+    --t-input: #121515;
+    --t-border: #272C2C;
+    --t-border-strong: #363E3E;
+    --t-text: #F4F5F5;
+    --t-text-2: #D3D9D8;
+    --t-text-3: #9EA9A7;
+    --t-muted: #879290;
+    --t-cta: #2E3535;
+    --t-cta-hover: #3B4444;
+    --t-accent: #2EC4B1;
+    --t-accent-soft: #182423;
+    --t-accent-border: #284B47;
     --t-danger: #F87171;
-    --t-danger-soft: #2E161B;
-    --t-danger-border: #7F292D;
+    --t-danger-soft: #28181B;
+    --t-danger-border: #6F292D;
     --t-warn: #FBBF24;
-    --t-warn-soft: #2B2113;
-    --t-warn-border: #785319;
+    --t-warn-soft: #262015;
+    --t-warn-border: #6B4D1B;
     --t-ok: #34D399;
-    --t-ok-soft: #112921;
-    --t-ok-border: #1D5C46;
+    --t-ok-soft: #15251F;
+    --t-ok-border: #1F5743;
   }
 
   /* 方案四：瑞士银灰与信号朱砂 (Swiss Monochrome & Vermilion) */
@@ -247,31 +247,31 @@
   .dark [data-palette="swiss"],
   .dark[data-palette="swiss"] {
     color-scheme: dark;
-    --t-shell: #09090B;
-    --t-surface: #121215;
-    --t-subtle: #18181C;
-    --t-elevated: #202026;
-    --t-input: #0E0E11;
-    --t-border: #27272E;
-    --t-border-strong: #3F3F46;
+    --t-shell: #0F0F10;
+    --t-surface: #19191B;
+    --t-subtle: #141416;
+    --t-elevated: #222225;
+    --t-input: #121213;
+    --t-border: #27272A;
+    --t-border-strong: #38383E;
     --t-text: #FAFAFA;
     --t-text-2: #D4D4D8;
     --t-text-3: #A1A1AA;
-    --t-muted: #A1A1AA;
-    --t-cta: #D93829;
-    --t-cta-hover: #E54839;
-    --t-accent: #F87171;
-    --t-accent-soft: #2B1717;
-    --t-accent-border: #6E2C29;
+    --t-muted: #8C8C94;
+    --t-cta: #333338;
+    --t-cta-hover: #414147;
+    --t-accent: #E85D4E;
+    --t-accent-soft: #251B1B;
+    --t-accent-border: #542E2C;
     --t-danger: #F87171;
-    --t-danger-soft: #2E161B;
-    --t-danger-border: #7F292D;
+    --t-danger-soft: #28181B;
+    --t-danger-border: #6F292D;
     --t-warn: #FBBF24;
-    --t-warn-soft: #2B2113;
-    --t-warn-border: #785319;
+    --t-warn-soft: #262015;
+    --t-warn-border: #6B4D1B;
     --t-ok: #34D399;
-    --t-ok-soft: #112921;
-    --t-ok-border: #1D5C46;
+    --t-ok-soft: #15251F;
+    --t-ok-border: #1F5743;
   }
 
   /* 方案五：暮紫沉香 (Deep Amethyst Wine & Plum) */
@@ -307,31 +307,31 @@
   .dark [data-palette="plum"],
   .dark[data-palette="plum"] {
     color-scheme: dark;
-    --t-shell: #110D16;
-    --t-surface: #1A1422;
-    --t-subtle: #21192C;
-    --t-elevated: #241B2E;
-    --t-input: #14101B;
-    --t-border: #352542;
-    --t-border-strong: #4E385F;
-    --t-text: #FAF6FC;
-    --t-text-2: #E3D3EE;
-    --t-text-3: #B8A8C8;
-    --t-muted: #B8A8C8;
-    --t-cta: #7E22CE;
-    --t-cta-hover: #9333EA;
-    --t-accent: #D8B4FE;
-    --t-accent-soft: #2D1B36;
-    --t-accent-border: #6B21A8;
+    --t-shell: #111012;
+    --t-surface: #1B1A1D;
+    --t-subtle: #161518;
+    --t-elevated: #242327;
+    --t-input: #141316;
+    --t-border: #28262C;
+    --t-border-strong: #39363F;
+    --t-text: #F5F4F6;
+    --t-text-2: #D5D2D9;
+    --t-text-3: #A39FA9;
+    --t-muted: #8E8A94;
+    --t-cta: #343139;
+    --t-cta-hover: #423E48;
+    --t-accent: #BE8FEF;
+    --t-accent-soft: #221D27;
+    --t-accent-border: #463556;
     --t-danger: #F87171;
-    --t-danger-soft: #2E161B;
-    --t-danger-border: #7F292D;
+    --t-danger-soft: #28181B;
+    --t-danger-border: #6F292D;
     --t-warn: #FBBF24;
-    --t-warn-soft: #2B2113;
-    --t-warn-border: #785319;
+    --t-warn-soft: #262015;
+    --t-warn-border: #6B4D1B;
     --t-ok: #34D399;
-    --t-ok-soft: #112921;
-    --t-ok-border: #1D5C46;
+    --t-ok-soft: #15251F;
+    --t-ok-border: #1F5743;
   }
 
   body {
@@ -1326,6 +1326,10 @@
 
 .sidebar-queue-item.sidebar-queue-item-selected:hover {
   background-color: color-mix(in srgb, var(--t-elevated) 92%, var(--t-accent) 8%);
+}
+
+.dark .sidebar-queue-item.sidebar-queue-item-selected:hover {
+  background-color: color-mix(in srgb, var(--t-elevated) 92%, white 8%);
 }
 
 .sidebar-queue-item:hover .sidebar-queue-item-inner {

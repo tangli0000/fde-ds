@@ -2038,7 +2038,7 @@ export default function App() {
               />
               <span
                 aria-hidden="true"
-                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md dark:ring-1 dark:ring-white/[0.12]"
               >
                 擎天智流 · 工作台
               </span>
@@ -2058,7 +2058,7 @@ export default function App() {
               onClick={() => switchView('workspace')}
               className={`group icon-anim-btn icon-anim-dashboard relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
                 activeView === 'workspace'
-                  ? 'bg-t-surface text-t-cta dark:text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  ? 'bg-t-surface dark:bg-t-elevated text-t-cta dark:text-t-text shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/[0.12]'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
@@ -2080,7 +2080,7 @@ export default function App() {
               <span className="sr-only">工作台</span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md dark:ring-1 dark:ring-white/[0.12]"
               >
                 工作台
               </span>
@@ -2094,7 +2094,7 @@ export default function App() {
               onClick={() => switchView('kanban')}
               className={`group icon-anim-btn icon-anim-kanban relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
                 activeView === 'kanban'
-                  ? 'bg-t-surface text-t-cta dark:text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  ? 'bg-t-surface dark:bg-t-elevated text-t-cta dark:text-t-text [--icon-cut:var(--t-surface)] dark:[--icon-cut:var(--t-elevated)] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/[0.12]'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
@@ -2108,19 +2108,19 @@ export default function App() {
                   <rect width="20" height="20" x="2" y="2" rx="3" fill="currentColor" />
                   <path
                     d="M7.5 6.5v8"
-                    stroke="var(--t-surface)"
+                    stroke="var(--icon-cut)"
                     strokeWidth="2.2"
                     strokeLinecap="round"
                   />
                   <path
                     d="M12 6.5v4.5"
-                    stroke="var(--t-surface)"
+                    stroke="var(--icon-cut)"
                     strokeWidth="2.2"
                     strokeLinecap="round"
                   />
                   <path
                     d="M16.5 6.5v10.5"
-                    stroke="var(--t-surface)"
+                    stroke="var(--icon-cut)"
                     strokeWidth="2.2"
                     strokeLinecap="round"
                   />
@@ -2131,7 +2131,7 @@ export default function App() {
               <span className="sr-only">状态看板</span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md dark:ring-1 dark:ring-white/[0.12]"
               >
                 状态看板
               </span>
@@ -2145,7 +2145,7 @@ export default function App() {
               onClick={() => switchView('legal')}
               className={`group icon-anim-btn icon-anim-scale relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
                 activeView === 'legal'
-                  ? 'bg-t-surface text-t-cta dark:text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  ? 'bg-t-surface dark:bg-t-elevated text-t-cta dark:text-t-text shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/[0.12]'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
@@ -2211,7 +2211,7 @@ export default function App() {
               <span className="sr-only">法务驾驶舱</span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md dark:ring-1 dark:ring-white/[0.12]"
               >
                 法务驾驶舱
               </span>
@@ -2225,7 +2225,7 @@ export default function App() {
               onClick={() => switchView('h5')}
               className={`group icon-anim-btn icon-anim-chat relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
                 activeView === 'h5'
-                  ? 'bg-t-surface text-[#06AD56] dark:text-[#10B981] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  ? 'bg-t-surface dark:bg-t-elevated text-[#06AD56] dark:text-[#10B981] [--icon-cut:var(--t-surface)] dark:[--icon-cut:var(--t-elevated)] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/[0.12]'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
@@ -2244,9 +2244,9 @@ export default function App() {
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                  <circle cx="8.5" cy="12" r="1.2" fill="var(--t-surface)" />
-                  <circle cx="12" cy="12" r="1.2" fill="var(--t-surface)" />
-                  <circle cx="15.5" cy="12" r="1.2" fill="var(--t-surface)" />
+                  <circle cx="8.5" cy="12" r="1.2" fill="var(--icon-cut)" />
+                  <circle cx="12" cy="12" r="1.2" fill="var(--icon-cut)" />
+                  <circle cx="15.5" cy="12" r="1.2" fill="var(--icon-cut)" />
                 </svg>
               ) : (
                 <MessageCircle className="w-[18px] h-[18px]" />
@@ -2254,7 +2254,7 @@ export default function App() {
               <span className="sr-only">微信群</span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md dark:ring-1 dark:ring-white/[0.12]"
               >
                 微信群
               </span>
@@ -2268,7 +2268,7 @@ export default function App() {
               onClick={() => switchView('supervision')}
               className={`group icon-anim-btn icon-anim-megaphone relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
                 activeView === 'supervision'
-                  ? 'bg-t-surface text-t-cta dark:text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  ? 'bg-t-surface dark:bg-t-elevated text-t-cta dark:text-t-text [--icon-cut:var(--t-surface)] dark:[--icon-cut:var(--t-elevated)] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/[0.12]'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
@@ -2297,7 +2297,7 @@ export default function App() {
                   />
                   <path
                     d="M8 6.2v7.6"
-                    stroke="var(--t-surface)"
+                    stroke="var(--icon-cut)"
                     strokeWidth="1.6"
                     strokeLinecap="round"
                   />
@@ -2308,7 +2308,7 @@ export default function App() {
               <span className="sr-only">群督办</span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 lg:translate-x-0 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md dark:ring-1 dark:ring-white/[0.12]"
               >
                 群督办
               </span>
@@ -2326,7 +2326,7 @@ export default function App() {
             aria-label="配色方案预览"
             className={`group icon-anim-btn icon-anim-palette relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
               palettePreviewOpen
-                ? 'bg-t-surface text-t-cta dark:text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                ? 'bg-t-surface dark:bg-t-elevated text-t-cta dark:text-t-text [--icon-cut:var(--t-surface)] dark:[--icon-cut:var(--t-elevated)] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/[0.12]'
                 : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
             }`}
           >
@@ -2345,10 +2345,10 @@ export default function App() {
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-                <circle cx="13.5" cy="6.5" r="1.35" fill="var(--t-surface)" />
-                <circle cx="17.5" cy="10.5" r="1.35" fill="var(--t-surface)" />
-                <circle cx="6.5" cy="12.5" r="1.35" fill="var(--t-surface)" />
-                <circle cx="8.5" cy="7.5" r="1.35" fill="var(--t-surface)" />
+                <circle cx="13.5" cy="6.5" r="1.35" fill="var(--icon-cut)" />
+                <circle cx="17.5" cy="10.5" r="1.35" fill="var(--icon-cut)" />
+                <circle cx="6.5" cy="12.5" r="1.35" fill="var(--icon-cut)" />
+                <circle cx="8.5" cy="7.5" r="1.35" fill="var(--icon-cut)" />
               </svg>
             ) : (
               <Palette className="w-[17px] h-[17px]" />
@@ -2356,7 +2356,7 @@ export default function App() {
             <span className="sr-only">配色方案预览</span>
             <span
               aria-hidden="true"
-              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md dark:ring-1 dark:ring-white/[0.12]"
             >
               配色预览 · {paletteOption.name}
             </span>
@@ -2378,7 +2378,7 @@ export default function App() {
             <span className="sr-only">{isDark ? '浅色模式' : '深色模式'}</span>
             <span
               aria-hidden="true"
-              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md dark:ring-1 dark:ring-white/[0.12]"
             >
               {isDark ? '切换浅色模式' : '切换深色模式'}
             </span>
@@ -2395,7 +2395,7 @@ export default function App() {
             <span className="sr-only">重置数据</span>
             <span
               aria-hidden="true"
-              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md dark:ring-1 dark:ring-white/[0.12]"
             >
               重置演示数据
             </span>
@@ -2423,7 +2423,7 @@ export default function App() {
               {!userPopover.shouldRender && (
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
+                  className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md dark:ring-1 dark:ring-white/[0.12]"
                 >
                   {overview.currentUser.name} · {overview.currentUser.role}
                 </span>
@@ -2819,7 +2819,7 @@ export default function App() {
                             onClick={() => handleSelectInstance(wf.id)}
                             className={`sidebar-queue-item group/wf w-full text-left px-2.5 py-2 rounded-lg cursor-pointer ${
                               isSelected
-                                ? 'sidebar-queue-item-selected bg-[color-mix(in_srgb,var(--t-elevated)_94%,var(--t-accent)_6%)] text-t-text'
+                                ? 'sidebar-queue-item-selected bg-[color-mix(in_srgb,var(--t-elevated)_94%,var(--t-accent)_6%)] dark:bg-t-elevated text-t-text'
                                 : 'bg-transparent text-t-text-2'
                             }`}
                           >
@@ -2980,7 +2980,7 @@ export default function App() {
                                   <div
                                     className={`sidebar-queue-item group/draft relative flex items-start justify-between gap-1 px-2.5 py-2 rounded-lg ${
                                       activeView === 'workspace'
-                                        ? 'sidebar-queue-item-selected bg-[color-mix(in_srgb,var(--t-elevated)_94%,var(--t-accent)_6%)] text-t-text'
+                                        ? 'sidebar-queue-item-selected bg-[color-mix(in_srgb,var(--t-elevated)_94%,var(--t-accent)_6%)] dark:bg-t-elevated text-t-text'
                                         : 'bg-t-elevated/60 text-t-text-2'
                                     }`}
                                   >

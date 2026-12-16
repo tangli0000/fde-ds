@@ -509,7 +509,9 @@ export function CasesTab({
                     <td className="px-2.5 py-2 min-w-0 leading-[16px]">
                       <div className="text-[11px] text-t-text truncate">{item.currentStep}</div>
                       <div className="text-[10.5px] leading-[14px] text-t-muted truncate">
-                        {item.nextMilestone
+                        {item.postJudgmentTag
+                          ? item.postJudgmentTag
+                          : item.nextMilestone
                           ? `${item.nextMilestone.label} · ${item.nextMilestone.date}`
                           : item.enforcement ?? ""}
                       </div>

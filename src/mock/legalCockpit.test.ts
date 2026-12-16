@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { listWorkflows } from './store';
 import {
   buildIntakeBlueprint,
+  evaluateFirmFourDimScore,
   getLegalCases,
   getLegalCollections,
   getLegalOverview,
@@ -82,5 +83,45 @@ describe('legal cockpit data', () => {
     expect(listContracts('mandatory')).toHaveLength(3);
     expect(listContracts('decided')).toHaveLength(2);
     expect(getLegalRetro().clauseFixes.find((c) => c.clause === firstClause)?.status).toBe('待修订');
+  });
+  it('evaluates 003 4-dimension law-firm scores, degradation, weight normalization, and quadrants', () => {
+    const firms = getLegalFirms(wfs);
+    const byName = new Map(firms.firms.map((f) => [f.name, f]));
+    expect(byName.get('之江律师事务所')?.scoring?.quadrant).toBe('core_main');
+    expect(byName.get('沪衡律师事务所')?.scoring?.quadrant).toBe('high_load_low_eff');
+    expect(byName.get('沪衡律师事务所')?.scoring?.outputDegraded).toBe(true);
+    expect(byName.get('京衡律师事务所')?.scoring?.quadrant).toBe('efficient_idle');
+    expect(byName.get('京衡律师事务所')?.scoring?.efficiencyScore).toBeNull();
+    expect(byName.get('瓯越律师事务所')?.scoring?.quadrant).toBe('low_eff_watch');
+    expect(firms.dispatchPolicyNotes?.length).toBeGreaterThanOrEqual(3);
+
+    // Pure algorithm verification: <30 efficiency sample normalizes weights (5/7 & 2/7) rather than filling 0
+    const normalized = evaluateFirmFourDimScore({
+      region: '江苏',
+      firstChoiceOrder: 1,
+      backlogRate: 30,
+      caseShareRate: 20,
+      recoveryRatePct: 80,
+      closureRatePct: 80,
+      recoveryCalculable: true,
+      assignToFileDaysPct: 10,
+      fileToCloseDaysPct: 10,
+      efficiencySampleCount: 12,
+      overdueRateReversePct: 70,
+      terminatedRateReversePct: 70,
+    });
+    expect(normalized.efficiencyScore).toBeNull();
+    expect(normalized.normalizedWeights.efficiency).toBe(0);
+    expect(
+      Math.round(
+        (normalized.normalizedWeights.output + normalized.normalizedWeights.risk) * 1000,
+      ) / 1000,
+    ).toBe(1);
+    expect(normalized.effectScore).toBe(77.1);
+    expect(normalized.quadrant).toBe('efficient_idle');
+
+    const overview = getLegalOverview(wfs);
+    expect(overview.caliberRules?.some((r) => r.id === 'cal-6000' && r.status === '已定')).toBe(true);
+    expect(overview.caliberRules?.some((r) => r.id === 'cal-030' && r.status === '待确认')).toBe(true);
   });
 });

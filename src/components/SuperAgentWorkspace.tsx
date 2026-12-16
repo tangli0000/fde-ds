@@ -1351,7 +1351,7 @@ export function SuperAgentWorkspace({
                   <button
                     type="submit"
                     disabled={submittingExec || hasUploadingDeliverables}
-                    className="h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                    className="h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover dark:ring-1 dark:ring-white/[0.12] rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
                   >
                     {submittingExec || hasUploadingDeliverables ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1569,7 +1569,7 @@ export function SuperAgentWorkspace({
                     reason: approvalComment.trim() || undefined,
                   })
                 }
-                className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover dark:ring-1 dark:ring-white/[0.12] rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 {busyCardAction === 'approve' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1829,7 +1829,7 @@ export function SuperAgentWorkspace({
                   onClick={() =>
                     handleEngineCardAction('resume', { stepId: currentStation.id })
                   }
-                  className="icon-anim-btn icon-anim-play inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="icon-anim-btn icon-anim-play inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover dark:ring-1 dark:ring-white/[0.12] rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>{isBlocked ? '解除阻塞' : '恢复运行'}</span>
@@ -1843,7 +1843,7 @@ export function SuperAgentWorkspace({
                       stepId: currentStation.id,
                     })
                   }
-                  className="icon-anim-btn icon-anim-arrow-right inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="icon-anim-btn icon-anim-arrow-right inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover dark:ring-1 dark:ring-white/[0.12] rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <ArrowRight className="w-3.5 h-3.5" />
                   <span>{isAwaiting ? '审批通过' : '推进节点'}</span>
@@ -2459,7 +2459,7 @@ export function SuperAgentWorkspace({
                   className={`max-w-[min(86%,540px)] @[720px]/chat:max-w-[min(80%,800px)] rounded-2xl rounded-tr-sm text-[13px] leading-relaxed transition-all duration-300 ${
                     hasAttachments
                       ? 'overflow-hidden border shadow-[0_2px_10px_-3px_rgba(15,23,42,0.10)]'
-                      : 'px-3.5 py-2.5 bg-t-cta text-white shadow-[0_1px_3px_rgba(15,23,42,0.12)]'
+                      : 'px-3.5 py-2.5 bg-t-cta text-white dark:ring-1 dark:ring-white/[0.08] shadow-[0_1px_3px_rgba(15,23,42,0.12)]'
                   } ${
                     isPendingMsg
                       ? 'ring-2 ring-t-accent/25 border-t-accent/40 shadow-sm'

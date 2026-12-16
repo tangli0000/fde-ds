@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import type {
+  FirmQuadrant,
   LegalClauseFix,
   LegalFirmPayload,
+  LegalFirmRow,
   LegalLedgerRow,
   LegalRetroPayload,
   LegalRiskItem,
@@ -169,6 +171,126 @@ export function RisksTab({
 }
 
 const FIRM_TONES: CockpitTone[] = ["accent", "cta", "warn", "ok", "muted"];
+
+const QUADRANT_TONE: Record<FirmQuadrant, CockpitTone> = {
+  core_main: "ok",
+  high_load_low_eff: "danger",
+  efficient_idle: "accent",
+  low_eff_watch: "warn",
+};
+
+function FirmQuadrantSvg({
+  firms,
+  hoveredFirm,
+  onHoverFirm,
+}: {
+  firms: LegalFirmRow[];
+  hoveredFirm: string | null;
+  onHoverFirm: (name: string | null) => void;
+}) {
+  const scored = firms.filter((f) => Boolean(f.scoring));
+  const padL = 32;
+  const padR = 16;
+  const padT = 18;
+  const padB = 26;
+  const w = 280;
+  const h = 210;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const toX = (load: number) => padL + (Math.max(0, Math.min(100, load)) / 100) * plotW;
+  const toY = (eff: number) => padT + (1 - Math.max(0, Math.min(100, eff)) / 100) * plotH;
+  const midX = toX(50);
+  const midY = toY(50);
+
+  return (
+    <div className="w-full select-none">
+      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto overflow-visible" aria-label="律所负荷与效果四象限图">
+        {/* Four quadrant tint zones */}
+        <rect x={padL} y={padT} width={midX - padL} height={midY - padT} fill="var(--t-accent)" fillOpacity="0.06" />
+        <rect x={midX} y={padT} width={padL + plotW - midX} height={midY - padT} fill="var(--t-ok)" fillOpacity="0.07" />
+        <rect x={padL} y={midY} width={midX - padL} height={padT + plotH - midY} fill="var(--t-warn)" fillOpacity="0.06" />
+        <rect x={midX} y={midY} width={padL + plotW - midX} height={padT + plotH - midY} fill="var(--t-danger)" fillOpacity="0.07" />
+
+        {/* Outer frame */}
+        <rect
+          x={padL}
+          y={padT}
+          width={plotW}
+          height={plotH}
+          fill="none"
+          stroke="var(--t-border-strong)"
+          strokeWidth="1"
+          rx="4"
+        />
+
+        {/* 50/50 Threshold crosshairs */}
+        <line x1={midX} y1={padT} x2={midX} y2={padT + plotH} stroke="var(--t-border-strong)" strokeDasharray="3 3" strokeWidth="1" />
+        <line x1={padL} y1={midY} x2={padL + plotW} y2={midY} stroke="var(--t-border-strong)" strokeDasharray="3 3" strokeWidth="1" />
+
+        {/* Quadrant corner titles */}
+        <text x={padL + 6} y={padT + 12} fontSize="9.5" fontWeight="600" fill="var(--t-accent)">
+          高效空闲 · 可加派
+        </text>
+        <text x={padL + plotW - 6} y={padT + 12} textAnchor="end" fontSize="9.5" fontWeight="600" fill="var(--t-ok)">
+          核心主力 · 保持
+        </text>
+        <text x={padL + 6} y={padT + plotH - 6} fontSize="9.5" fontWeight="600" fill="var(--t-warn)">
+          低效待观察
+        </text>
+        <text x={padL + plotW - 6} y={padT + plotH - 6} textAnchor="end" fontSize="9.5" fontWeight="600" fill="var(--t-danger)">
+          高负荷低效 · 暂停新增
+        </text>
+
+        {/* Axis labels */}
+        <text x={padL + plotW / 2} y={h - 5} textAnchor="middle" fontSize="9.5" fill="var(--t-muted)">
+          负荷分 (积压60%+份额40% · 分界 50)
+        </text>
+        <text x={padL - 5} y={padT + 4} textAnchor="end" fontSize="8.5" fill="var(--t-muted)">100</text>
+        <text x={padL - 5} y={midY + 3} textAnchor="end" fontSize="8.5" fill="var(--t-muted)">50</text>
+        <text x={padL - 5} y={padT + plotH} textAnchor="end" fontSize="8.5" fill="var(--t-muted)">0</text>
+
+        {/* Firm scatter markers */}
+        {scored.map((firm) => {
+          const s = firm.scoring!;
+          const cx = toX(s.loadScore);
+          const cy = toY(s.effectScore);
+          const active = hoveredFirm === firm.name;
+          const color = toneColor(QUADRANT_TONE[s.quadrant]);
+          const shortName = firm.name.replace("律师事务所", "");
+          const labelAnchor = cx > padL + plotW * 0.65 ? "end" : "start";
+          const labelDx = labelAnchor === "end" ? -8 : 8;
+          return (
+            <g
+              key={firm.name}
+              className="cursor-pointer"
+              onMouseEnter={() => onHoverFirm(firm.name)}
+              onMouseLeave={() => onHoverFirm(null)}
+            >
+              <circle
+                cx={cx}
+                cy={cy}
+                r={active ? 7 : 5}
+                fill={color}
+                stroke="var(--t-surface)"
+                strokeWidth="1.8"
+              />
+              <text
+                x={cx + labelDx}
+                y={cy + 3}
+                textAnchor={labelAnchor}
+                fontSize="10"
+                fontWeight={active ? "700" : "600"}
+                fill={active ? "var(--t-text)" : "var(--t-text-2)"}
+              >
+                {shortName} ({s.effectScore})
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
 
 export function FirmsTab({
   firms,
@@ -371,6 +493,128 @@ export function FirmsTab({
         </section>
       </div>
 
+      {/* 003 Law-Firm 4-Dimension Scoring & Quadrant Matrix */}
+      <div className="grid grid-cols-12 gap-4 items-stretch">
+        <section className="col-span-12 xl:col-span-5 rounded-xl border border-t-border bg-t-surface p-4 flex flex-col flow-canvas-dots">
+          <SectionHead
+            title="003 律所负荷 × 效果四象限"
+            hint="区域内百分位 · 不跨区比较"
+            action={<ToneBadge text="003 派单算法" tone="accent" />}
+          />
+          <div className="my-auto">
+            <FirmQuadrantSvg
+              firms={firms.firms}
+              hoveredFirm={hoveredFirm}
+              onHoverFirm={setHoveredFirm}
+            />
+          </div>
+          <div className="mt-2 pt-2.5 border-t border-t-border text-[11px] leading-[17px] text-t-text-3">
+            效果 = 产出×0.5 + 效率×0.3 + 风险×0.2；负荷高仅反映忙碌度，不代表效果优劣。
+          </div>
+        </section>
+
+        <section className="col-span-12 xl:col-span-7 rounded-xl border border-t-border bg-t-surface p-4 flex flex-col">
+          <SectionHead
+            title="四维评分拆解与第一志愿派单"
+            hint="产出70%回款+30%结清 · 效率样本≥30才计入"
+          />
+          <div className="space-y-2.5 flex-1">
+            {firms.firms.map((firm) => {
+              const s = firm.scoring;
+              if (!s) return null;
+              const qTone = QUADRANT_TONE[s.quadrant];
+              const isActive = hoveredFirm === firm.name;
+              return (
+                <div
+                  key={firm.name}
+                  onMouseEnter={() => setHoveredFirm(firm.name)}
+                  onMouseLeave={() => setHoveredFirm(null)}
+                  className={`rounded-lg border px-3 py-2.5 transition-colors ${
+                    isActive
+                      ? "border-t-accent/55 bg-t-elevated/70"
+                      : "border-t-border bg-t-subtle/40 hover:bg-t-elevated/40"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <span className="text-[12px] font-semibold text-t-text">{firm.name}</span>
+                      <span className="text-[10.5px] font-mono text-t-muted">
+                        {s.region} · 第{s.firstChoiceOrder}志愿
+                      </span>
+                      {s.outputDegraded ? <ToneBadge text="口径降级" tone="warn" /> : null}
+                      {s.efficiencyScore === null ? (
+                        <ToneBadge
+                          text={`样本 ${s.efficiencySampleCount}<30 · 权重归一`}
+                          tone="muted"
+                        />
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[11px] text-t-muted">
+                        效果{" "}
+                        <span className="font-mono tabular-nums font-bold text-t-text">
+                          {s.effectScore}
+                        </span>
+                      </span>
+                      <ToneBadge text={`${s.quadrantLabel} · ${s.quadrantAction}`} tone={qTone} />
+                    </div>
+                  </div>
+
+                  <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                    <div className="rounded bg-t-surface/80 px-2 py-1 border border-t-border/60">
+                      <div className="text-[10px] text-t-muted">负荷 (忙度)</div>
+                      <div className="font-mono tabular-nums font-semibold text-t-text">
+                        {s.loadScore}
+                      </div>
+                    </div>
+                    <div className="rounded bg-t-surface/80 px-2 py-1 border border-t-border/60">
+                      <div className="text-[10px] text-t-muted">
+                        产出 ({Math.round(s.normalizedWeights.output * 100)}%)
+                      </div>
+                      <div className="font-mono tabular-nums font-semibold text-t-text">
+                        {s.outputScore}
+                        {s.outputDegraded ? (
+                          <span className="ml-1 text-[10px] font-normal text-t-warn">降级</span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="rounded bg-t-surface/80 px-2 py-1 border border-t-border/60">
+                      <div className="text-[10px] text-t-muted">
+                        效率 ({Math.round(s.normalizedWeights.efficiency * 100)}%)
+                      </div>
+                      <div className="font-mono tabular-nums font-semibold text-t-text">
+                        {s.efficiencyScore !== null ? s.efficiencyScore : "不计入"}
+                      </div>
+                    </div>
+                    <div className="rounded bg-t-surface/80 px-2 py-1 border border-t-border/60">
+                      <div className="text-[10px] text-t-muted">
+                        风险 ({Math.round(s.normalizedWeights.risk * 100)}%)
+                      </div>
+                      <div className="font-mono tabular-nums font-semibold text-t-text">
+                        {s.riskScore}
+                      </div>
+                    </div>
+                  </div>
+
+                  {s.dispatchNotes[0] ? (
+                    <div className="mt-1.5 text-[10.5px] leading-[15px] text-t-text-3">
+                      {s.dispatchNotes[0]}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+          {firms.dispatchPolicyNotes?.length ? (
+            <div className="mt-2.5 pt-2 border-t border-t-border space-y-0.5 text-[10.5px] leading-[15px] text-t-muted">
+              {firms.dispatchPolicyNotes.map((line) => (
+                <div key={line}>· {line}</div>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      </div>
+
       <section className="rounded-xl border border-t-border bg-t-surface p-4">
         <SectionHead
           title="律所组合"
@@ -392,24 +636,27 @@ export function FirmsTab({
           />
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-[11.5px] table-fixed">
+          <table className="w-full min-w-[860px] text-[11.5px] table-fixed">
             <thead>
               <tr className="text-[11px] text-t-text-3 bg-t-subtle/80 border-y border-t-border">
-                <th className="text-left font-medium px-3 py-2.5 w-[24%]">律所 / 主办</th>
-                <th className="text-right font-medium px-2.5 py-2.5 w-[7%]">在办</th>
-                <th className="text-right font-medium px-2.5 py-2.5 w-[10%]">标的(万)</th>
-                <th className="text-right font-medium px-2.5 py-2.5 w-[10%]">已回款(万)</th>
-                <th className="text-right font-medium px-2.5 py-2.5 w-[8%]">费率</th>
-                <th className="text-left font-medium px-2.5 py-2.5 w-[12%]">SLA 达成</th>
-                <th className="text-right font-medium px-2.5 py-2.5 w-[9%]">平均停留</th>
-                <th className="text-left font-medium px-2.5 py-2.5 w-[11%]">预算占用</th>
-                <th className="text-left font-medium px-3 py-2.5 w-[9%]">状态</th>
+                <th className="text-left font-medium px-3 py-2.5 w-[22%]">律所 / 主办</th>
+                <th className="text-right font-medium px-2 py-2.5 w-[6%]">在办</th>
+                <th className="text-right font-medium px-2 py-2.5 w-[9%]">标的(万)</th>
+                <th className="text-right font-medium px-2 py-2.5 w-[9%]">已回款(万)</th>
+                <th className="text-right font-medium px-2 py-2.5 w-[7%]">费率</th>
+                <th className="text-left font-medium px-2 py-2.5 w-[11%]">SLA 达成</th>
+                <th className="text-right font-medium px-2 py-2.5 w-[8%]">平均停留</th>
+                <th className="text-left font-medium px-2 py-2.5 w-[11%]">预算占用</th>
+                <th className="text-right font-medium px-2 py-2.5 w-[7%]">效果分</th>
+                <th className="text-left font-medium px-3 py-2.5 w-[10%]">四象限状态</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-t-border">
               {firms.firms.map((firm, index) => {
                 const usedPct = Math.round((firm.feeSpent / (firm.feeBudget || 1)) * 1000) / 10;
                 const barTone = FIRM_TONES[index % FIRM_TONES.length];
+                const scoring = firm.scoring;
+                const qTone = scoring ? QUADRANT_TONE[scoring.quadrant] : "muted";
                 return (
                   <tr key={firm.name} className="hover:bg-t-elevated/45 transition-colors">
                     <td className="px-3 py-2">
@@ -423,43 +670,46 @@ export function FirmsTab({
                         </div>
                       </div>
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2 py-2 text-right font-mono tabular-nums text-t-text-2">
                       {firm.openCount}
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono tabular-nums font-medium text-t-text">
+                    <td className="px-2 py-2 text-right font-mono tabular-nums font-medium text-t-text">
                       {wan(firm.amount)}
                     </td>
                     <td
-                      className={`px-2.5 py-2 text-right font-mono tabular-nums ${
+                      className={`px-2 py-2 text-right font-mono tabular-nums ${
                         firm.recovered > 0 ? "text-t-ok font-medium" : "text-t-muted"
                       }`}
                     >
                       {firm.recovered > 0 ? wan(firm.recovered) : "—"}
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2 py-2 text-right font-mono tabular-nums text-t-text-2">
                       {firm.feeRate}%
                     </td>
-                    <td className="px-2.5 py-2">
+                    <td className="px-2 py-2">
                       <Meter
                         value={firm.onTimeRate}
                         tone={firm.onTimeRate >= 80 ? "ok" : "warn"}
                         label={`${firm.onTimeRate}%`}
                       />
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2 py-2 text-right font-mono tabular-nums text-t-text-2">
                       {firm.avgDays} 天
                     </td>
-                    <td className="px-2.5 py-2">
+                    <td className="px-2 py-2">
                       <Meter
                         value={Math.min(100, usedPct)}
                         label={`${usedPct}%`}
                         tone={usedPct > 100 ? "danger" : usedPct > 85 ? "warn" : "accent"}
                       />
                     </td>
+                    <td className="px-2 py-2 text-right font-mono tabular-nums font-semibold text-t-text">
+                      {scoring ? scoring.effectScore : "—"}
+                    </td>
                     <td className="px-3 py-2">
                       <ToneBadge
-                        text={firm.rating === "C" ? "关注" : firm.onTimeRate < 80 ? "待观察" : "稳定"}
-                        tone={firm.rating === "C" ? "danger" : firm.onTimeRate < 80 ? "warn" : "ok"}
+                        text={scoring ? scoring.quadrantLabel : firm.rating === "C" ? "关注" : "稳定"}
+                        tone={scoring ? qTone : firm.rating === "C" ? "danger" : "ok"}
                       />
                     </td>
                   </tr>

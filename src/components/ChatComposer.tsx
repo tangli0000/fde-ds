@@ -744,7 +744,7 @@ export function ChatComposer({
       disabled={!canSend}
       aria-label="发送"
       title={expanded ? '发送 (⌘/Ctrl + Enter)' : '发送 (Enter)'}
-      className="icon-anim-btn icon-anim-composer-send w-8 h-8 rounded-full flex items-center justify-center text-white bg-t-cta hover:bg-t-cta-hover transition-all duration-200 shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-default enabled:hover:-translate-y-0.5 enabled:hover:shadow-[0_4px_12px_-2px_color-mix(in_srgb,var(--t-cta)_45%,transparent)] active:scale-90 active:translate-y-0"
+      className="icon-anim-btn icon-anim-composer-send w-8 h-8 rounded-full flex items-center justify-center text-white bg-t-cta hover:bg-t-cta-hover dark:ring-1 dark:ring-white/[0.12] transition-all duration-200 shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-default enabled:hover:-translate-y-0.5 enabled:hover:shadow-[0_4px_12px_-2px_color-mix(in_srgb,var(--t-cta)_45%,transparent)] active:scale-90 active:translate-y-0"
     >
       <ArrowUp className="w-4 h-4" />
       <span className="sr-only">发送</span>
@@ -754,7 +754,7 @@ export function ChatComposer({
   const composerSurface = (
     <div
       data-testid="composer-surface"
-      className={`relative overflow-hidden bg-t-surface border border-black/[0.08] dark:border-white/[0.12] focus-within:border-t-accent rounded-[20px] shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-none transition-colors flex flex-col ${
+      className={`relative overflow-hidden bg-t-surface border border-black/[0.08] dark:border-white/[0.10] focus-within:border-t-accent dark:focus-within:border-white/[0.24] rounded-[20px] shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-none transition-colors flex flex-col ${
         expanded ? 'h-full flex-1 min-h-0' : ''
       }`}
     >

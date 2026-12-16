@@ -1532,6 +1532,7 @@ function createInitialWorkflows(): WorkflowItem[] {
     },
     // Modelled on 法务诉讼流程重塑图（To-Be）: see src/mock/litigationTobe.ts.
     ...createTobeWorkflows({
+      counselAgent: COUNSEL_AGENT_META,
       sealAgent: SEAL_AGENT_META,
       progressAgent: PROGRESS_AGENT_META,
       storeAgent: STORE_AGENT_META,

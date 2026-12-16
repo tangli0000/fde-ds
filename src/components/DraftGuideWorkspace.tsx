@@ -822,7 +822,7 @@ export function DraftGuideWorkspace({
                   className={`max-w-[min(86%,540px)] @[720px]/chat:max-w-[min(80%,800px)] rounded-2xl rounded-tr-sm text-[13px] leading-relaxed transition-all duration-300 ${
                     hasAttachments
                       ? 'overflow-hidden border shadow-[0_2px_10px_-3px_rgba(15,23,42,0.10)]'
-                      : 'px-3.5 py-2.5 bg-t-cta text-white shadow-[0_1px_2px_rgba(15,23,42,0.14)]'
+                      : 'px-3.5 py-2.5 bg-t-cta text-white dark:ring-1 dark:ring-white/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.14)]'
                   } ${isPendingMsg ? 'ring-2 ring-t-accent/25 border-t-accent/40 shadow-sm' : ''}`}
                   style={
                     hasAttachments

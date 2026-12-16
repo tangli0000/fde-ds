@@ -469,7 +469,7 @@ export function AgentReplyCard({
 
       return (
         <div className="space-y-2">
-          <div className="rounded-xl bg-[#16181D] dark:bg-[#0D0F13] border border-black/10 dark:border-white/10 p-3 text-white space-y-2.5">
+          <div className="rounded-xl bg-[#16181D] dark:bg-[#111113] border border-black/10 dark:border-white/10 p-3 text-white space-y-2.5">
             <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.08]">
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#EF4444]" />

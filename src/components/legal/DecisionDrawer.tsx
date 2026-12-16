@@ -209,6 +209,11 @@ export function DecisionDrawer({
                 : `评分 ${contract.score} 分（建议线 70）`}
             </div>
             <p className="mt-1 text-[11px] leading-[16px] text-t-text-2">{contract.reason}</p>
+            {contract.triageRouteHint ? (
+              <p className="mt-1.5 pt-1.5 border-t border-t-border/60 text-[10.5px] leading-[15px] font-mono text-t-text-3">
+                口径：{contract.triageRouteHint}
+              </p>
+            ) : null}
           </section>
 
           {contract.decision ? (

@@ -115,7 +115,7 @@ export function OverviewTab({
       {
         key: "terminated",
         short: "终本",
-        label: "终本（已终结执行）",
+        label: "终本（债权挂账·不标记结清）",
         value: exposure.terminated,
         tone: "muted" as CockpitTone,
       },
@@ -856,6 +856,35 @@ export function OverviewTab({
           </div>
         </aside>
       </div>
+
+      {overview.caliberRules && overview.caliberRules.length > 0 ? (
+        <section className="rounded-xl border border-t-border bg-t-surface p-4">
+          <SectionHead
+            title="诉讼口径校验清单（To-Be §14–§15）"
+            hint={`已定 ${overview.caliberRules.filter((r) => r.status === "已定").length} 项 · 待确认 ${overview.caliberRules.filter((r) => r.status === "待确认").length} 项`}
+          />
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5">
+            {overview.caliberRules.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-lg border border-t-border bg-t-subtle/45 px-3 py-2.5 flex flex-col justify-between gap-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono text-t-muted truncate">{item.scope}</span>
+                  <ToneBadge
+                    text={item.status}
+                    tone={item.status === "已定" ? "ok" : "warn"}
+                  />
+                </div>
+                <div className="text-[12px] font-semibold text-t-text leading-[16px]">
+                  {item.rule}
+                </div>
+                <p className="text-[10.5px] leading-[15px] text-t-text-3">{item.detail}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

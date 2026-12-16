@@ -76,6 +76,46 @@ export interface ExternalActionMeta {
   systemName?: string;
 }
 
+export type LitigationEntry = 'entry_1_manual' | 'entry_2_auto_910d';
+
+export type LitigationTrack = 'legal' | 'store';
+
+export type LitigationTriageOutcome =
+  | 'direct_assign'
+  | 'legal_add_sign'
+  | 'store_track'
+  | 'auto_store_approve';
+
+export interface LitigationTriageResult {
+  entry: LitigationEntry;
+  track: LitigationTrack;
+  thresholdYuan: number;
+  deductedArrearsAmount: number;
+  outcome: LitigationTriageOutcome;
+  requiresLegalAddSign: boolean;
+  needsStoreManagerApproval: boolean;
+  reason: string;
+}
+
+export type PostJudgmentDocType = 'judgment' | 'mediation';
+
+export interface PostJudgmentChainEvaluation {
+  docType: PostJudgmentDocType;
+  startDate: string;
+  executionThresholdDays: number;
+  bufferDays: number;
+  shouldTriggerExecutionReminder: boolean;
+  truncatedReason?: string;
+  summary: string;
+}
+
+export interface VoidedApplicationMeta {
+  reason: string;
+  by: string;
+  at: string;
+  canReinitiate: boolean;
+}
+
 export interface WorkflowStep {
   id: string;
   index: number;
@@ -104,6 +144,10 @@ export interface WorkflowStep {
   branchLabel?: string;
   rollbackToStepId?: string;
   rollbackLabel?: string;
+  /** 不通过时的口径：默认 block；002 店长审批与 <6000 法务加签采用作废退回发起前（void_application）。 */
+  onRejectBehavior?: 'block' | 'void_application';
+  /** 标记在通过本节点后触发 6000 门槛分诊（仅入口一法务诉讼生效）。 */
+  triageGate?: '6000_threshold';
   dwellHours?: number;
   expectedHours?: number;
   pauseReason?: string;
@@ -189,6 +233,12 @@ export interface WorkflowItem {
   addedMembers?: WorkflowMember[];
   removedMemberIds?: string[];
   groupSettings?: WorkflowGroupSettings;
+  litigationEntry?: LitigationEntry;
+  litigationTrack?: LitigationTrack;
+  /** 同一案件下所有合同「减免后系统欠款」合计（元），用于 6000 分诊。 */
+  deductedArrearsAmount?: number;
+  triageDecision?: LitigationTriageResult;
+  voidedApplication?: VoidedApplicationMeta;
 }
 
 export type ChatCardKind = 'executor_task' | 'approver_decision' | 'manager_dispatch';
@@ -460,6 +510,10 @@ export interface LegalContract {
   jurisdiction: string;
   owner: string;
   caseWorkflowId?: string;
+  /** 减免后系统欠款（元），作为 6000 分诊与 910 天分流取数口径。 */
+  deductedArrears?: number;
+  /** 触发与分诊口径提示（如 910 自然日不重算、≥6000 直连 003）。 */
+  triageRouteHint?: string;
   decision?: {
     action: LegalDecisionAction;
     by: string;
@@ -515,6 +569,8 @@ export interface LegalCaseRow extends CaseProfile {
   workflowId?: string;
   relatedCount: number;
   relatedAmount: number;
+  /** 判决/调解/终本等事后口径标记（如判决后20天强执、终本不灭债权）。 */
+  postJudgmentTag?: string;
 }
 
 export interface LegalCollectionRow {
@@ -530,6 +586,14 @@ export interface LegalCollectionRow {
   stage: LitigationStage;
 }
 
+export interface LegalCaliberRule {
+  id: string;
+  scope: string;
+  rule: string;
+  status: '已定' | '待确认';
+  detail: string;
+}
+
 export interface LegalOverviewPayload {
   exposure: { total: number; inFlight: number; preLitigation: number; terminated: number };
   recovery: { recovered: number; judged: number; rate: number; plan: number; gap: number };
@@ -541,6 +605,37 @@ export interface LegalOverviewPayload {
   risks: LegalRiskItem[];
   trend: { month: string; recovered: number; plan: number }[];
   digest: string;
+  caliberRules?: LegalCaliberRule[];
+}
+
+export type FirmQuadrant =
+  | 'core_main'
+  | 'high_load_low_eff'
+  | 'efficient_idle'
+  | 'low_eff_watch';
+
+export interface FirmScoringDetail {
+  region: string;
+  firstChoiceOrder: number;
+  /** 负荷 0-100 = 积压率 60% + 案件份额 40%（高分=忙，不等于好或差）。 */
+  loadScore: number;
+  backlogRate: number;
+  caseShareRate: number;
+  /** 产出 0-100 = 回款率 70% + 结清率 30%；无法计算时用积压占比反向替代并标口径降级。 */
+  outputScore: number;
+  outputDegraded: boolean;
+  /** 效率 0-100 = 两段中位天数反向百分位各 50%；单项样本 <30 条时不计入（null）。 */
+  efficiencyScore: number | null;
+  efficiencySampleCount: number;
+  /** 风险 0-100 = 超期率反向 50% + 终本率反向 50%。 */
+  riskScore: number;
+  /** 效果 = 产出×0.5 + 效率×0.3 + 风险×0.2（效率缺失时剩余权重归一）。 */
+  effectScore: number;
+  normalizedWeights: { output: number; efficiency: number; risk: number };
+  quadrant: FirmQuadrant;
+  quadrantLabel: string;
+  quadrantAction: string;
+  dispatchNotes: string[];
 }
 
 /** 律所档案：驾驶舱只用代理口径，不做律所管理。 */
@@ -558,6 +653,7 @@ export interface LegalFirmRow {
   onTimeRate: number;
   avgDays: number;
   sharePct: number;
+  scoring?: FirmScoringDetail;
 }
 
 export interface LegalFeeRow {
@@ -575,6 +671,7 @@ export interface LegalFeeRow {
 export interface LegalFirmPayload {
   firms: LegalFirmRow[];
   fees: LegalFeeRow[];
+  dispatchPolicyNotes?: string[];
   totals: {
     openCount: number;
     amount: number;
