@@ -15,6 +15,7 @@ import {
 } from '../utils/chatAttachments';
 import { FileTypeIcon } from './FileTypeIcon';
 import { OverlayScrollArea } from './OverlayScrollArea';
+import { usePopoverPresence } from '../hooks/usePopoverPresence';
 
 const TAG_TONE: Record<AttachmentFormat, string> = {
   pdf: 'bg-t-danger-soft text-t-danger border-t-danger-border',
@@ -159,6 +160,7 @@ export function ConversationFileSummary({
   onPreview: (att: PreviewableAttachment) => void;
 }) {
   const [vaultOpen, setVaultOpen] = useState(false);
+  const vaultPopover = usePopoverPresence(vaultOpen);
   const [filterFormat, setFilterFormat] = useState<'all' | AttachmentFormat>('all');
   const rootRef = useRef<HTMLDivElement>(null);
   const counts = formatCounts(files);
@@ -325,13 +327,14 @@ export function ConversationFileSummary({
       </div>
 
       {/* Anchored Grid File & Image Vault Popover */}
-      {vaultOpen && files.length > 0 && (
+      {vaultPopover.shouldRender && files.length > 0 && (
         <div
           role="dialog"
           aria-label="会话文件列表"
-          className="absolute inset-x-5 top-full mt-1.5 z-40 animate-panel-enter"
+          data-popover-state={vaultPopover.stateAttr}
+          className={`absolute inset-x-5 top-full mt-1.5 z-40 ${vaultPopover.animClass}`}
         >
-          <div className="mx-auto w-full max-w-[1080px] rounded-xl border border-t-border-strong bg-t-surface shadow-[0_14px_38px_-10px_rgba(15,23,42,0.18)] dark:shadow-[0_18px_42px_-10px_rgba(0,0,0,0.55)] overflow-hidden">
+          <div className="mx-auto w-full max-w-[1080px] rounded-2xl border border-t-border-strong/75 dark:border-white/[0.1] bg-t-surface/96 backdrop-blur-xl shadow-[0_18px_44px_-10px_rgba(15,23,42,0.18),0_4px_14px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.68),0_0_0_1px_rgba(255,255,255,0.06)] overflow-hidden">
             <div className="px-3.5 py-2 border-b border-t-border bg-t-subtle/85 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <button

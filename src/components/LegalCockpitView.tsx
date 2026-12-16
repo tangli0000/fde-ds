@@ -292,7 +292,7 @@ export default function LegalCockpitView({
                 <span>{item.label}</span>
                 {badge !== null && badge > 0 ? (
                   <span
-                    className={`font-mono tabular-nums text-[11px] ${
+                    className={`font-mono tabular-nums text-xs ${
                       active ? "text-t-accent/85" : "text-t-muted"
                     }`}
                   >
@@ -314,7 +314,7 @@ export default function LegalCockpitView({
             className="inline-flex items-center p-0.5 h-7 rounded-lg bg-t-elevated/85 border border-t-border/80 gap-0.5"
           >
             {role === "executor" ? (
-              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-[6px] bg-t-surface text-t-text text-[11px] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-[6px] bg-t-surface text-t-text text-xs font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10 whitespace-nowrap">
                 <Upload className="w-3 h-3 text-t-text-2 shrink-0" />
                 <span>{ROLE_DISPLAY.executor}</span>
               </span>
@@ -323,7 +323,7 @@ export default function LegalCockpitView({
               type="button"
               aria-pressed={role === "manager"}
               onClick={() => onSwitchRole("manager")}
-              className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-[6px] text-[11px] transition-all cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-[6px] text-xs transition-all cursor-pointer whitespace-nowrap ${
                 role === "manager"
                   ? "bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10"
                   : "text-t-text-3 hover:text-t-text font-medium"
@@ -340,7 +340,7 @@ export default function LegalCockpitView({
               type="button"
               aria-pressed={role === "approver"}
               onClick={() => onSwitchRole("approver")}
-              className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-[6px] text-[11px] transition-all cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-[6px] text-xs transition-all cursor-pointer whitespace-nowrap ${
                 role === "approver"
                   ? "bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10"
                   : "text-t-text-3 hover:text-t-text font-medium"
@@ -356,7 +356,7 @@ export default function LegalCockpitView({
           </div>
 
           {loadedAt ? (
-            <span className="hidden xl:inline text-[11px] font-mono tabular-nums text-t-muted">
+            <span className="hidden xl:inline text-xs font-mono tabular-nums text-t-muted">
               截止 {loadedAt}
             </span>
           ) : null}
@@ -364,7 +364,7 @@ export default function LegalCockpitView({
           <button
             type="button"
             onClick={exportLedger}
-            className="h-7 px-2.5 rounded-lg border border-t-border-strong/75 bg-t-surface text-[11px] font-medium text-t-text-2 hover:bg-t-elevated cursor-pointer inline-flex items-center gap-1 transition-colors"
+            className="h-7 px-2.5 rounded-lg border border-t-border-strong/75 bg-t-surface text-xs font-medium text-t-text-2 hover:bg-t-elevated cursor-pointer inline-flex items-center gap-1 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             <span>导出台账</span>
@@ -375,7 +375,7 @@ export default function LegalCockpitView({
             onClick={() => void load()}
             aria-label="刷新数据"
             title="刷新数据"
-            className="h-7 px-2.5 rounded-lg border border-t-border-strong/75 bg-t-surface text-[11px] font-medium text-t-text-2 hover:bg-t-elevated cursor-pointer inline-flex items-center gap-1 transition-colors"
+            className="h-7 px-2.5 rounded-lg border border-t-border-strong/75 bg-t-surface text-xs font-medium text-t-text-2 hover:bg-t-elevated cursor-pointer inline-flex items-center gap-1 transition-colors"
           >
             <RefreshCw className="w-3 h-3" />
             <span className="hidden sm:inline">刷新</span>

@@ -61,7 +61,7 @@ export function RisksTab({
         <button
           type="button"
           onClick={() => onTypeChange("all")}
-          className={`h-7 px-2.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
+          className={`h-7 px-2.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
             selectedType === "all"
               ? "bg-t-accent-soft text-t-accent border-t-accent-border font-semibold"
               : "bg-t-surface text-t-text-2 border-t-border hover:bg-t-elevated"
@@ -77,7 +77,7 @@ export function RisksTab({
               key={key}
               type="button"
               onClick={() => onTypeChange(key)}
-              className={`h-7 px-2.5 rounded-lg text-[11px] border cursor-pointer inline-flex items-center gap-1 transition-colors ${
+              className={`h-7 px-2.5 rounded-lg text-xs font-medium border cursor-pointer inline-flex items-center gap-1 transition-colors ${
                 active
                   ? "bg-t-accent-soft text-t-accent border-t-accent-border font-semibold"
                   : "bg-t-surface text-t-text-2 border-t-border hover:bg-t-elevated"
@@ -96,7 +96,7 @@ export function RisksTab({
             placeholder="搜索事项、说明或责任人..."
             ariaLabel="搜索风险预警"
           />
-          <span className="inline-flex items-center gap-2.5 text-[11px] text-t-muted">
+          <span className="inline-flex items-center gap-2.5 text-xs text-t-muted">
             <span className="inline-flex items-center gap-1">
               <Dot tone="danger" /> 高
             </span>
@@ -112,9 +112,9 @@ export function RisksTab({
 
       <div className="rounded-xl border border-t-border bg-t-surface overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[840px] text-[11.5px] table-fixed">
+          <table className="w-full min-w-[840px] text-xs table-fixed">
             <thead>
-              <tr className="text-[11px] text-t-text-3 bg-t-subtle/80 border-b border-t-border">
+              <tr className="text-xs text-t-text-3 font-medium bg-t-subtle/80 border-b border-t-border">
                 <th className="text-left font-medium px-3.5 py-2.5 w-[7%]">等级</th>
                 <th className="text-left font-medium px-2.5 py-2.5 w-[9%]">类型</th>
                 <th className="text-left font-medium px-2.5 py-2.5 w-[19%]">事项</th>
@@ -131,30 +131,30 @@ export function RisksTab({
                   <td className="px-3.5 py-2">
                     <ToneBadge text={risk.level} tone={levelTone(risk.level)} />
                   </td>
-                  <td className="px-2.5 py-2 text-[11px] text-t-text-2">
+                  <td className="px-2.5 py-2 text-xs text-t-text-2">
                     {RISK_LABEL[risk.type]}
                   </td>
-                  <td className="px-2.5 py-2 font-medium truncate text-t-text">{risk.subject}</td>
-                  <td className="px-2.5 py-2 text-[11px] leading-[16px] text-t-text-3">
+                  <td className="px-2.5 py-2 font-semibold truncate text-[13px] text-t-text">{risk.subject}</td>
+                  <td className="px-2.5 py-2 text-xs leading-[18px] text-t-text-3">
                     {risk.detail}
                   </td>
-                  <td className="px-2.5 py-2 text-[11px] text-t-text-2 truncate">{risk.owner}</td>
-                  <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                  <td className="px-2.5 py-2 text-xs text-t-text-2 truncate">{risk.owner}</td>
+                  <td className="px-2.5 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                     {risk.days} 天
                   </td>
-                  <td className="px-2.5 py-2 text-[11px] text-t-text-2">{risk.action}</td>
+                  <td className="px-2.5 py-2 text-xs text-t-text-2">{risk.action}</td>
                   <td className="px-3.5 py-2 text-right">
                     {risk.workflowId ? (
                       <button
                         type="button"
                         onClick={() => onOpenCase(risk.workflowId as string)}
-                        className="inline-flex items-center gap-0.5 text-[11px] font-medium text-t-accent hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-0.5 text-xs font-medium text-t-accent hover:underline cursor-pointer"
                       >
                         进入
                         <ArrowRight className="w-3 h-3" />
                       </button>
                     ) : (
-                      <span className="text-[11px] text-t-muted">—</span>
+                      <span className="text-xs text-t-muted">—</span>
                     )}
                   </td>
                 </tr>
@@ -379,7 +379,7 @@ export function FirmsTab({
                     key={firm.name}
                     onMouseEnter={() => setHoveredFirm(firm.name)}
                     onMouseLeave={() => setHoveredFirm(null)}
-                    className={`flex items-center gap-2 px-2 py-1 -mx-2 rounded-lg text-[11.5px] transition-colors cursor-default ${
+                    className={`flex items-center gap-2 px-2 py-1 -mx-2 rounded-lg text-xs transition-colors cursor-default ${
                       active ? "bg-t-elevated/80" : "hover:bg-t-subtle"
                     }`}
                   >
@@ -388,7 +388,7 @@ export function FirmsTab({
                     <span className="ml-auto font-mono tabular-nums font-semibold text-t-text">
                       {wan(firm.amount)}万
                     </span>
-                    <span className="w-10 text-right font-mono tabular-nums text-[11px] text-t-muted">
+                    <span className="w-10 text-right font-mono tabular-nums text-xs text-t-muted">
                       {firm.sharePct}%
                     </span>
                   </li>
@@ -398,7 +398,7 @@ export function FirmsTab({
           </div>
           {totals.topShare >= 50 ? (
             <div
-              className="mt-3 rounded-lg border px-3 py-2 text-[11px] font-medium"
+              className="mt-3 rounded-lg border px-3 py-2 text-xs font-medium"
               style={toneSoftStyle("warn")}
             >
               单家占比 {totals.topShare}%，超过 50% 集中度红线；新案建议分流至{" "}
@@ -412,7 +412,7 @@ export function FirmsTab({
             title="代理时效与预算消耗对比"
             hint="SLA 达标线 80% · 预算红线 100%"
             action={
-              <div className="flex items-center gap-3 text-[11px] text-t-muted">
+              <div className="flex items-center gap-3 text-xs text-t-muted">
                 <span className="inline-flex items-center gap-1">
                   <Dot tone="ok" /> SLA 达成
                 </span>
@@ -438,16 +438,16 @@ export function FirmsTab({
                   }`}
                 >
                   <div className="col-span-4 min-w-0">
-                    <div className="text-[11.5px] font-medium text-t-text truncate">
+                    <div className="text-xs font-semibold text-t-text truncate">
                       {firm.name}
                     </div>
-                    <div className="text-[10.5px] font-mono tabular-nums text-t-muted">
+                    <div className="text-xs font-mono tabular-nums text-t-muted">
                       {firm.openCount} 件 · 均期 {firm.avgDays} 天
                     </div>
                   </div>
                   <div className="col-span-8 space-y-1.5">
                     <div className="flex items-center gap-2">
-                      <span className="w-8 text-[10px] text-t-muted shrink-0">SLA</span>
+                      <span className="w-9 text-xs text-t-muted shrink-0">SLA</span>
                       <div className="relative flex-1 h-[5px] rounded-full bg-t-elevated overflow-hidden">
                         <span
                           className="block h-full rounded-full"
@@ -462,12 +462,12 @@ export function FirmsTab({
                           style={{ left: "80%" }}
                         />
                       </div>
-                      <span className="w-11 text-right text-[11px] font-mono tabular-nums text-t-text-2">
+                      <span className="w-11 text-right text-xs font-mono tabular-nums text-t-text-2">
                         {firm.onTimeRate}%
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="w-8 text-[10px] text-t-muted shrink-0">预算</span>
+                      <span className="w-9 text-xs text-t-muted shrink-0">预算</span>
                       <div className="relative flex-1 h-[5px] rounded-full bg-t-elevated overflow-hidden">
                         <span
                           className="block h-full rounded-full"
@@ -478,7 +478,7 @@ export function FirmsTab({
                         />
                       </div>
                       <span
-                        className={`w-11 text-right text-[11px] font-mono tabular-nums ${
+                        className={`w-11 text-right text-xs font-mono tabular-nums ${
                           usedPct > 100 ? "text-t-danger font-semibold" : "text-t-text-2"
                         }`}
                       >
@@ -508,7 +508,7 @@ export function FirmsTab({
               onHoverFirm={setHoveredFirm}
             />
           </div>
-          <div className="mt-2 pt-2.5 border-t border-t-border text-[11px] leading-[17px] text-t-text-3">
+          <div className="mt-2 pt-2.5 border-t border-t-border text-xs leading-[18px] text-t-text-3">
             效果 = 产出×0.5 + 效率×0.3 + 风险×0.2；负荷高仅反映忙碌度，不代表效果优劣。
           </div>
         </section>
@@ -537,8 +537,8 @@ export function FirmsTab({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                      <span className="text-[12px] font-semibold text-t-text">{firm.name}</span>
-                      <span className="text-[10.5px] font-mono text-t-muted">
+                      <span className="text-[13px] font-semibold text-t-text">{firm.name}</span>
+                      <span className="text-xs font-mono text-t-muted">
                         {s.region} · 第{s.firstChoiceOrder}志愿
                       </span>
                       {s.outputDegraded ? <ToneBadge text="口径降级" tone="warn" /> : null}
@@ -550,7 +550,7 @@ export function FirmsTab({
                       ) : null}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[11px] text-t-muted">
+                      <span className="text-xs text-t-muted">
                         效果{" "}
                         <span className="font-mono tabular-nums font-bold text-t-text">
                           {s.effectScore}
@@ -560,26 +560,26 @@ export function FirmsTab({
                     </div>
                   </div>
 
-                  <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                  <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                     <div className="rounded bg-t-surface/80 px-2 py-1 border border-t-border/60">
-                      <div className="text-[10px] text-t-muted">负荷 (忙度)</div>
+                      <div className="text-xs text-t-muted">负荷 (忙度)</div>
                       <div className="font-mono tabular-nums font-semibold text-t-text">
                         {s.loadScore}
                       </div>
                     </div>
                     <div className="rounded bg-t-surface/80 px-2 py-1 border border-t-border/60">
-                      <div className="text-[10px] text-t-muted">
+                      <div className="text-xs text-t-muted">
                         产出 ({Math.round(s.normalizedWeights.output * 100)}%)
                       </div>
                       <div className="font-mono tabular-nums font-semibold text-t-text">
                         {s.outputScore}
                         {s.outputDegraded ? (
-                          <span className="ml-1 text-[10px] font-normal text-t-warn">降级</span>
+                          <span className="ml-1 text-xs font-normal text-t-warn">降级</span>
                         ) : null}
                       </div>
                     </div>
                     <div className="rounded bg-t-surface/80 px-2 py-1 border border-t-border/60">
-                      <div className="text-[10px] text-t-muted">
+                      <div className="text-xs text-t-muted">
                         效率 ({Math.round(s.normalizedWeights.efficiency * 100)}%)
                       </div>
                       <div className="font-mono tabular-nums font-semibold text-t-text">
@@ -587,7 +587,7 @@ export function FirmsTab({
                       </div>
                     </div>
                     <div className="rounded bg-t-surface/80 px-2 py-1 border border-t-border/60">
-                      <div className="text-[10px] text-t-muted">
+                      <div className="text-xs text-t-muted">
                         风险 ({Math.round(s.normalizedWeights.risk * 100)}%)
                       </div>
                       <div className="font-mono tabular-nums font-semibold text-t-text">
@@ -597,7 +597,7 @@ export function FirmsTab({
                   </div>
 
                   {s.dispatchNotes[0] ? (
-                    <div className="mt-1.5 text-[10.5px] leading-[15px] text-t-text-3">
+                    <div className="mt-1.5 text-xs leading-[18px] text-t-text-3">
                       {s.dispatchNotes[0]}
                     </div>
                   ) : null}
@@ -606,7 +606,7 @@ export function FirmsTab({
             })}
           </div>
           {firms.dispatchPolicyNotes?.length ? (
-            <div className="mt-2.5 pt-2 border-t border-t-border space-y-0.5 text-[10.5px] leading-[15px] text-t-muted">
+            <div className="mt-2.5 pt-2 border-t border-t-border space-y-0.5 text-xs leading-[18px] text-t-muted">
               {firms.dispatchPolicyNotes.map((line) => (
                 <div key={line}>· {line}</div>
               ))}
@@ -620,7 +620,7 @@ export function FirmsTab({
           title="律所组合"
           hint={`在办标的占比 · ${firms.firms.length} 家`}
           action={
-            <span className="text-[11px] text-t-muted font-mono tabular-nums">
+            <span className="text-xs text-t-muted font-mono tabular-nums">
               最大 {firms.firms[0]?.name ?? "—"} {totals.topShare}%
             </span>
           }
@@ -636,9 +636,9 @@ export function FirmsTab({
           />
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-[11.5px] table-fixed">
+          <table className="w-full min-w-[860px] text-xs table-fixed">
             <thead>
-              <tr className="text-[11px] text-t-text-3 bg-t-subtle/80 border-y border-t-border">
+              <tr className="text-xs text-t-text-3 font-medium bg-t-subtle/80 border-y border-t-border">
                 <th className="text-left font-medium px-3 py-2.5 w-[22%]">律所 / 主办</th>
                 <th className="text-right font-medium px-2 py-2.5 w-[6%]">在办</th>
                 <th className="text-right font-medium px-2 py-2.5 w-[9%]">标的(万)</th>
@@ -663,27 +663,27 @@ export function FirmsTab({
                       <div className="min-w-0 leading-[16px]">
                         <div className="flex items-center gap-1.5">
                           <Dot tone={barTone} />
-                          <span className="font-medium truncate text-t-text">{firm.name}</span>
+                          <span className="font-semibold truncate text-[13px] text-t-text">{firm.name}</span>
                         </div>
-                        <div className="text-[10.5px] leading-[15px] text-t-muted truncate pl-3 mt-0.5">
+                        <div className="text-xs leading-[16px] text-t-muted truncate pl-3 mt-0.5">
                           {firm.partner} · {firm.feeModel}
                         </div>
                       </div>
                     </td>
-                    <td className="px-2 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                       {firm.openCount}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono tabular-nums font-medium text-t-text">
+                    <td className="px-2 py-2 text-right font-mono tabular-nums font-medium text-xs text-t-text">
                       {wan(firm.amount)}
                     </td>
                     <td
-                      className={`px-2 py-2 text-right font-mono tabular-nums ${
+                      className={`px-2 py-2 text-right font-mono tabular-nums text-xs ${
                         firm.recovered > 0 ? "text-t-ok font-medium" : "text-t-muted"
                       }`}
                     >
                       {firm.recovered > 0 ? wan(firm.recovered) : "—"}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                       {firm.feeRate}%
                     </td>
                     <td className="px-2 py-2">
@@ -693,7 +693,7 @@ export function FirmsTab({
                         label={`${firm.onTimeRate}%`}
                       />
                     </td>
-                    <td className="px-2 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                       {firm.avgDays} 天
                     </td>
                     <td className="px-2 py-2">
@@ -703,7 +703,7 @@ export function FirmsTab({
                         tone={usedPct > 100 ? "danger" : usedPct > 85 ? "warn" : "accent"}
                       />
                     </td>
-                    <td className="px-2 py-2 text-right font-mono tabular-nums font-semibold text-t-text">
+                    <td className="px-2 py-2 text-right font-mono tabular-nums font-semibold text-xs text-t-text">
                       {scoring ? scoring.effectScore : "—"}
                     </td>
                     <td className="px-3 py-2">
@@ -726,14 +726,14 @@ export function FirmsTab({
           hint={`按已发生费用排序 · ${firms.fees.length} 件`}
           action={
             !canDecide ? (
-              <span className="text-[11px] font-medium text-t-accent">费用追加需总监审批</span>
+              <span className="text-xs font-medium text-t-accent">费用追加需总监审批</span>
             ) : undefined
           }
         />
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-[11.5px] table-fixed">
+          <table className="w-full min-w-[820px] text-xs table-fixed">
             <thead>
-              <tr className="text-[11px] text-t-text-3 bg-t-subtle/80 border-y border-t-border">
+              <tr className="text-xs text-t-text-3 font-medium bg-t-subtle/80 border-y border-t-border">
                 <th className="text-left font-medium px-3 py-2.5 w-[25%]">案件 / 律所</th>
                 <th className="text-left font-medium px-2.5 py-2.5 w-[13%]">计费方式</th>
                 <th className="text-right font-medium px-2.5 py-2.5 w-[9%]">标的(万)</th>
@@ -762,32 +762,32 @@ export function FirmsTab({
                   >
                     <td className="px-3 py-2">
                       <div className="min-w-0 leading-[16px]">
-                        <div className="font-medium truncate text-t-text">{row.debtor}</div>
-                        <div className="text-[10.5px] leading-[15px] text-t-muted truncate mt-0.5">
+                        <div className="font-semibold truncate text-[13px] text-t-text">{row.debtor}</div>
+                        <div className="text-xs leading-[16px] text-t-muted truncate mt-0.5">
                           <span className="font-mono">{row.code}</span> · {row.firm}
                         </div>
                       </div>
                     </td>
-                    <td className="px-2.5 py-2 text-[11px] text-t-text-2 truncate">
+                    <td className="px-2.5 py-2 text-xs text-t-text-2 truncate">
                       {row.feeModel}
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                       {wan(row.claim)}
                     </td>
                     <td
-                      className={`px-2.5 py-2 text-right font-mono tabular-nums font-semibold ${
+                      className={`px-2.5 py-2 text-right font-mono tabular-nums text-xs font-semibold ${
                         row.status === "超支" ? "text-t-danger" : "text-t-text"
                       }`}
                     >
                       {wan(row.spent)}
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                       {wan(row.budget)}
                     </td>
                     <td className="px-2.5 py-2">
                       <Meter value={Math.min(100, usedPct)} label={`${usedPct}%`} tone={rowTone} />
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                       {ratio(row.spent, row.claim)}%
                     </td>
                     <td className="px-2.5 py-2">
@@ -795,12 +795,12 @@ export function FirmsTab({
                     </td>
                     <td className="px-3 py-2 text-right">
                       {row.workflowId ? (
-                        <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-t-accent">
+                        <span className="inline-flex items-center gap-0.5 text-xs font-medium text-t-accent">
                           工作台
                           <ArrowRight className="w-3 h-3" />
                         </span>
                       ) : (
-                        <span className="text-[11px] text-t-muted">—</span>
+                        <span className="text-xs text-t-muted">—</span>
                       )}
                     </td>
                   </tr>
@@ -925,7 +925,7 @@ export function RetroTab({
                     key={item.label}
                     onMouseEnter={() => setHoveredOutcome(item.label)}
                     onMouseLeave={() => setHoveredOutcome(null)}
-                    className={`flex items-center gap-2 px-1.5 py-0.5 -mx-1.5 rounded-md text-[11.5px] transition-colors cursor-default ${
+                    className={`flex items-center gap-2 px-1.5 py-0.5 -mx-1.5 rounded-md text-xs transition-colors cursor-default ${
                       active ? "bg-t-elevated/75" : ""
                     }`}
                   >
@@ -934,7 +934,7 @@ export function RetroTab({
                     <span className="ml-auto font-mono tabular-nums font-semibold text-t-text">
                       {item.count}
                     </span>
-                    <span className="w-10 text-right font-mono tabular-nums text-[11px] text-t-muted">
+                    <span className="w-10 text-right font-mono tabular-nums text-xs text-t-muted">
                       {ratio(item.count, retro.closedCount)}%
                     </span>
                   </li>
@@ -948,7 +948,7 @@ export function RetroTab({
             <div className="space-y-2 my-auto">
               {retro.failReasons.map((item, idx) => (
                 <div key={item.label} className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-xs">
                     <span className="text-t-text-2 truncate">{item.label}</span>
                     <span className="font-mono tabular-nums text-t-muted shrink-0 ml-2">
                       {item.count} 件
@@ -969,7 +969,7 @@ export function RetroTab({
             </div>
           </div>
 
-          <div className="mt-3 pt-2.5 text-[11px] text-t-muted border-t border-t-border">
+          <div className="mt-3 pt-2.5 text-xs text-t-muted border-t border-t-border">
             非胜诉 {retro.closedCount - retro.winCount} 件（调解{" "}
             {retro.outcomes.find((item) => item.label === "调解结案")?.count ?? 0} 件、败诉{" "}
             {retro.outcomes.find((item) => item.label === "败诉")?.count ?? 0} 件）。
@@ -988,9 +988,9 @@ export function RetroTab({
             }
           />
           <div className="overflow-x-auto flex-1">
-            <table className="w-full min-w-[640px] text-[11.5px] table-fixed">
+            <table className="w-full min-w-[640px] text-xs table-fixed">
               <thead>
-                <tr className="text-[11px] text-t-text-3 bg-t-subtle/80 border-y border-t-border">
+                <tr className="text-xs text-t-text-3 font-medium bg-t-subtle/80 border-y border-t-border">
                   <th className="text-left font-medium px-3 py-2.5 w-[27%]">条款</th>
                   <th className="text-right font-medium px-2.5 py-2.5 w-[7%]">命中</th>
                   <th className="text-right font-medium px-2.5 py-2.5 w-[10%]">影响(万)</th>
@@ -1014,16 +1014,16 @@ export function RetroTab({
                       <td className="px-3 py-2">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <Dot tone={rowTone} />
-                          <span className="truncate font-medium text-t-text">{item.clause}</span>
+                          <span className="truncate font-semibold text-[13px] text-t-text">{item.clause}</span>
                         </div>
                       </td>
-                      <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                      <td className="px-2.5 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                         {item.hitCount}
                       </td>
-                      <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                      <td className="px-2.5 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                         {wan(item.impactAmount)}
                       </td>
-                      <td className="px-2.5 py-2 text-[11px] text-t-text-2">{item.suggestion}</td>
+                      <td className="px-2.5 py-2 text-xs text-t-text-2">{item.suggestion}</td>
                       <td className="px-2.5 py-2">
                         <ToneBadge text={item.status} tone={rowTone} />
                       </td>
@@ -1032,7 +1032,7 @@ export function RetroTab({
                           type="button"
                           disabled={!canEditClauses || isBusy}
                           onClick={() => onUpdateClauseFix(item.clause, nextStatus)}
-                          className="text-[11px] font-medium text-t-accent hover:underline disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                          className="text-xs font-medium text-t-accent hover:underline disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
                         >
                           {isBusy ? "更新中..." : NEXT_CLAUSE_ACTION[item.status]}
                         </button>
@@ -1043,7 +1043,7 @@ export function RetroTab({
               </tbody>
             </table>
           </div>
-          <p className="mt-3 pt-2.5 border-t border-t-border text-[11px] text-t-muted">
+          <p className="mt-3 pt-2.5 border-t border-t-border text-xs text-t-muted">
             口径：只统计已结案且标注了缺陷的案件；影响金额按同类条款在争议案件中损失的标的合计估算。
           </p>
         </section>
@@ -1052,9 +1052,9 @@ export function RetroTab({
       <section className="rounded-xl border border-t-border bg-t-surface p-4">
         <SectionHead title="结案明细" hint={`最近结案在前 · ${retro.cases.length} 件`} />
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] text-[11.5px] table-fixed">
+          <table className="w-full min-w-[780px] text-xs table-fixed">
             <thead>
-              <tr className="text-[11px] text-t-text-3 bg-t-subtle/80 border-b border-t-border">
+              <tr className="text-xs text-t-text-3 font-medium bg-t-subtle/80 border-b border-t-border">
                 <th className="text-left font-medium px-3 py-2.5 w-[26%]">案号 / 债务人</th>
                 <th className="text-right font-medium px-2.5 py-2.5 w-[10%]">标的(万)</th>
                 <th className="text-right font-medium px-2.5 py-2.5 w-[10%]">回收(万)</th>
@@ -1070,16 +1070,16 @@ export function RetroTab({
                 return (
                   <tr key={row.code} className="hover:bg-t-elevated/45 transition-colors">
                     <td className="px-3 py-2 leading-[16px]">
-                      <div className="font-medium truncate text-t-text">{row.debtor}</div>
-                      <div className="text-[10.5px] leading-[15px] text-t-muted truncate mt-0.5">
+                      <div className="font-semibold truncate text-[13px] text-t-text">{row.debtor}</div>
+                      <div className="text-xs leading-[16px] text-t-muted truncate mt-0.5">
                         <span className="font-mono">{row.code}</span> · {row.closedAt} 结案
                       </div>
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                       {wan(row.claim)}
                     </td>
                     <td
-                      className={`px-2.5 py-2 text-right font-mono tabular-nums font-medium ${
+                      className={`px-2.5 py-2 text-right font-mono tabular-nums text-xs font-medium ${
                         rate >= 80 ? "text-t-ok" : rate > 0 ? "text-t-warn" : "text-t-danger"
                       }`}
                     >
@@ -1092,13 +1092,13 @@ export function RetroTab({
                         label={`${rate}%`}
                       />
                     </td>
-                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text-2">
+                    <td className="px-2.5 py-2 text-right font-mono tabular-nums text-xs text-t-text-2">
                       {row.durationDays} 天
                     </td>
                     <td className="px-2.5 py-2">
                       <ToneBadge text={row.outcome} tone={outcomeTone(row.outcome)} />
                     </td>
-                    <td className="px-3 py-2 text-[11px] text-t-text-2 truncate">
+                    <td className="px-3 py-2 text-xs text-t-text-2 truncate">
                       {row.failReason ??
                         (row.clauseIssues.length > 0 ? row.clauseIssues.join("、") : "—")}
                     </td>
@@ -1124,9 +1124,9 @@ export function RetroTab({
           }
         />
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-[11.5px] table-fixed">
+          <table className="w-full min-w-[820px] text-xs table-fixed">
             <thead>
-              <tr className="text-[11px] text-t-text-3 bg-t-subtle/80 border-b border-t-border">
+              <tr className="text-xs text-t-text-3 font-medium bg-t-subtle/80 border-b border-t-border">
                 <th className="text-left font-medium px-3 py-2.5 w-[11%]">日期</th>
                 <th className="text-left font-medium px-2.5 py-2.5 w-[11%]">类别</th>
                 <th className="text-left font-medium px-2.5 py-2.5 w-[25%]">对象</th>
@@ -1140,9 +1140,9 @@ export function RetroTab({
             <tbody className="divide-y divide-t-border">
               {filteredLedger.map((row, index) => (
                 <tr key={row.at + row.target + index} className="hover:bg-t-elevated/45 transition-colors">
-                  <td className="px-3 py-2 font-mono tabular-nums text-t-text-2">{row.at}</td>
-                  <td className="px-2.5 py-2 text-t-text-2">{row.kind}</td>
-                  <td className="px-2.5 py-2 truncate font-medium text-t-text">{row.target}</td>
+                  <td className="px-3 py-2 font-mono tabular-nums text-xs text-t-text-2">{row.at}</td>
+                  <td className="px-2.5 py-2 text-xs text-t-text-2">{row.kind}</td>
+                  <td className="px-2.5 py-2 truncate font-semibold text-[13px] text-t-text">{row.target}</td>
                   <td className="px-2.5 py-2">
                     <ToneBadge
                       text={row.action}
@@ -1155,14 +1155,14 @@ export function RetroTab({
                       }
                     />
                   </td>
-                  <td className="px-2.5 py-2 text-right font-mono tabular-nums text-t-text">
+                  <td className="px-2.5 py-2 text-right font-mono tabular-nums text-xs text-t-text">
                     {wan(row.amount)}
                   </td>
-                  <td className="px-2.5 py-2 text-t-text-2">{row.by}</td>
-                  <td className="px-2.5 py-2 text-[11px] text-t-muted truncate">
+                  <td className="px-2.5 py-2 text-xs text-t-text-2">{row.by}</td>
+                  <td className="px-2.5 py-2 text-xs text-t-muted truncate">
                     {row.note || "—"}
                   </td>
-                  <td className="px-3 py-2 text-[11px] font-mono text-t-muted truncate">
+                  <td className="px-3 py-2 text-xs font-mono text-t-muted truncate">
                     {row.caseCode || "—"}
                   </td>
                 </tr>

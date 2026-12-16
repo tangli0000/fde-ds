@@ -127,7 +127,7 @@ export function SectionHead({
     <div className="flex items-center gap-2 mb-3">
       <h3 className="text-[13px] font-semibold tracking-tight text-t-text leading-none">{title}</h3>
       {hint ? (
-        <span className="text-[11px] text-t-muted font-mono tabular-nums leading-none">
+        <span className="text-xs text-t-muted font-mono tabular-nums leading-none">
           {hint}
         </span>
       ) : null}
@@ -148,7 +148,7 @@ export function Dot({ tone }: { tone: CockpitTone }) {
 export function ToneBadge({ text, tone }: { text: string; tone: CockpitTone }) {
   return (
     <span
-      className="inline-flex items-center px-1.5 py-[1px] rounded-[5px] text-[11px] font-medium leading-[15px] whitespace-nowrap border"
+      className="inline-flex items-center px-2 py-[1.5px] rounded-[5px] text-xs font-medium leading-[16px] whitespace-nowrap border"
       style={toneSoftStyle(tone)}
     >
       {text}
@@ -163,7 +163,7 @@ export function EvidenceDots({ items }: { items: LegalContract["evidenceItems"] 
         <span
           key={item.name}
           title={item.name + (item.present ? " · 已齐" : " · 缺失")}
-          className={`inline-block w-[5px] h-[11px] rounded-[1.5px] transition-colors ${
+          className={`inline-block w-[5px] h-[12px] rounded-[1.5px] transition-colors ${
             item.present ? "bg-t-accent" : "bg-t-border-strong/65"
           }`}
         />
@@ -195,7 +195,7 @@ export function Meter({
           style={{ width: (clamped / 100) * width, backgroundColor: toneColor(tone) }}
         />
       </span>
-      <span className="text-[11px] font-mono tabular-nums text-t-text-2">{label ?? value}</span>
+      <span className="text-xs font-mono tabular-nums text-t-text-2">{label ?? value}</span>
     </span>
   );
 }
@@ -657,7 +657,7 @@ export function KpiCell({
 }) {
   return (
     <div className="px-4 py-3 min-w-0 flex flex-col justify-between">
-      <div className="text-[11px] font-medium text-t-text-3 leading-none">{label}</div>
+      <div className="text-xs font-medium text-t-text-3 leading-none">{label}</div>
       <div className="mt-2 flex items-baseline gap-1">
         <span
           className={`text-[21px] font-bold font-mono tabular-nums tracking-tight leading-none ${
@@ -667,10 +667,10 @@ export function KpiCell({
         >
           {value}
         </span>
-        {unit ? <span className="text-[11px] font-medium text-t-muted">{unit}</span> : null}
+        {unit ? <span className="text-xs font-medium text-t-muted">{unit}</span> : null}
       </div>
       {hint ? (
-        <div className="mt-2 text-[11px] text-t-muted font-mono tabular-nums truncate">{hint}</div>
+        <div className="mt-2 text-xs text-t-muted font-mono tabular-nums truncate">{hint}</div>
       ) : null}
       {children}
     </div>

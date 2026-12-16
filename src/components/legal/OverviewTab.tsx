@@ -792,16 +792,16 @@ export function OverviewTab({
                       <div className="flex items-center gap-1.5">
                         <Dot tone={badgeTone} />
                         <span
-                          className="text-[11px] font-semibold shrink-0"
+                          className="text-xs font-semibold shrink-0"
                           style={{ color: toneColor(badgeTone) }}
                         >
                           {DECISION_LABEL[item.kind]}
                         </span>
-                        <span className="text-[12.5px] font-medium text-t-text truncate">
+                        <span className="text-[13px] font-semibold text-t-text truncate">
                           {item.subject}
                         </span>
                       </div>
-                      <div className="text-[11px] text-t-text-3 mt-1 pl-3 leading-[16px]">
+                      <div className="text-xs text-t-text-3 mt-1 pl-3 leading-[18px]">
                         {item.reason} ·{" "}
                         <span className="font-mono tabular-nums text-t-muted">
                           已等 {item.waitingDays} 天
@@ -810,7 +810,7 @@ export function OverviewTab({
                     </div>
 
                     <div className="text-right shrink-0">
-                      <div className="text-[12.5px] font-mono tabular-nums font-semibold text-t-text">
+                      <div className="text-[13px] font-mono tabular-nums font-semibold text-t-text">
                         {wan(item.amount)}万
                       </div>
                       <button
@@ -822,7 +822,7 @@ export function OverviewTab({
                             ? onOpenContract(item.contractId)
                             : onOpenDecisionItem(item);
                         }}
-                        className="mt-1 inline-flex items-center gap-0.5 text-[11px] font-medium text-t-accent hover:underline cursor-pointer"
+                        className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-t-accent hover:underline cursor-pointer"
                       >
                         {item.contractId ? "进入准入" : canDecide ? "审批" : "查看"}
                         <ChevronRight className="w-3 h-3" />
@@ -870,16 +870,16 @@ export function OverviewTab({
                 className="rounded-lg border border-t-border bg-t-subtle/45 px-3 py-2.5 flex flex-col justify-between gap-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono text-t-muted truncate">{item.scope}</span>
+                  <span className="text-xs font-mono text-t-muted truncate">{item.scope}</span>
                   <ToneBadge
                     text={item.status}
                     tone={item.status === "已定" ? "ok" : "warn"}
                   />
                 </div>
-                <div className="text-[12px] font-semibold text-t-text leading-[16px]">
+                <div className="text-[13px] font-semibold text-t-text leading-[18px]">
                   {item.rule}
                 </div>
-                <p className="text-[10.5px] leading-[15px] text-t-text-3">{item.detail}</p>
+                <p className="text-xs leading-[18px] text-t-text-3">{item.detail}</p>
               </div>
             ))}
           </div>

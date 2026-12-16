@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { UIEventHandler } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   Check,
   CheckCircle2,
+  ChevronsDown,
   Clock,
   Copy,
   Download,
@@ -304,6 +306,27 @@ export function SuperAgentWorkspace({
   const seenMsgIdsRef = useRef<Set<string>>(new Set());
   const lastWorkflowIdRef = useRef<string>(workflow.id);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatViewportRef = useRef<HTMLDivElement | null>(null);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+
+  const handleChatScroll: UIEventHandler<HTMLDivElement> = useCallback((e) => {
+    const el = e.currentTarget;
+    const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollToBottom(distanceToBottom > 180);
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    const el = chatViewportRef.current;
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    } else {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, []);
+
+  useEffect(() => {
+    setShowScrollToBottom(false);
+  }, [workflow.id]);
 
   useEffect(() => {
     const defaults: Record<string, string> = {};
@@ -2376,11 +2399,14 @@ export function SuperAgentWorkspace({
 
       <ConversationFileSummary files={conversationFiles} onPreview={setPreviewAttachment} />
 
-      {/* Conversational Feed */}
-      <OverlayScrollArea
-        className={composerExpanded ? 'hidden' : 'flex-1'}
-        viewportClassName="px-5 py-4 bg-t-subtle"
-      >
+      {/* Conversational Feed Container */}
+      <div className={composerExpanded ? 'hidden' : 'flex-1 relative flex flex-col min-h-0'}>
+        <OverlayScrollArea
+          viewportRef={chatViewportRef}
+          onViewportScroll={handleChatScroll}
+          className="flex-1"
+          viewportClassName="px-5 py-4 bg-t-subtle"
+        >
         <div className="mx-auto w-full max-w-[1080px] space-y-5">
         {visibleMessages.length === 0 && (
           <div className="animate-message-enter">
@@ -3099,6 +3125,19 @@ export function SuperAgentWorkspace({
         <div ref={messagesEndRef} />
         </div>
       </OverlayScrollArea>
+
+        {showScrollToBottom && !composerExpanded && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            className="absolute bottom-4 right-6 z-20 w-8 h-8 rounded-lg bg-t-surface/90 backdrop-blur-xs border border-t-border/80 shadow-sm flex items-center justify-center text-t-muted hover:bg-t-elevated hover:text-t-text hover:border-t-border-strong transition-all cursor-pointer animate-message-enter"
+            title="一键回到最底部"
+            aria-label="一键回到最底部"
+          >
+            <ChevronsDown className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
 
       {/* Bottom Conversational Composer */}
       <ChatComposer
