@@ -33,6 +33,7 @@ import type {
   WorkflowStep,
 } from '../types/workflow';
 import type { PreviewableAttachment } from '../utils/chatAttachments';
+import { usePopoverPresence } from '../hooks/usePopoverPresence';
 import { AttachmentTypeIcon } from './AttachmentBits';
 
 export type AgentCardVisualVariant = 'preview_link' | 'metric_trend' | 'multi_cards' | 'timeline_list';
@@ -257,11 +258,17 @@ export function AgentReplyCard({
     nonce: number;
   } | null>(null);
   const [showDislikeModal, setShowDislikeModal] = useState(false);
+  const dislikePopover = usePopoverPresence(showDislikeModal);
   const [selectedReasons, setSelectedReasons] = useState<string[]>([]);
   const [customReason, setCustomReason] = useState('');
-  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({
+  const [popoverPos, setPopoverPos] = useState<{
+    top: number;
+    left: number;
+    placement: 'top' | 'bottom';
+  }>({
     top: 16,
     left: 16,
+    placement: 'top',
   });
   const dislikeBtnRef = useRef<HTMLButtonElement>(null);
   const dislikeModalRef = useRef<HTMLDivElement>(null);
@@ -293,7 +300,11 @@ export function AgentReplyCard({
             Math.max(margin, window.innerHeight - measuredHeight - margin)
           );
 
-      setPopoverPos({ top, left });
+      setPopoverPos({
+        top,
+        left,
+        placement: fitsAbove ? 'top' : 'bottom',
+      });
     };
 
     updatePosition();
@@ -511,15 +522,15 @@ export function AgentReplyCard({
                 onFocusStep?.(linkedStep.id);
               }
             }}
-            className="w-full rounded-xl bg-t-subtle/85 hover:bg-t-elevated/80 px-3.5 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer group/ext"
+            className="w-full rounded-xl bg-t-subtle/85 hover:bg-t-elevated/80 border border-t-border/60 px-3.5 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer group/ext"
           >
             <span className="flex items-center gap-2 min-w-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-t-accent shrink-0" />
+              <Link2 className="w-3.5 h-3.5 text-t-accent shrink-0" aria-hidden="true" />
               <span className="text-[11.5px] font-medium text-t-text truncate group-hover/ext:text-t-accent transition-colors">
                 {actionLabel}
               </span>
             </span>
-            <ExternalLink className="w-3.5 h-3.5 text-t-muted group-hover/ext:text-t-accent shrink-0 transition-colors" />
+            <ExternalLink className="w-3.5 h-3.5 text-t-muted group-hover/ext:text-t-accent shrink-0 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/ext:translate-x-[1.5px] group-hover/ext:-translate-y-[1.5px]" />
           </button>
         </div>
       );
@@ -536,7 +547,7 @@ export function AgentReplyCard({
       const gradId = `agent-spark-${message.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
       return (
-        <div className="rounded-xl bg-t-subtle/85 px-4 py-3 space-y-2">
+        <div className="rounded-xl bg-t-subtle/85 border border-t-border/60 px-4 py-3 space-y-2">
           <div className="flex items-baseline justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-t-muted truncate">
@@ -604,7 +615,7 @@ export function AgentReplyCard({
                   onFocusStep?.(item.stepId);
                 }
               }}
-              className="min-w-[152px] flex-1 rounded-xl bg-t-subtle/80 hover:bg-t-surface border border-t-border/75 hover:border-t-accent/55 p-2.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2"
+              className="min-w-[152px] flex-1 rounded-xl bg-t-subtle/80 hover:bg-t-elevated/70 border border-t-border/75 hover:border-t-accent/55 p-2.5 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2"
             >
               <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -701,7 +712,7 @@ export function AgentReplyCard({
         <button
           type="button"
           onClick={() => onFocusStep?.(linkedStep.id)}
-          className="w-full px-3.5 py-2 bg-t-surface/75 hover:bg-t-accent-soft/45 border-t border-t-border/60 flex items-center justify-between gap-2 transition-colors cursor-pointer group/more"
+          className="w-full px-3.5 py-2 bg-t-surface/85 hover:bg-t-accent-soft/45 border-t border-t-border/60 flex items-center justify-between gap-2 transition-colors cursor-pointer group/more"
         >
           <span className="flex items-center gap-2 min-w-0">
             <MapPin className="w-3.5 h-3.5 text-t-accent shrink-0" aria-hidden="true" />
@@ -709,7 +720,7 @@ export function AgentReplyCard({
               查看第 {linkedStep.index} 站详情与流转链路
             </span>
           </span>
-          <ChevronRight className="w-3.5 h-3.5 text-t-muted group-hover/more:text-t-accent shrink-0 transition-colors" />
+          <ChevronRight className="w-3.5 h-3.5 text-t-muted group-hover/more:text-t-accent shrink-0 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/more:translate-x-0.5" />
         </button>
       </div>
     );
@@ -719,10 +730,10 @@ export function AgentReplyCard({
     <div
       data-testid="agent-reply-card"
       data-card-variant={plan.variant}
-      className={`relative overflow-hidden w-full max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl rounded-tl-sm bg-t-surface border transition-all duration-300 ${
+      className={`relative overflow-hidden w-full max-w-[min(96%,660px)] @[720px]/chat:max-w-[min(92%,880px)] rounded-2xl rounded-tl-sm bg-t-surface border transition-all duration-300 ${
         isHighlighted
           ? 'border-t-accent ring-2 ring-t-accent/25 shadow-sm'
-          : 'border-t-border-strong/70 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)]'
+          : 'border-t-border-strong/75 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_8px_22px_-4px_rgba(15,23,42,0.04)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.34)]'
       }`}
     >
       {/* Top Editorial Header */}
@@ -746,11 +757,7 @@ export function AgentReplyCard({
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span
-            className={`text-[11px] font-medium whitespace-nowrap ${
-              isPausedMessage ? 'text-t-muted' : 'text-t-text-3'
-            }`}
-          >
+          <span className="text-[11px] font-medium whitespace-nowrap text-t-text-3">
             {isPausedMessage ? '已暂停' : plan.badge}
           </span>
           {onFocusStep && (
@@ -759,7 +766,7 @@ export function AgentReplyCard({
               onClick={() => onFocusStep(linkedStep.id)}
               title={`定位至第 ${linkedStep.index} 站：${linkedStep.title}`}
               aria-label={`定位至第 ${linkedStep.index} 站`}
-              className="w-6 h-6 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-accent hover:bg-t-accent-soft/65 active:scale-95 transition-all cursor-pointer"
+              className="icon-anim-btn icon-anim-external w-6 h-6 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-accent hover:bg-t-accent-soft/65 active:scale-95 transition-all cursor-pointer"
             >
               <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -768,7 +775,7 @@ export function AgentReplyCard({
       </div>
 
       {/* Main Content Area */}
-      <div className="px-4 py-3.5 space-y-3.5 text-[13px] leading-[1.65] text-t-text">
+      <div className="px-4 py-3.5 space-y-3.5 text-[13px] leading-[1.68] text-t-text">
         {message.stepSimulation && (() => {
           const simStepObj = message.stepSimulation.stepId
             ? workflow.steps.find((s) => s.id === message.stepSimulation?.stepId)
@@ -803,7 +810,7 @@ export function AgentReplyCard({
                   <button
                     type="button"
                     onClick={() => onOpenExternalStep(simStepObj)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-t-accent hover:underline whitespace-nowrap cursor-pointer"
+                    className="icon-anim-btn icon-anim-external inline-flex items-center gap-0.5 text-[11px] font-medium text-t-accent hover:underline whitespace-nowrap cursor-pointer"
                   >
                     <ExternalLink className="w-2.5 h-2.5" />
                     <span>{simStepObj.externalAction.label}</span>
@@ -831,14 +838,14 @@ export function AgentReplyCard({
         {message.actionReceipt && receiptAction && (
           <div
             data-testid="agent-action-receipt"
-            className={`rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-medium ${
+            className={`rounded-xl border px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-medium ${
               receiptAction === 'PAUSE_STEP'
-                ? 'bg-t-subtle text-t-text-2'
+                ? 'bg-t-subtle border-t-border/70 text-t-text-2'
                 : receiptAction === 'ROLLBACK_STEP'
-                ? 'bg-t-accent-soft/65 text-t-accent'
+                ? 'bg-t-accent-soft/80 border-t-accent-border/70 text-t-accent'
                 : receiptAction === 'FLAG_ANOMALY'
-                ? 'bg-t-danger-soft/85 text-t-danger'
-                : 'bg-t-ok-soft/85 text-t-ok'
+                ? 'bg-t-danger-soft/90 border-t-danger-border/70 text-t-danger'
+                : 'bg-t-ok-soft/90 border-t-ok-border/70 text-t-ok'
             }`}
           >
             <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -857,7 +864,7 @@ export function AgentReplyCard({
                 <button
                   type="button"
                   onClick={() => onFocusStep?.(currentStation.id)}
-                  className="text-[11px] font-semibold hover:underline inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                  className="icon-anim-btn icon-anim-external text-[11px] font-semibold hover:underline inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
                 >
                   <span>定位站点</span>
                   <ArrowUpRight className="w-3 h-3" />
@@ -870,7 +877,7 @@ export function AgentReplyCard({
         {message.pausedTrace && (
           <div
             data-testid="agent-paused-trace"
-            className="rounded-xl bg-t-subtle/85 px-3.5 py-2.5 space-y-1.5 text-[11.5px] text-t-text-2"
+            className="rounded-xl bg-t-subtle/85 border border-t-border/60 px-3.5 py-2.5 space-y-1.5 text-[11.5px] text-t-text-2"
           >
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <span className="inline-flex items-center gap-1 font-semibold text-t-text">
@@ -915,10 +922,7 @@ export function AgentReplyCard({
                 {artifactCount} 份关联材料
               </span>
               <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 font-mono text-t-text-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-t-accent" />
-                v1
-              </span>
+              <span className="font-mono text-t-text-2">v1</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">思考了 {plan.thinkingSeconds} 秒</span>
               <button
@@ -936,7 +940,7 @@ export function AgentReplyCard({
               <button
                 type="button"
                 onClick={() => onFocusStep(linkedStep.id)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 active:scale-[0.97] transition-all cursor-pointer shrink-0 whitespace-nowrap"
+                className="icon-anim-btn icon-anim-dashboard inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 active:scale-[0.97] transition-all cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <LayoutGrid className="w-3 h-3" aria-hidden="true" />
                 <span>定位第 {linkedStep.index} 站</span>
@@ -1070,7 +1074,7 @@ export function AgentReplyCard({
         </>
       )}
 
-      {showDislikeModal &&
+      {dislikePopover.shouldRender &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
@@ -1078,8 +1082,11 @@ export function AgentReplyCard({
             role="dialog"
             aria-label="请选择不满意的原因"
             data-testid="agent-dislike-popover"
+            data-popover-state={dislikePopover.stateAttr}
             style={{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px` }}
-            className="fixed z-[9999] w-[320px] rounded-2xl bg-t-surface border border-t-border shadow-2xl p-4 space-y-3 animate-panel-enter"
+            className={`fixed z-[9999] w-[320px] rounded-2xl bg-t-surface/96 backdrop-blur-xl border border-t-border-strong/75 dark:border-white/[0.1] shadow-[0_18px_44px_-10px_rgba(15,23,42,0.22),0_4px_14px_-2px_rgba(15,23,42,0.08)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.06)] p-4 space-y-3 ${
+              popoverPos.placement === 'top' ? 'origin-bottom' : 'origin-top'
+            } ${dislikePopover.animClass}`}
           >
             <div className="flex items-center justify-between pb-2 border-b border-t-border">
               <span className="text-xs font-bold text-t-text">请选择不满意的原因</span>
@@ -1087,7 +1094,7 @@ export function AgentReplyCard({
                 type="button"
                 aria-label="关闭反馈弹窗"
                 onClick={() => setShowDislikeModal(false)}
-                className="p-1 rounded-lg text-t-muted hover:text-t-text hover:bg-t-elevated cursor-pointer"
+                className="icon-anim-btn icon-anim-close p-1 rounded-lg text-t-muted hover:text-t-text hover:bg-t-elevated cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>

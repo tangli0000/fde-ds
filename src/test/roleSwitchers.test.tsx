@@ -63,16 +63,25 @@ it('syncs role state cleanly across workbench header, avatar popover, and legal 
 
     const userDialog = container.querySelector('[role="dialog"][aria-label="当前用户信息"]') as HTMLElement | null;
     expect(userDialog).not.toBeNull();
+    expect(userDialog?.getAttribute('data-popover-state')).toBe('open');
+    expect(userDialog?.className).toContain('animate-rail-card-enter');
+    expect(userDialog?.className).toContain('lg:origin-bottom-left');
     const avatarRoleGroup = userDialog?.querySelector('[role="group"][aria-label="切换演示身份"]');
     expect(avatarRoleGroup).not.toBeNull();
     const avatarButtons = Array.from(avatarRoleGroup?.querySelectorAll('button') ?? []);
     expect(avatarButtons.map((b) => b.textContent)).toEqual(['管理者', '执行者', '审批人']);
     expect(avatarButtons[0].getAttribute('aria-pressed')).toBe('true');
 
-    // Switch to executor via avatar popover
+    // Switch to executor via avatar popover — triggers smooth closing animation before unmount
     act(() => {
       avatarButtons[1].click();
     });
+    expect(userDialog?.getAttribute('data-popover-state')).toBe('closing');
+    expect(userDialog?.className).toContain('animate-rail-card-exit');
+    await waitFor(
+      () => container.querySelector('[role="dialog"][aria-label="当前用户信息"]') === null,
+      'user popover unmounted after exit animation'
+    );
     await waitFor(
       () =>
         container.querySelector('[data-role-tab="executor"]')?.getAttribute('aria-selected') === 'true',

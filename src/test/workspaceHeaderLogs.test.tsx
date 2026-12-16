@@ -160,10 +160,24 @@ describe('SuperAgentWorkspace header controls, subtle alert bar, and anchored lo
     expect(logDialog?.textContent).toContain('第 12 条催办与流转记录');
     expect(logDialog?.textContent).not.toContain('第 1 条催办与流转记录');
 
-    // Escape closes the anchored log drawer cleanly
+    // Escape closes the anchored log drawer cleanly with smooth exit transition
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
+    expect(
+      container
+        .querySelector('[role="dialog"][aria-label="流程流转日志"]')
+        ?.getAttribute('data-popover-state')
+    ).toBe('closing');
+    for (
+      let i = 0;
+      i < 20 && container.querySelector('[role="dialog"][aria-label="流程流转日志"]') !== null;
+      i += 1
+    ) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    }
     expect(container.querySelector('[role="dialog"][aria-label="流程流转日志"]')).toBeNull();
 
     await act(async () => root.unmount());

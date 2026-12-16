@@ -314,3 +314,184 @@ it('surfaces actionReceipt, pausedTrace, and embedded actionCardNode prominently
   cTailContainer.remove();
 });
 
+it('renders white bg-t-surface card for Agent while distinguishing me (cta) and colleague (elevated) bubbles in Left-3', async () => {
+  const wf = makeWorkflow('agent-ledger');
+  const rWhiteCard = renderCard(wf, {
+    id: 'm-white-card',
+    role: 'agent',
+    timestamp: '21:35',
+    content: '回款拆账核验无误。',
+  });
+  const card = rWhiteCard.container.querySelector('[data-testid="agent-reply-card"]') as HTMLElement;
+  expect(card.className).toContain('bg-t-surface');
+  expect(card.className).toContain('rounded-2xl');
+  // Inner generative metric block sits on bg-t-subtle inside the white Agent card
+  const metricSurface = card.querySelector('.bg-t-subtle\\/85');
+  expect(metricSurface).not.toBeNull();
+  await act(async () => rWhiteCard.root.unmount());
+  rWhiteCard.container.remove();
+
+  // Mount App to verify 3-way speaker differentiation in Left-3 (me vs colleague vs agent)
+  const { default: App } = await import('../App');
+  if (!window.requestAnimationFrame) {
+    window.requestAnimationFrame = (cb: FrameRequestCallback) =>
+      window.setTimeout(() => cb(Date.now()), 16);
+    window.cancelAnimationFrame = (id: number) => window.clearTimeout(id);
+  }
+  if (!HTMLElement.prototype.scrollIntoView) {
+    HTMLElement.prototype.scrollIntoView = () => {};
+  }
+  if (!('ResizeObserver' in window)) {
+    class NoopResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    Object.defineProperty(window, 'ResizeObserver', {
+      writable: true,
+      value: NoopResizeObserver,
+    });
+  }
+
+  window.localStorage.clear();
+  window.history.replaceState({}, '', '/');
+  const appContainer = document.createElement('div');
+  document.body.appendChild(appContainer);
+  const appRoot = createRoot(appContainer);
+
+  await act(async () => {
+    appRoot.render(<App />);
+  });
+
+  for (
+    let i = 0;
+    i < 50 &&
+    !appContainer.querySelector('[aria-label="SuperAgent 视角工作台"] [data-message-id]');
+    i += 1
+  ) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+  }
+
+  const chatPane = appContainer.querySelector('[aria-label="SuperAgent 视角工作台"]') as HTMLElement;
+  const colleagueTurn = chatPane.querySelector('[data-speaker-kind="colleague"]') as HTMLElement | null;
+  const agentTurn = chatPane.querySelector('[data-speaker-kind="agent"]') as HTMLElement | null;
+  expect(colleagueTurn).not.toBeNull();
+  expect(agentTurn).not.toBeNull();
+
+  const colleagueBubble = colleagueTurn?.querySelector(
+    '[data-testid="colleague-message-bubble"]'
+  ) as HTMLElement | null;
+  expect(colleagueBubble).not.toBeNull();
+  expect(colleagueBubble?.className).toContain('bg-t-elevated');
+  expect(colleagueBubble?.className).toContain('rounded-2xl');
+  expect(
+    colleagueTurn?.querySelector('[data-testid="message-header-timestamp"]')
+  ).not.toBeNull();
+  expect(
+    colleagueBubble?.querySelector('[data-testid="message-bubble-timestamp"]')
+  ).toBeNull();
+
+  const agentCard = agentTurn?.querySelector('[data-testid="agent-reply-card"]') as HTMLElement | null;
+  expect(agentCard).not.toBeNull();
+  expect(agentCard?.className).toContain('bg-t-surface');
+  expect(agentCard?.className).toContain('rounded-2xl');
+  expect(agentTurn?.textContent).toContain('SuperAgent');
+
+  // Switch to executor so "me" (executor) turns are also present in the thread
+  const executorTab = appContainer.querySelector('[data-role-tab="executor"]') as HTMLElement | null;
+  await act(async () => {
+    executorTab?.click();
+  });
+  for (
+    let i = 0;
+    i < 50 && !chatPane.querySelector('[data-speaker-kind="me"]');
+    i += 1
+  ) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+  }
+  const meTurn = chatPane.querySelector('[data-speaker-kind="me"]') as HTMLElement | null;
+  expect(meTurn).not.toBeNull();
+  expect(meTurn?.className).toContain('items-end');
+  expect(meTurn?.querySelector('.bg-t-cta')).not.toBeNull();
+  expect(meTurn?.querySelector('[data-testid="message-header-timestamp"]')).not.toBeNull();
+  expect(meTurn?.querySelector('[data-testid="message-bubble-timestamp"]')).toBeNull();
+  const meId = meTurn?.getAttribute('data-message-id');
+
+  // Switch back to manager (same wf-0918 workflow): previous "me" message flips to left-aligned colleague neutral bubble
+  const managerTab = appContainer.querySelector('[data-role-tab="manager"]') as HTMLElement | null;
+  await act(async () => {
+    managerTab?.click();
+  });
+  for (
+    let i = 0;
+    i < 50 &&
+    appContainer
+      .querySelector(`[data-message-id="${meId}"]`)
+      ?.getAttribute('data-speaker-kind') !== 'colleague';
+    i += 1
+  ) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+  }
+  const flippedTurn = chatPane.querySelector(`[data-message-id="${meId}"]`) as HTMLElement | null;
+  expect(flippedTurn?.getAttribute('data-speaker-kind')).toBe('colleague');
+  expect(flippedTurn?.querySelector('[data-testid="colleague-message-bubble"]')).not.toBeNull();
+
+  await act(async () => appRoot.unmount());
+  appContainer.remove();
+});
+
+it('highlights clickable @person mentions and 第 X 站 anchors and focuses target station on click', async () => {
+  const { FormattedText } = await import('../components/FormattedText');
+  const onFocusStep = vi.fn();
+
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+
+  act(() => {
+    root.render(
+      <FormattedText
+        text="请 @陈岚 在第 3 站完成审批，抄送 ops@example.com。"
+        onFocusStep={onFocusStep}
+        resolveStationAnchor={(idx) =>
+          idx === 3 ? { stepId: 's3', label: '定位第 3 站' } : undefined
+        }
+        resolveMentionAnchor={(name) =>
+          name === '陈岚' ? { stepId: 's3', label: '定位 @陈岚' } : undefined
+        }
+      />
+    );
+  });
+
+  const mentionBtn = container.querySelector(
+    'button[data-anchor-type="mention"]'
+  ) as HTMLButtonElement | null;
+  const stationBtn = container.querySelector(
+    'button[data-anchor-type="station"]'
+  ) as HTMLButtonElement | null;
+
+  expect(mentionBtn?.textContent).toBe('@陈岚');
+  expect(stationBtn?.textContent).toBe('第 3 站');
+  // Email address should NOT be parsed as a @mention anchor
+  expect(container.querySelectorAll('[data-anchor-type="mention"]')).toHaveLength(1);
+
+  await act(async () => {
+    mentionBtn?.click();
+    stationBtn?.click();
+  });
+
+  expect(onFocusStep).toHaveBeenCalledTimes(2);
+  expect(onFocusStep).toHaveBeenNthCalledWith(1, 's3');
+  expect(onFocusStep).toHaveBeenNthCalledWith(2, 's3');
+
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+

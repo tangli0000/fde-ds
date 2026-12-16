@@ -501,7 +501,7 @@ export function WorkflowGanttPanel({
       {isFullMode ? (
         <div className="shrink-0 bg-t-surface border-b border-t-border">
           <div className="grid grid-cols-2 @[430px]/gantt:grid-cols-3 @[720px]/gantt:grid-cols-5 bg-t-border gap-px">
-            <div className="bg-t-surface px-3.5 py-2 min-w-0">
+            <div className="bg-t-surface px-3.5 py-2 min-w-0 transition-colors duration-200 hover:bg-t-subtle/60">
               <div className="text-[11px] text-t-muted truncate">累计 / 预计工期</div>
               <div className="mt-0.5 flex items-baseline gap-1 font-mono tabular-nums min-w-0">
                 <span className="text-[16px] font-bold text-t-text leading-tight shrink-0">
@@ -513,7 +513,7 @@ export function WorkflowGanttPanel({
               </div>
             </div>
 
-            <div className="bg-t-surface px-3.5 py-2 min-w-0">
+            <div className="bg-t-surface px-3.5 py-2 min-w-0 transition-colors duration-200 hover:bg-t-subtle/60">
               <div className="text-[11px] text-t-muted truncate">过站进度</div>
               <div className="mt-0.5 flex items-baseline gap-1.5 font-mono tabular-nums min-w-0">
                 <span className="text-[16px] font-bold text-t-text leading-tight shrink-0">
@@ -525,23 +525,47 @@ export function WorkflowGanttPanel({
               </div>
             </div>
 
-            <div className="bg-t-surface px-3.5 py-2 min-w-0">
-              <div className="text-[11px] text-t-muted truncate">超期预警</div>
-              <div className="mt-0.5 flex items-baseline gap-1.5 font-mono tabular-nums min-w-0">
-                <span
-                  className={`text-[16px] font-bold leading-tight shrink-0 ${
-                    schedule.overrunCount > 0 ? 'text-t-danger' : 'text-t-ok'
-                  }`}
-                >
-                  {schedule.overrunCount}
-                </span>
-                <span className="text-[11px] text-t-muted truncate">
-                  {schedule.overrunCount > 0 ? '站超期' : '全线受控'}
-                </span>
+            {schedule.overrunCount > 0 ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setStatusFilter((prev) => (prev === 'attention' ? 'all' : 'attention'))
+                }
+                aria-pressed={statusFilter === 'attention'}
+                title={
+                  statusFilter === 'attention'
+                    ? '点击恢复查看全部节点'
+                    : '点击仅看进行与异常节点'
+                }
+                className={`silky-hover-card px-3.5 py-2 min-w-0 text-left cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-t-accent ${
+                  statusFilter === 'attention' ? 'bg-t-danger-soft/45' : 'bg-t-surface'
+                }`}
+              >
+                <div className="silky-hover-card-inner min-w-0">
+                  <div className="text-[11px] text-t-muted truncate">超期预警</div>
+                  <div className="mt-0.5 flex items-baseline gap-1.5 font-mono tabular-nums min-w-0">
+                    <span className="text-[16px] font-bold leading-tight shrink-0 text-t-danger">
+                      {schedule.overrunCount}
+                    </span>
+                    <span className="text-[11px] text-t-muted truncate">
+                      {statusFilter === 'attention' ? '站超期 · 已筛选' : '站超期'}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            ) : (
+              <div className="bg-t-surface px-3.5 py-2 min-w-0 transition-colors duration-200 hover:bg-t-subtle/60">
+                <div className="text-[11px] text-t-muted truncate">超期预警</div>
+                <div className="mt-0.5 flex items-baseline gap-1.5 font-mono tabular-nums min-w-0">
+                  <span className="text-[16px] font-bold leading-tight shrink-0 text-t-ok">
+                    {schedule.overrunCount}
+                  </span>
+                  <span className="text-[11px] text-t-muted truncate">全线受控</span>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="bg-t-surface px-3.5 py-2 min-w-0">
+            <div className="bg-t-surface px-3.5 py-2 min-w-0 transition-colors duration-200 hover:bg-t-subtle/60">
               <div className="text-[11px] text-t-muted truncate">并发路数</div>
               <div className="mt-0.5 flex items-baseline gap-1.5 font-mono tabular-nums min-w-0">
                 <span className="text-[16px] font-bold text-t-text leading-tight shrink-0">
@@ -553,25 +577,32 @@ export function WorkflowGanttPanel({
               </div>
             </div>
 
-            <div className="bg-t-surface px-3.5 py-2 min-w-0 col-span-2 @[430px]/gantt:col-span-2 @[720px]/gantt:col-span-1">
-              <div className="text-[11px] text-t-muted truncate">最慢节点</div>
+            <div className="bg-t-surface min-w-0 col-span-2 @[430px]/gantt:col-span-2 @[720px]/gantt:col-span-1 flex">
               {schedule.slowestRow ? (
                 <button
                   type="button"
                   onClick={() => onSelectStep(schedule.slowestRow!.step)}
                   title={`定位到第 ${schedule.slowestRow.step.index} 站：${schedule.slowestRow.step.title}`}
-                  className="mt-0.5 flex items-baseline gap-1.5 w-full text-left group cursor-pointer min-w-0"
+                  className="silky-hover-card flex-1 px-3.5 py-2 text-left group cursor-pointer min-w-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-t-accent"
                 >
-                  <span className="text-[15px] font-bold font-mono tabular-nums text-t-warn group-hover:underline shrink-0">
-                    {formatCompactDuration(schedule.slowestRow.displaySpanHours, unit)}
-                  </span>
-                  <span className="text-[11px] text-t-text-2 truncate group-hover:text-t-accent transition-colors min-w-0">
-                    {String(schedule.slowestRow.step.index).padStart(2, '0')}{' '}
-                    {schedule.slowestRow.step.title}
-                  </span>
+                  <div className="silky-hover-card-inner min-w-0">
+                    <div className="text-[11px] text-t-muted truncate">最慢节点</div>
+                    <div className="mt-0.5 flex items-baseline gap-1.5 w-full min-w-0">
+                      <span className="text-[15px] font-bold font-mono tabular-nums text-t-warn group-hover:underline shrink-0">
+                        {formatCompactDuration(schedule.slowestRow.displaySpanHours, unit)}
+                      </span>
+                      <span className="text-[11px] text-t-text-2 truncate group-hover:text-t-accent transition-colors min-w-0">
+                        {String(schedule.slowestRow.step.index).padStart(2, '0')}{' '}
+                        {schedule.slowestRow.step.title}
+                      </span>
+                    </div>
+                  </div>
                 </button>
               ) : (
-                <div className="mt-0.5 text-[15px] font-mono text-t-muted">—</div>
+                <div className="px-3.5 py-2 min-w-0">
+                  <div className="text-[11px] text-t-muted truncate">最慢节点</div>
+                  <div className="mt-0.5 text-[15px] font-mono text-t-muted">—</div>
+                </div>
               )}
             </div>
           </div>
@@ -594,7 +625,7 @@ export function WorkflowGanttPanel({
                     type="button"
                     aria-label="清空搜索"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-t-muted hover:text-t-text cursor-pointer"
+                    className="icon-anim-btn icon-anim-close absolute right-2 top-1/2 -translate-y-1/2 text-t-muted hover:text-t-text cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -605,10 +636,10 @@ export function WorkflowGanttPanel({
                 <button
                   type="button"
                   onClick={() => setStatusFilter('all')}
-                  className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors whitespace-nowrap ${
+                  className={`px-2 py-0.5 rounded-md cursor-pointer transition-all duration-200 active:scale-[0.97] whitespace-nowrap ${
                     statusFilter === 'all'
                       ? 'bg-t-surface text-t-text font-semibold shadow-2xs'
-                      : 'text-t-muted hover:text-t-text font-normal'
+                      : 'text-t-muted hover:text-t-text hover:bg-t-surface/50 font-normal'
                   }`}
                 >
                   全部 {schedule.rows.length}
@@ -616,10 +647,10 @@ export function WorkflowGanttPanel({
                 <button
                   type="button"
                   onClick={() => setStatusFilter('attention')}
-                  className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors whitespace-nowrap ${
+                  className={`px-2 py-0.5 rounded-md cursor-pointer transition-all duration-200 active:scale-[0.97] whitespace-nowrap ${
                     statusFilter === 'attention'
                       ? 'bg-t-surface text-t-text font-semibold shadow-2xs'
-                      : 'text-t-muted hover:text-t-text font-normal'
+                      : 'text-t-muted hover:text-t-text hover:bg-t-surface/50 font-normal'
                   }`}
                 >
                   进行·异常
@@ -632,10 +663,10 @@ export function WorkflowGanttPanel({
                 <button
                   type="button"
                   onClick={() => setUnit('h')}
-                  className={`px-2 py-0.5 rounded-md font-mono cursor-pointer transition-colors ${
+                  className={`px-2 py-0.5 rounded-md font-mono cursor-pointer transition-all duration-200 active:scale-[0.97] ${
                     unit === 'h'
                       ? 'bg-t-surface text-t-text font-semibold shadow-2xs'
-                      : 'text-t-muted font-normal hover:text-t-text'
+                      : 'text-t-muted font-normal hover:text-t-text hover:bg-t-surface/50'
                   }`}
                 >
                   小时
@@ -643,10 +674,10 @@ export function WorkflowGanttPanel({
                 <button
                   type="button"
                   onClick={() => setUnit('d')}
-                  className={`px-2 py-0.5 rounded-md font-mono cursor-pointer transition-colors ${
+                  className={`px-2 py-0.5 rounded-md font-mono cursor-pointer transition-all duration-200 active:scale-[0.97] ${
                     unit === 'd'
                       ? 'bg-t-surface text-t-text font-semibold shadow-2xs'
-                      : 'text-t-muted font-normal hover:text-t-text'
+                      : 'text-t-muted font-normal hover:text-t-text hover:bg-t-surface/50'
                   }`}
                 >
                   天
@@ -660,16 +691,18 @@ export function WorkflowGanttPanel({
           <button
             type="button"
             onClick={onToggleOpen}
-            className="flex items-center gap-2 min-w-0 text-left cursor-pointer group"
+            className="silky-hover-card -ml-1.5 px-1.5 py-1 rounded-lg flex items-center gap-2 min-w-0 text-left cursor-pointer group"
           >
-            <CalendarRange className="w-3.5 h-3.5 text-t-accent shrink-0" />
-            <span className="text-xs font-semibold text-t-text group-hover:text-t-accent transition-colors whitespace-nowrap">
-              工期甘特图
-            </span>
-            <span className="text-[11px] font-mono tabular-nums text-t-muted truncate">
-              {completedSteps}/{steps.length} 站 · 累计{' '}
-              {formatCompactDuration(schedule.totalActualHours, unit)} / 预计工期{' '}
-              {formatCompactDuration(schedule.totalPlannedHours, unit)}
+            <CalendarRange className="w-3.5 h-3.5 text-t-accent shrink-0 transition-transform duration-200 group-hover:scale-110" />
+            <span className="silky-hover-card-inner flex items-center gap-2 min-w-0">
+              <span className="text-xs font-semibold text-t-text group-hover:text-t-accent transition-colors whitespace-nowrap">
+                工期甘特图
+              </span>
+              <span className="text-[11px] font-mono tabular-nums text-t-muted truncate">
+                {completedSteps}/{steps.length} 站 · 累计{' '}
+                {formatCompactDuration(schedule.totalActualHours, unit)} / 预计工期{' '}
+                {formatCompactDuration(schedule.totalPlannedHours, unit)}
+              </span>
             </span>
           </button>
 
@@ -679,10 +712,10 @@ export function WorkflowGanttPanel({
                 <button
                   type="button"
                   onClick={() => setUnit('h')}
-                  className={`px-1.5 py-0.5 rounded font-mono cursor-pointer transition-colors ${
+                  className={`px-1.5 py-0.5 rounded font-mono cursor-pointer transition-all duration-200 active:scale-[0.97] ${
                     unit === 'h'
                       ? 'bg-t-surface text-t-text font-semibold shadow-2xs'
-                      : 'text-t-muted font-normal hover:text-t-text'
+                      : 'text-t-muted font-normal hover:text-t-text hover:bg-t-surface/50'
                   }`}
                 >
                   小时
@@ -690,10 +723,10 @@ export function WorkflowGanttPanel({
                 <button
                   type="button"
                   onClick={() => setUnit('d')}
-                  className={`px-1.5 py-0.5 rounded font-mono cursor-pointer transition-colors ${
+                  className={`px-1.5 py-0.5 rounded font-mono cursor-pointer transition-all duration-200 active:scale-[0.97] ${
                     unit === 'd'
                       ? 'bg-t-surface text-t-text font-semibold shadow-2xs'
-                      : 'text-t-muted font-normal hover:text-t-text'
+                      : 'text-t-muted font-normal hover:text-t-text hover:bg-t-surface/50'
                   }`}
                 >
                   天
@@ -705,7 +738,9 @@ export function WorkflowGanttPanel({
               type="button"
               onClick={onToggleOpen}
               aria-expanded={isOpen}
-              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-normal text-t-text-2 hover:text-t-text hover:bg-t-elevated rounded transition-colors cursor-pointer whitespace-nowrap"
+              className={`silky-hover-card icon-anim-btn ${
+                isOpen ? 'icon-anim-chevron-down' : 'icon-anim-chevron-up'
+              } inline-flex items-center gap-1 px-2 py-1 text-[11px] font-normal text-t-text-2 hover:text-t-text rounded-md cursor-pointer whitespace-nowrap`}
             >
               <span>{isOpen ? '收起' : '展开'}</span>
               {isOpen ? (
@@ -785,14 +820,16 @@ export function WorkflowGanttPanel({
 
               {/* Master Rollup Summary Row (Trace Parent Span) */}
               {schedule.rows.length > 0 && (
-                <div className="flex items-center h-10 bg-t-subtle/40 border-b border-t-border text-xs">
+                <div className="flex items-center h-10 bg-t-subtle/40 hover:bg-t-subtle/80 transition-colors duration-200 border-b border-t-border text-xs">
                   <div className="w-[172px] @[540px]/gantt:w-[208px] @[760px]/gantt:w-[244px] shrink-0 px-2.5 h-full border-r border-t-border flex items-center gap-1.5 min-w-0">
                     <button
                       type="button"
                       onClick={() => setTreeExpanded((v) => !v)}
                       aria-expanded={treeExpanded}
                       aria-label={treeExpanded ? '折叠子步骤' : '展开子步骤'}
-                      className="p-0.5 rounded text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer shrink-0"
+                      className={`icon-anim-btn ${
+                        treeExpanded ? 'icon-anim-chevron-up' : 'icon-anim-arrow-right'
+                      } p-0.5 rounded text-t-muted hover:text-t-text hover:bg-t-elevated active:scale-90 transition-all duration-150 cursor-pointer shrink-0`}
                     >
                       {treeExpanded ? (
                         <ChevronDown className="w-3.5 h-3.5" />
@@ -827,7 +864,7 @@ export function WorkflowGanttPanel({
                           <>
                             <div
                               style={{ width: `${rawSpanPct}%` }}
-                              className="relative h-3.5 rounded-full bg-t-elevated/95 border border-t-border-strong/75 overflow-hidden"
+                              className="relative h-3.5 rounded-full bg-t-elevated/95 border border-t-border-strong/75 overflow-hidden transition-colors duration-200 hover:border-t-border-strong"
                             >
                               {schedule.rows.map((r) => {
                                 const segLeft =
@@ -839,16 +876,37 @@ export function WorkflowGanttPanel({
                                 );
                                 const isDoneOrActive =
                                   r.step.status === 'completed' || isWorkingStatus(r.step.status);
+                                const isHoveredSeg = hoveredRow?.step.id === r.step.id;
+                                const hasAnyHover = hoveredRow !== null;
+                                const baseOpacity = isDoneOrActive ? 0.92 : 0.34;
                                 return (
-                                  <span
+                                  <button
                                     key={r.step.id}
+                                    type="button"
+                                    tabIndex={-1}
+                                    aria-label={`定位到第 ${r.step.index} 站 ${r.step.title}`}
+                                    onMouseEnter={() => setHoveredRow(r)}
+                                    onMouseLeave={() =>
+                                      setHoveredRow((curr) =>
+                                        curr?.step.id === r.step.id ? null : curr
+                                      )
+                                    }
+                                    onClick={() => onSelectStep(r.step)}
                                     style={{
                                       left: `${Math.min(98.5, segLeft)}%`,
                                       width: `${Math.min(100 - segLeft, segSpan)}%`,
                                       backgroundColor: r.barColor,
-                                      opacity: isDoneOrActive ? 0.92 : 0.3,
+                                      opacity: isHoveredSeg
+                                        ? 1
+                                        : hasAnyHover
+                                        ? isDoneOrActive
+                                          ? 0.32
+                                          : 0.16
+                                        : baseOpacity,
+                                      transform: isHoveredSeg ? 'scaleY(1.25)' : 'scaleY(1)',
+                                      filter: isHoveredSeg ? 'brightness(1.08)' : undefined,
                                     }}
-                                    className="absolute inset-y-0 rounded-full"
+                                    className="gantt-rollup-seg absolute inset-y-0 rounded-full cursor-pointer focus:outline-none"
                                   />
                                 );
                               })}
@@ -910,6 +968,8 @@ export function WorkflowGanttPanel({
                           : formatCompactDuration(row.actualHours, unit)
                         : formatCompactDuration(row.expectedHours, unit);
 
+                    const isRowHovered = hoveredRow?.step.id === row.step.id;
+
                     return (
                       <div
                         key={row.step.id}
@@ -918,6 +978,8 @@ export function WorkflowGanttPanel({
                         onMouseLeave={() =>
                           setHoveredRow((curr) => (curr?.step.id === row.step.id ? null : curr))
                         }
+                        data-active={isActiveRow ? 'true' : undefined}
+                        data-hovered={isRowHovered ? 'true' : undefined}
                         role="button"
                         tabIndex={0}
                         onKeyDown={(e) => {
@@ -926,35 +988,41 @@ export function WorkflowGanttPanel({
                             onSelectStep(row.step);
                           }
                         }}
-                        className={`group flex items-center ${
+                        className={`gantt-trace-row group flex items-center ${
                           isFullMode ? 'h-9' : 'h-7'
-                        } text-xs transition-colors cursor-pointer ${
-                          isActiveRow
-                            ? 'bg-t-accent-soft/85'
-                            : 'hover:bg-t-subtle/80'
+                        } text-xs cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-t-accent ${
+                          isActiveRow ? 'bg-t-accent-soft/85' : ''
                         }`}
                       >
                         {/* Left Tree Column (clean stem + semantic dot, zero cluttered icon boxes) */}
                         <div className="w-[172px] @[540px]/gantt:w-[208px] @[760px]/gantt:w-[244px] shrink-0 pl-3.5 pr-2.5 h-full border-r border-t-border flex items-center justify-between gap-1.5 min-w-0">
-                          <div className="flex items-center gap-2 pl-2.5 border-l border-t-border/80 min-w-0 h-full">
+                          <div className="gantt-trace-row-inner flex items-center gap-2 pl-2.5 border-l border-t-border/80 min-w-0 h-full">
                             <span
                               aria-hidden="true"
-                              className="w-1.5 h-1.5 rounded-full shrink-0"
-                              style={{ backgroundColor: row.barColor }}
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 transition-transform duration-200 ${
+                                isRowHovered ? 'scale-125' : 'group-hover:scale-125'
+                              }`}
+                              style={{
+                                backgroundColor: row.barColor,
+                                boxShadow:
+                                  isRowHovered || isActiveRow
+                                    ? `0 0 0 3px color-mix(in srgb, ${row.barColor} 22%, transparent)`
+                                    : undefined,
+                              }}
                             />
                             <span
-                              className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                              className={`font-mono text-[11px] tabular-nums shrink-0 transition-colors duration-200 ${
                                 isBlocked
                                   ? 'text-t-danger font-semibold'
                                   : isActiveRow
                                   ? 'text-t-accent font-semibold'
-                                  : 'text-t-muted'
+                                  : 'text-t-muted group-hover:text-t-text-2'
                               }`}
                             >
                               {String(row.step.index).padStart(2, '0')}
                             </span>
                             <span
-                              className={`text-[12px] truncate ${
+                              className={`text-[12px] truncate transition-colors duration-200 ${
                                 isBlocked
                                   ? 'text-t-danger font-semibold'
                                   : isActiveRow
@@ -967,7 +1035,7 @@ export function WorkflowGanttPanel({
                             </span>
                           </div>
                           {row.isParallel && (
-                            <span className="px-1 py-0.5 rounded bg-t-elevated text-[9.5px] font-mono font-semibold text-t-muted shrink-0">
+                            <span className="px-1 py-0.5 rounded bg-t-elevated text-[9.5px] font-mono font-semibold text-t-muted shrink-0 transition-colors duration-200 group-hover:text-t-text">
                               {String.fromCharCode(65 + row.branchSlot)}
                             </span>
                           )}
@@ -1004,7 +1072,7 @@ export function WorkflowGanttPanel({
                                     left: '0%',
                                     width: `${leftPct}%`,
                                   }}
-                                  className="absolute border-t border-dotted border-t-border-strong/30 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+                                  className="absolute border-t border-dotted border-t-border-strong/35 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none"
                                 />
                                 {prevEndPct < leftPct && (
                                   <span
@@ -1013,7 +1081,7 @@ export function WorkflowGanttPanel({
                                       left: `${prevEndPct}%`,
                                       width: `${Math.max(0.6, leftPct - prevEndPct)}%`,
                                     }}
-                                    className="absolute border-t-[1.5px] border-dotted border-t-border-strong pointer-events-none"
+                                    className="absolute border-t-[1.5px] border-dotted border-t-border-strong group-hover:border-t-accent/55 transition-colors duration-200 pointer-events-none"
                                   />
                                 )}
                               </>
@@ -1027,7 +1095,7 @@ export function WorkflowGanttPanel({
                                   width: `${plannedPct}%`,
                                   minWidth: 7,
                                 }}
-                                className="absolute h-3.5 rounded-[5px] bg-t-elevated/85 border border-t-border-strong/70 overflow-hidden"
+                                className="gantt-trace-bar absolute h-3.5 rounded-[5px] bg-t-elevated/85 border border-t-border-strong/70 group-hover:border-t-border-strong overflow-hidden"
                               />
                             )}
 
@@ -1043,11 +1111,13 @@ export function WorkflowGanttPanel({
                                     ? `repeating-linear-gradient(-45deg, color-mix(in srgb, ${paletteTokens.warn} 24%, var(--t-surface)), color-mix(in srgb, ${paletteTokens.warn} 24%, var(--t-surface)) 4px, color-mix(in srgb, ${paletteTokens.warn} 55%, var(--t-surface)) 4px, color-mix(in srgb, ${paletteTokens.warn} 55%, var(--t-surface)) 8px)`
                                     : undefined,
                                   borderColor: isWaiting ? paletteTokens.warn : undefined,
-                                  boxShadow: isActiveRow
+                                  boxShadow: isRowHovered
+                                    ? `0 2px 8px -2px color-mix(in srgb, ${row.barColor} 45%, transparent), 0 0 0 2px color-mix(in srgb, ${row.barColor} 22%, transparent)`
+                                    : isActiveRow
                                     ? `0 0 0 2px color-mix(in srgb, ${row.barColor} 25%, transparent)`
                                     : undefined,
                                 }}
-                                className={`absolute h-3.5 rounded-[5px] transition-all duration-200 ${
+                                className={`gantt-trace-bar absolute h-3.5 rounded-[5px] ${
                                   isWaiting ? 'border' : ''
                                 }`}
                               />
@@ -1063,8 +1133,13 @@ export function WorkflowGanttPanel({
                                   backgroundColor: isBlocked
                                     ? paletteTokens.danger
                                     : paletteTokens.warn,
+                                  boxShadow: isRowHovered
+                                    ? `0 2px 8px -2px color-mix(in srgb, ${
+                                        isBlocked ? paletteTokens.danger : paletteTokens.warn
+                                      } 45%, transparent)`
+                                    : undefined,
                                 }}
-                                className="absolute h-3.5 rounded-r-[5px] opacity-90"
+                                className="gantt-trace-bar absolute h-3.5 rounded-r-[5px] opacity-90 group-hover:opacity-100"
                               />
                             )}
 
@@ -1081,15 +1156,19 @@ export function WorkflowGanttPanel({
                                       marginLeft: 10,
                                     }
                               }
-                              className="absolute inline-flex items-center gap-1.5 whitespace-nowrap pointer-events-none"
+                              className={`absolute inline-flex items-center gap-1.5 whitespace-nowrap pointer-events-none transition-transform duration-200 ${
+                                placeLabelLeft
+                                  ? 'group-hover:-translate-x-0.5'
+                                  : 'group-hover:translate-x-0.5'
+                              }`}
                             >
                               <span
-                                className={`text-[11px] font-mono tabular-nums ${
+                                className={`text-[11px] font-mono tabular-nums transition-colors duration-200 ${
                                   isBlocked || row.isOverrun
                                     ? 'text-t-danger font-semibold'
                                     : isElapsed
-                                    ? 'text-t-text-2 font-medium'
-                                    : 'text-t-muted'
+                                    ? 'text-t-text-2 group-hover:text-t-text font-medium'
+                                    : 'text-t-muted group-hover:text-t-text-2'
                                 }`}
                               >
                                 {durationText}
@@ -1127,12 +1206,21 @@ export function WorkflowGanttPanel({
           <div className="px-4 py-2 border-t border-t-border bg-t-surface flex flex-wrap items-center justify-between gap-2.5 text-[11px] text-t-muted min-h-[36px] shrink-0">
             {hoveredRow ? (
               <div className="flex items-center gap-2 min-w-0 truncate">
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: hoveredRow.barColor }}
+                />
                 <span className="font-semibold text-t-text truncate">
                   {String(hoveredRow.step.index).padStart(2, '0')} {hoveredRow.step.title}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="truncate text-t-text-2 shrink-0">
                   {hoveredRow.step.assigneeName}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums text-t-muted shrink-0">
+                  始于 {hoveredRow.startLabel}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums shrink-0">
@@ -1149,7 +1237,7 @@ export function WorkflowGanttPanel({
               </div>
             ) : (
               <span className="text-[11px] text-t-muted truncate">
-                {isFullMode ? '点击任意节点行跳至轨道并展开详情' : '点击行定位站点'}
+                {isFullMode ? '悬停追踪节点工期，点击跳至轨道并展开详情' : '悬停预览详情，点击行定位站点'}
               </span>
             )}
 

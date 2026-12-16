@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -62,8 +62,9 @@ import { AvatarWithFallback } from './AvatarWithFallback';
 import { ChatComposer } from './ChatComposer';
 import { CustomSelect } from './CustomSelect';
 import { FileTypeIcon } from './FileTypeIcon';
-import { FormattedText } from './FormattedText';
+import { FormattedText, type TextAnchorTarget } from './FormattedText';
 import { OverlayScrollArea } from './OverlayScrollArea';
+import { usePopoverPresence } from '../hooks/usePopoverPresence';
 
 interface AttachmentDraft {
   id?: string;
@@ -150,11 +151,17 @@ function ProgressiveAgentText({
   animate,
   onPreview,
   seed,
+  resolveStationAnchor,
+  resolveMentionAnchor,
+  onFocusStep,
 }: {
   text: string;
   animate: boolean;
   onPreview: (att: PreviewableAttachment) => void;
   seed: string;
+  resolveStationAnchor?: (stationIndex: number) => TextAnchorTarget | undefined;
+  resolveMentionAnchor?: (name: string) => TextAnchorTarget | undefined;
+  onFocusStep?: (stepId: string) => void;
 }) {
   const [visibleCount, setVisibleCount] = useState(animate ? 0 : text.length);
 
@@ -189,6 +196,9 @@ function ProgressiveAgentText({
         onPreview={onPreview}
         parseMentions={!isTyping}
         seed={seed}
+        resolveStationAnchor={resolveStationAnchor}
+        resolveMentionAnchor={resolveMentionAnchor}
+        onFocusStep={onFocusStep}
       />
       {isTyping && (
         <span
@@ -223,11 +233,13 @@ export function SuperAgentWorkspace({
 }: SuperAgentWorkspaceProps) {
   const [input, setInput] = useState('');
   const [showLogs, setShowLogs] = useState(false);
+  const logsPopover = usePopoverPresence(showLogs);
   const [logQuery, setLogQuery] = useState('');
   const [showSimulationBar, setShowSimulationBar] = useState(false);
   const [animatedMsgIds, setAnimatedMsgIds] = useState<Set<string>>(new Set());
   const [anchorPulseActive, setAnchorPulseActive] = useState(false);
   const [autoSimulating, setAutoSimulating] = useState(false);
+  const [hoveredSpeakerRole, setHoveredSpeakerRole] = useState<WorkbenchRole | null>(null);
   const logsPopoverRef = useRef<HTMLDivElement>(null);
 
   // Inline Executor Card state
@@ -434,6 +446,63 @@ export function SuperAgentWorkspace({
       ) ||
       (allStepsPending ? workflow.steps[0] : workflow.steps[workflow.steps.length - 1]),
     [workflow.steps, allStepsPending]
+  );
+
+  const resolveStationAnchor = useCallback(
+    (stationIndex: number): TextAnchorTarget | undefined => {
+      const step = workflow.steps.find((s) => s.index === stationIndex);
+      if (!step) return undefined;
+      return {
+        stepId: step.id,
+        label: `点击定位至第 ${step.index} 站「${step.title}」`,
+      };
+    },
+    [workflow.steps]
+  );
+
+  const resolveMentionAnchor = useCallback(
+    (name: string): TextAnchorTarget | undefined => {
+      const normalized = name.trim();
+      if (!normalized) return undefined;
+      const directStep =
+        workflow.steps.find((s) => s.assigneeName === normalized) ||
+        workflow.steps.find(
+          (s) => s.assigneeName.includes(normalized) || normalized.includes(s.assigneeName)
+        );
+      if (directStep) {
+        return {
+          stepId: directStep.id,
+          label: `点击定位 @${normalized} 负责的第 ${directStep.index} 站「${directStep.title}」`,
+        };
+      }
+      const participant = participants.find((p) => p.name === normalized);
+      if (participant) {
+        const roleStep = workflow.steps.find((s) => s.assigneeRole === participant.roleLabel);
+        if (roleStep) {
+          return {
+            stepId: roleStep.id,
+            label: `点击定位 @${normalized} 负责的第 ${roleStep.index} 站「${roleStep.title}」`,
+          };
+        }
+      }
+      if (
+        normalized === workflow.superAgent.name ||
+        normalized.toLowerCase() === 'superagent' ||
+        normalized === 'AI'
+      ) {
+        const aiStep =
+          workflow.steps.find((s) => s.nodeType === 'AI' || s.nodeType === 'AI_HUMAN') ||
+          currentStation;
+        if (aiStep) {
+          return {
+            stepId: aiStep.id,
+            label: `点击定位 ${workflow.superAgent.name} 协同站点「第 ${aiStep.index} 站」`,
+          };
+        }
+      }
+      return undefined;
+    },
+    [workflow.steps, workflow.superAgent.name, participants, currentStation]
   );
 
   const myActionableStep = useMemo(
@@ -1029,7 +1098,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onOpenExternalStep(targetStep ?? currentStation)}
-                className="text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 px-2.5 py-1 rounded-lg border border-t-border-strong/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
+                className="icon-anim-btn icon-anim-external text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 px-2.5 py-1 rounded-lg border border-t-border-strong/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
               >
                 <ExternalLink className="w-3 h-3" />
                 <span>{(targetStep ?? currentStation).externalAction?.label}</span>
@@ -1162,7 +1231,7 @@ export function SuperAgentWorkspace({
                               onClick={() =>
                                 setAttachments((prev) => prev.filter((_, i) => i !== idx))
                               }
-                              className="p-0.5 rounded text-t-muted hover:text-t-danger hover:bg-t-danger-soft/60 cursor-pointer shrink-0 transition-colors"
+                              className="icon-anim-btn icon-anim-close p-0.5 rounded text-t-muted hover:text-t-danger hover:bg-t-danger-soft/60 cursor-pointer shrink-0 transition-colors"
                               aria-label={`移除 ${file.name}`}
                             >
                               <X className="w-3.5 h-3.5" />
@@ -1391,7 +1460,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onJumpToRoleSample('approver')}
-                className="text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 px-2.5 py-1 rounded-lg border border-t-border-strong/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
+                className="icon-anim-btn icon-anim-arrow-right text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 px-2.5 py-1 rounded-lg border border-t-border-strong/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
               >
                 <span>跳转待审批</span>
                 <ArrowRight className="w-3 h-3" />
@@ -1532,7 +1601,7 @@ export function SuperAgentWorkspace({
                 onClick={() =>
                   setApproverPanelMode((p) => (p === 'rollback' ? null : 'rollback'))
                 }
-                className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                className={`icon-anim-btn icon-anim-reset inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                   approverPanelMode === 'rollback'
                     ? 'bg-t-accent-soft border-t-accent text-t-accent'
                     : 'bg-t-surface border-t-border-strong/70 text-t-text-2 hover:text-t-text hover:bg-t-elevated'
@@ -1720,7 +1789,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onOpenExternalStep(currentStation)}
-                className="text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 px-2.5 py-1 rounded-lg border border-t-border-strong/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
+                className="icon-anim-btn icon-anim-external text-[11.5px] font-medium text-t-accent hover:bg-t-accent-soft/65 px-2.5 py-1 rounded-lg border border-t-border-strong/70 inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors"
               >
                 <ExternalLink className="w-3 h-3" />
                 <span>{currentStation.externalAction.label}</span>
@@ -1760,7 +1829,7 @@ export function SuperAgentWorkspace({
                   onClick={() =>
                     handleEngineCardAction('resume', { stepId: currentStation.id })
                   }
-                  className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="icon-anim-btn icon-anim-play inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>{isBlocked ? '解除阻塞' : '恢复运行'}</span>
@@ -1774,7 +1843,7 @@ export function SuperAgentWorkspace({
                       stepId: currentStation.id,
                     })
                   }
-                  className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="icon-anim-btn icon-anim-arrow-right inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <ArrowRight className="w-3.5 h-3.5" />
                   <span>{isAwaiting ? '审批通过' : '推进节点'}</span>
@@ -1809,7 +1878,7 @@ export function SuperAgentWorkspace({
                       reason: currentStation.rollbackLabel || '退回上游复核',
                     })
                   }
-                  className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/70 rounded-lg active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="icon-anim-btn icon-anim-reset inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/70 rounded-lg active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-t-muted" />
                   <span>回退</span>
@@ -1819,7 +1888,7 @@ export function SuperAgentWorkspace({
               <button
                 type="button"
                 onClick={() => onQuickSupervise(workflow.id)}
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/70 rounded-lg active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+                className="icon-anim-btn icon-anim-supervise inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border-strong/70 rounded-lg active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
               >
                 <MessageSquareShare className="w-3.5 h-3.5 text-t-muted" />
                 <span>督办</span>
@@ -1943,7 +2012,7 @@ export function SuperAgentWorkspace({
                         type="button"
                         aria-expanded={showSimulationBar || autoSimulating}
                         onClick={() => setShowSimulationBar((prev) => !prev)}
-                        className={`inline-flex items-center gap-1.5 h-full px-2 text-[11px] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`icon-anim-btn icon-anim-play inline-flex items-center gap-1.5 h-full px-2 text-[11px] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           showSimulationBar || autoSimulating
                             ? 'bg-t-accent-soft text-t-accent font-semibold'
                             : 'text-t-text-2 hover:text-t-text hover:bg-t-subtle/85 font-medium'
@@ -1973,7 +2042,7 @@ export function SuperAgentWorkspace({
                     aria-expanded={showLogs}
                     aria-haspopup="dialog"
                     onClick={() => setShowLogs((prev) => !prev)}
-                    className={`inline-flex items-center gap-1.5 h-full px-2 text-[11px] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`icon-anim-btn icon-anim-logs inline-flex items-center gap-1.5 h-full px-2 text-[11px] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       showLogs
                         ? 'bg-t-elevated text-t-text font-semibold'
                         : 'text-t-text-2 hover:text-t-text hover:bg-t-subtle/85 font-medium'
@@ -1992,7 +2061,7 @@ export function SuperAgentWorkspace({
                   <button
                     type="button"
                     onClick={() => onQuickSupervise(workflow.id)}
-                    className="inline-flex items-center gap-1.5 h-full px-2 text-[11px] font-semibold text-t-accent hover:bg-t-accent-soft/80 rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="icon-anim-btn icon-anim-supervise inline-flex items-center gap-1.5 h-full px-2 text-[11px] font-semibold text-t-accent hover:bg-t-accent-soft/80 rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <MessageSquareShare className="w-3.5 h-3.5 shrink-0" />
                     <span>督办</span>
@@ -2003,7 +2072,7 @@ export function SuperAgentWorkspace({
                 <button
                   type="button"
                   onClick={() => onOpenH5(workflow.id)}
-                  className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11.5px] font-medium text-t-ok bg-t-ok-soft hover:brightness-97 border border-t-ok-border rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                  className="icon-anim-btn icon-anim-h5 inline-flex items-center gap-1.5 h-7 px-2.5 text-[11.5px] font-medium text-t-ok bg-t-ok-soft hover:brightness-97 border border-t-ok-border rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Smartphone className="w-3 h-3" />
                   <span>微信群卡片</span>
@@ -2083,7 +2152,7 @@ export function SuperAgentWorkspace({
         </div>
 
         {/* Anchored Scrollable & Searchable Log Drawer Popover */}
-        {showLogs &&
+        {logsPopover.shouldRender &&
           (() => {
             const orderedLogs = [...workflow.autoReminderLog]
               .reverse()
@@ -2102,9 +2171,10 @@ export function SuperAgentWorkspace({
               <div
                 role="dialog"
                 aria-label="流程流转日志"
-                className="absolute right-5 top-full mt-1.5 z-40 w-[min(560px,calc(100vw-2.5rem))] animate-panel-enter"
+                data-popover-state={logsPopover.stateAttr}
+                className={`origin-top-right absolute right-5 top-full mt-1.5 z-40 w-[min(560px,calc(100vw-2.5rem))] ${logsPopover.animClass}`}
               >
-                <div className="rounded-xl border border-t-border-strong bg-t-surface shadow-[0_14px_38px_-10px_rgba(15,23,42,0.18)] dark:shadow-[0_18px_42px_-10px_rgba(0,0,0,0.55)] overflow-hidden">
+                <div className="rounded-2xl border border-t-border-strong/75 dark:border-white/[0.1] bg-t-surface/96 backdrop-blur-xl shadow-[0_18px_44px_-10px_rgba(15,23,42,0.18),0_4px_14px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.68),0_0_0_1px_rgba(255,255,255,0.06)] overflow-hidden">
                   <div className="px-3.5 py-2 border-b border-t-border bg-t-subtle/85 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs font-semibold text-t-text min-w-0">
                       <ScrollText className="w-3.5 h-3.5 text-t-accent shrink-0" />
@@ -2134,7 +2204,7 @@ export function SuperAgentWorkspace({
                         type="button"
                         aria-label="关闭日志列表"
                         onClick={() => setShowLogs(false)}
-                        className="p-1 rounded-md text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer"
+                        className="icon-anim-btn icon-anim-close p-1 rounded-md text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -2250,7 +2320,7 @@ export function SuperAgentWorkspace({
                 setAutoSimulating(false);
                 void onSimulateStep(workflow.id, 'reset_zero');
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal text-t-text-2 bg-t-surface hover:bg-t-elevated border border-t-border-strong rounded transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45"
+              className="icon-anim-btn icon-anim-reset inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal text-t-text-2 bg-t-surface hover:bg-t-elevated border border-t-border-strong rounded transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45"
             >
               <RotateCcw className="w-3 h-3" />
               <span>归零</span>
@@ -2265,7 +2335,7 @@ export function SuperAgentWorkspace({
               }
               title={blockedByHuman ? gateTitle : '推进到下一个需要人处理的站点之前'}
               onClick={() => void onSimulateStep(workflow.id, 'next')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal text-t-text bg-t-surface hover:bg-t-accent-soft hover:text-t-accent border border-t-border-strong rounded transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45"
+              className="icon-anim-btn icon-anim-play inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal text-t-text bg-t-surface hover:bg-t-accent-soft hover:text-t-accent border border-t-border-strong rounded transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45"
             >
               <StepForward className="w-3 h-3" />
               <span>单步</span>
@@ -2275,7 +2345,7 @@ export function SuperAgentWorkspace({
               disabled={blockedByHuman || (simulatingStep && !autoSimulating)}
               title={blockedByHuman ? gateTitle : '连续推演 AI 站点，遇到人工站自动停靠'}
               onClick={() => void handleToggleAutoSimulation()}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded border transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+              className={`icon-anim-btn icon-anim-play inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded border transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
                 autoSimulating
                   ? 'bg-t-danger-soft border-t-danger-border text-t-danger hover:bg-t-danger-soft'
                   : 'bg-t-cta border-t-cta text-white hover:bg-t-cta-hover'
@@ -2311,7 +2381,7 @@ export function SuperAgentWorkspace({
         className={composerExpanded ? 'hidden' : 'flex-1'}
         viewportClassName="px-5 py-4 bg-t-subtle"
       >
-        <div className="mx-auto w-full max-w-[1080px] space-y-4">
+        <div className="mx-auto w-full max-w-[1080px] space-y-5">
         {visibleMessages.length === 0 && (
           <div className="animate-message-enter">
             {renderCardByKind(activeCardKind, true, 'empty')}
@@ -2347,7 +2417,14 @@ export function SuperAgentWorkspace({
                 key={msg.id}
                 data-message-id={msg.id}
                 data-author-role={msg.ownerRole}
+                data-speaker-kind="me"
                 data-message-status={isPendingMsg ? 'sending' : msg.status === 'sending' ? 'sent' : msg.status || 'sent'}
+                onMouseEnter={() => setHoveredSpeakerRole(msg.ownerRole ?? null)}
+                onMouseLeave={() =>
+                  setHoveredSpeakerRole((prev) =>
+                    prev && prev === msg.ownerRole ? null : prev
+                  )
+                }
                 className={`flex flex-col items-end ${
                   isPendingMsg ? 'animate-bubble-send-up' : 'animate-message-enter'
                 }`}
@@ -2355,24 +2432,26 @@ export function SuperAgentWorkspace({
                 <div className="flex items-center gap-1.5 mb-1 text-[11px] text-t-muted">
                   <span className="font-semibold text-t-text">我</span>
                   <span aria-hidden="true">·</span>
-                  {hasActiveQueue ? (
-                    <span className="inline-flex items-center gap-1 text-t-accent font-medium px-2 py-0.5 rounded-full bg-t-accent-soft text-[10px] shadow-2xs border border-t-accent-border/50">
-                      <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0 text-t-accent" />
-                      <span>
-                        {`排队上传 ${Math.min(attachments.length, activeIdx >= 0 ? activeIdx + 1 : readyCount)}/${attachments.length}...`}
-                      </span>
-                    </span>
-                  ) : isErrorMsg ? (
-                    <span className="inline-flex items-center gap-1 text-t-danger font-medium px-2 py-0.5 rounded-full bg-t-danger-soft text-[10px] border border-t-danger-border/50">
-                      <span>发送异常</span>
-                    </span>
-                  ) : (
-                    <span className="font-mono tabular-nums">{msg.timestamp}</span>
-                  )}
-                  {(hasActiveQueue || isErrorMsg) && (
+                  <span data-testid="message-header-timestamp" className="font-mono tabular-nums">
+                    {msg.timestamp}
+                  </span>
+                  {hasActiveQueue && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">{msg.timestamp}</span>
+                      <span className="inline-flex items-center gap-1 text-t-accent font-medium px-2 py-0.5 rounded-full bg-t-accent-soft text-[10px] shadow-2xs border border-t-accent-border/50">
+                        <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0 text-t-accent" />
+                        <span>
+                          {`排队上传 ${Math.min(attachments.length, activeIdx >= 0 ? activeIdx + 1 : readyCount)}/${attachments.length}...`}
+                        </span>
+                      </span>
+                    </>
+                  )}
+                  {!hasActiveQueue && isErrorMsg && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 text-t-danger font-medium px-2 py-0.5 rounded-full bg-t-danger-soft text-[10px] border border-t-danger-border/50">
+                        <span>发送异常</span>
+                      </span>
                     </>
                   )}
                 </div>
@@ -2381,7 +2460,13 @@ export function SuperAgentWorkspace({
                     hasAttachments
                       ? 'overflow-hidden border shadow-[0_2px_10px_-3px_rgba(15,23,42,0.10)]'
                       : 'px-3.5 py-2.5 bg-t-cta text-white shadow-[0_1px_3px_rgba(15,23,42,0.12)]'
-                  } ${isPendingMsg ? 'ring-2 ring-t-accent/25 border-t-accent/40 shadow-sm' : ''}`}
+                  } ${
+                    isPendingMsg
+                      ? 'ring-2 ring-t-accent/25 border-t-accent/40 shadow-sm'
+                      : hoveredSpeakerRole && hoveredSpeakerRole === msg.ownerRole
+                      ? 'ring-2 ring-t-accent/25'
+                      : ''
+                  }`}
                   style={
                     hasAttachments
                       ? {
@@ -2419,7 +2504,7 @@ export function SuperAgentWorkspace({
                               <button
                                 type="button"
                                 onClick={() => onOpenExternalStep(simStepObj)}
-                                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-white/90 hover:underline whitespace-nowrap cursor-pointer"
+                                className="icon-anim-btn icon-anim-external inline-flex items-center gap-0.5 text-[11px] font-medium text-white/90 hover:underline whitespace-nowrap cursor-pointer"
                               >
                                 <ExternalLink className="w-2.5 h-2.5" />
                                 <span>{simStepObj.externalAction.label}</span>
@@ -2435,6 +2520,9 @@ export function SuperAgentWorkspace({
                           onPreview={setPreviewAttachment}
                           seed={msg.id}
                           tone="inverse"
+                          resolveStationAnchor={resolveStationAnchor}
+                          resolveMentionAnchor={resolveMentionAnchor}
+                          onFocusStep={onFocusStep}
                         />
                       ) : hasAttachments ? (
                         <div className="text-[12px] font-medium text-white/90 flex items-center gap-1.5">
@@ -2637,7 +2725,7 @@ export function SuperAgentWorkspace({
                                   <a
                                     href={att.dataUrl}
                                     download={att.name}
-                                    className="mr-1 p-1 rounded-md transition-colors shrink-0 text-t-muted hover:text-t-accent hover:bg-t-elevated"
+                                    className="icon-anim-btn icon-anim-download mr-1 p-1 rounded-md transition-colors shrink-0 text-t-muted hover:text-t-accent hover:bg-t-elevated"
                                     title={`下载 ${att.name}`}
                                     aria-label={`下载 ${att.name}`}
                                   >
@@ -2765,7 +2853,7 @@ export function SuperAgentWorkspace({
                             <a
                               href={att.dataUrl}
                               download={att.name}
-                              className={`mr-1 p-1 rounded transition-colors shrink-0 ${
+                              className={`icon-anim-btn icon-anim-download mr-1 p-1 rounded transition-colors shrink-0 ${
                                 isMine
                                   ? 'text-white/85 hover:text-white hover:bg-white/15'
                                   : 'text-t-accent hover:bg-t-accent-soft'
@@ -2788,6 +2876,17 @@ export function SuperAgentWorkspace({
               key={msg.id}
               data-message-id={msg.id}
               data-author-role={msg.ownerRole}
+              data-speaker-kind={isUser ? 'colleague' : 'agent'}
+              onMouseEnter={() => {
+                if (isUser) setHoveredSpeakerRole(msg.ownerRole ?? null);
+              }}
+              onMouseLeave={() => {
+                if (isUser) {
+                  setHoveredSpeakerRole((prev) =>
+                    prev && prev === msg.ownerRole ? null : prev
+                  );
+                }
+              }}
               className="flex items-start gap-2.5 animate-message-enter"
             >
               {isUser ? (
@@ -2810,18 +2909,36 @@ export function SuperAgentWorkspace({
               )}
 
               <div className="min-w-0 flex-1 flex flex-col items-start">
-                <div className="flex items-baseline gap-2 mb-1.5 min-w-0 max-w-full">
+                <div className="flex items-center gap-1.5 mb-1.5 min-w-0 max-w-full text-[11px] text-t-muted">
                   <span className="text-xs font-semibold text-t-text shrink-0">
                     {isUser ? author?.name ?? '同事' : workflow.superAgent.name}
                   </span>
-                  {isUser && author?.roleLabel && (
-                    <span className="text-[11px] text-t-muted truncate">
-                      {author.roleLabel}
-                    </span>
+                  {isUser ? (
+                    <>
+                      {author?.roleLabel && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-t-text-3 truncate">{author.roleLabel}</span>
+                        </>
+                      )}
+                      <span aria-hidden="true">·</span>
+                      <span
+                        data-testid="message-header-timestamp"
+                        className="font-mono tabular-nums shrink-0"
+                      >
+                        {msg.timestamp}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-medium text-t-accent shrink-0">SuperAgent</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums shrink-0">
+                        {msg.timestamp}
+                      </span>
+                    </>
                   )}
-                  <span className="text-[11px] font-mono tabular-nums text-t-muted shrink-0">
-                    {msg.timestamp}
-                  </span>
                 </div>
 
                 {!isUser ? (
@@ -2837,6 +2954,9 @@ export function SuperAgentWorkspace({
                         animate={shouldTypewrite}
                         onPreview={setPreviewAttachment}
                         seed={msg.id}
+                        resolveStationAnchor={resolveStationAnchor}
+                        resolveMentionAnchor={resolveMentionAnchor}
+                        onFocusStep={onFocusStep}
                       />
                     }
                     attachmentsNode={attachmentNodes}
@@ -2856,12 +2976,20 @@ export function SuperAgentWorkspace({
                   />
                 ) : (
                   <div
-                    className="max-w-[min(94%,600px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[13px] leading-relaxed transition-all duration-300 bg-t-surface border border-black/[0.07] dark:border-white/[0.09] text-t-text shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                    data-testid="colleague-message-bubble"
+                    className={`max-w-[min(82%,500px)] @[720px]/chat:max-w-[min(76%,640px)] rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[13px] leading-relaxed transition-all duration-300 bg-t-elevated border text-t-text shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
+                      hoveredSpeakerRole && hoveredSpeakerRole === msg.ownerRole
+                        ? 'border-t-accent/45 ring-1 ring-t-accent/20'
+                        : 'border-t-border/80'
+                    }`}
                   >
                     <FormattedText
                       text={msg.content}
                       onPreview={setPreviewAttachment}
                       seed={msg.id}
+                      resolveStationAnchor={resolveStationAnchor}
+                      resolveMentionAnchor={resolveMentionAnchor}
+                      onFocusStep={onFocusStep}
                     />
                     {attachmentNodes}
                   </div>
@@ -2908,7 +3036,7 @@ export function SuperAgentWorkspace({
                     <button
                       type="button"
                       onClick={onClearGuidedAnchor}
-                      className="text-t-muted hover:text-t-text cursor-pointer"
+                      className="icon-anim-btn icon-anim-close text-t-muted hover:text-t-text cursor-pointer"
                       aria-label="关闭站点锚点卡片"
                     >
                       <X className="w-3.5 h-3.5" />

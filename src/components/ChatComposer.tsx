@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ClipboardEvent,
@@ -34,6 +35,7 @@ import {
 } from 'lucide-react';
 import { Liquid } from 'liquid-gooey';
 import { ThinkingOrb } from 'thinking-orbs';
+import { usePopoverPresence } from '../hooks/usePopoverPresence';
 import type { ChatAttachment } from '../types/workflow';
 import type { PreviewableAttachment } from '../utils/chatAttachments';
 import {
@@ -55,6 +57,7 @@ import { AttachmentFormatTag, AttachmentTypeIcon } from './AttachmentBits';
 import { FileTypeIcon } from './FileTypeIcon';
 
 import { AgentBotAvatar } from './AgentBotAvatar';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 interface ChatComposerProps {
   input: string;
@@ -229,6 +232,7 @@ export function ChatComposer({
   const [editorHasBlocks, setEditorHasBlocks] = useState(false);
 
   const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
+  const linkPopover = usePopoverPresence(expanded && linkPopoverOpen);
   const [linkText, setLinkText] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [editingExistingLink, setEditingExistingLink] = useState(false);
@@ -240,6 +244,9 @@ export function ChatComposer({
   const linkUrlInputRef = useRef<HTMLInputElement>(null);
   const linkTextInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const compactScrollViewportRef = useRef<HTMLDivElement>(null);
+  const prevCompactHeightRef = useRef<number>(0);
+  const [compactContentHeight, setCompactContentHeight] = useState<number>(0);
   const editorRef = useRef<HTMLDivElement>(null);
   const [linkPopoverLeft, setLinkPopoverLeft] = useState<number>(12);
 
@@ -398,6 +405,37 @@ export function ChatComposer({
       setActiveFormats(getActiveFormats(editor));
     }
   }, [expanded, input]);
+
+  const minTextareaHeight = pendingAttachments.length > 0 ? 54 : 58;
+  const maxCompactScrollHeight = pendingAttachments.length > 0 ? 152 : 168;
+
+  useLayoutEffect(() => {
+    if (expanded) return;
+    const el = textareaRef.current;
+    if (!el) return;
+
+    el.style.height = 'auto';
+    const measured = el.scrollHeight;
+    const nextHeight = Math.max(minTextareaHeight, measured);
+    el.style.height = `${nextHeight}px`;
+    setCompactContentHeight(nextHeight);
+
+    const viewport = compactScrollViewportRef.current;
+    const prevHeight = prevCompactHeightRef.current;
+    prevCompactHeightRef.current = nextHeight;
+
+    if (viewport) {
+      if (input.length === 0) {
+        viewport.scrollTop = 0;
+      } else if (
+        nextHeight > prevHeight &&
+        nextHeight > maxCompactScrollHeight &&
+        el.selectionEnd >= input.length - 1
+      ) {
+        viewport.scrollTop = viewport.scrollHeight;
+      }
+    }
+  }, [input, expanded, minTextareaHeight, maxCompactScrollHeight]);
 
 
 
@@ -706,7 +744,7 @@ export function ChatComposer({
       disabled={!canSend}
       aria-label="发送"
       title={expanded ? '发送 (⌘/Ctrl + Enter)' : '发送 (Enter)'}
-      className="w-8 h-8 rounded-full flex items-center justify-center text-white bg-t-cta hover:bg-t-cta-hover transition-all shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-default active:scale-95"
+      className="icon-anim-btn icon-anim-composer-send w-8 h-8 rounded-full flex items-center justify-center text-white bg-t-cta hover:bg-t-cta-hover transition-all duration-200 shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-default enabled:hover:-translate-y-0.5 enabled:hover:shadow-[0_4px_12px_-2px_color-mix(in_srgb,var(--t-cta)_45%,transparent)] active:scale-90 active:translate-y-0"
     >
       <ArrowUp className="w-4 h-4" />
       <span className="sr-only">发送</span>
@@ -717,7 +755,7 @@ export function ChatComposer({
     <div
       data-testid="composer-surface"
       className={`relative overflow-hidden bg-t-surface border border-black/[0.08] dark:border-white/[0.12] focus-within:border-t-accent rounded-[20px] shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-none transition-colors flex flex-col ${
-        expanded ? 'h-full flex-1 min-h-0' : 'min-h-[128px]'
+        expanded ? 'h-full flex-1 min-h-0' : ''
       }`}
     >
           {/* Top bar: WYSIWYG formatting toolbar (when expanded) & expand/collapse button */}
@@ -890,11 +928,11 @@ export function ChatComposer({
               aria-label={expanded ? '收起输入框' : '放大输入框'}
               aria-pressed={expanded}
               title={expanded ? '收起输入框 (Esc)' : '放大输入框'}
-              className={
+              className={`icon-anim-btn ${
                 expanded
-                  ? 'w-7 h-7 rounded-lg flex items-center justify-center text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer shrink-0'
-                  : 'absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-lg flex items-center justify-center text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer'
-              }
+                  ? 'icon-anim-composer-collapse w-7 h-7 rounded-lg flex items-center justify-center text-t-muted hover:text-t-text hover:bg-t-elevated transition-all duration-200 active:scale-90 cursor-pointer shrink-0'
+                  : 'icon-anim-composer-expand absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-lg flex items-center justify-center text-t-muted hover:text-t-text hover:bg-t-elevated transition-all duration-200 active:scale-90 cursor-pointer'
+              }`}
             >
               {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>
@@ -1110,45 +1148,70 @@ export function ChatComposer({
               {showPlaceholder && (
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-3 left-4 right-4 text-[13px] text-t-muted/80 leading-relaxed select-none truncate"
+                  className="pointer-events-none absolute top-3 left-4 right-4 text-[13px] text-t-muted/80 leading-relaxed select-none truncate z-10"
                 >
                   {placeholder}
                 </span>
               )}
-              <div
-                ref={editorRef}
-                data-testid="composer-rich-editor"
-                role="textbox"
-                aria-multiline="true"
-                aria-label={ariaLabel}
-                contentEditable={!disabled}
-                suppressContentEditableWarning
-                onInput={() => syncFromEditor(true)}
-                onKeyUp={refreshActiveFormats}
-                onMouseUp={refreshActiveFormats}
-                onFocus={refreshActiveFormats}
-                onPaste={handleEditorPaste}
-                onKeyDown={handleEditorKeyDown}
-                className="flex-1 min-h-0 overflow-y-auto scrollbar-light px-4 pt-3 pb-2 text-[13px] text-t-text bg-transparent focus:outline-none leading-relaxed break-words [&_strong]:font-bold [&_b]:font-bold [&_s]:line-through [&_del]:line-through [&_em]:italic [&_i]:italic [&_u]:underline [&_u]:underline-offset-2 [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:mx-0.5 [&_:not(pre)>code]:rounded [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[12px] [&_:not(pre)>code]:bg-t-elevated [&_:not(pre)>code]:border [&_:not(pre)>code]:border-t-border [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-1 [&_li]:my-0.5 [&_blockquote]:border-l-2 [&_blockquote]:border-t-accent [&_blockquote]:pl-3 [&_blockquote]:my-1 [&_blockquote]:text-t-text-2 [&_pre]:my-1.5 [&_pre]:px-3 [&_pre]:py-2 [&_pre]:rounded-lg [&_pre]:bg-t-elevated [&_pre]:border [&_pre]:border-t-border [&_pre]:font-mono [&_pre]:text-[12px] [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_a]:text-t-accent [&_a]:underline [&_a]:underline-offset-2"
-              />
+              <OverlayScrollArea
+                className="flex-1 min-h-0"
+                viewportClassName="px-4 pt-3 pb-2 cursor-text"
+                refreshKey={input}
+                viewportProps={{
+                  'data-testid': 'composer-expanded-scroll-viewport',
+                  onClick: (e) => {
+                    if (e.target === e.currentTarget) {
+                      editorRef.current?.focus();
+                    }
+                  },
+                }}
+              >
+                <div
+                  ref={editorRef}
+                  data-testid="composer-rich-editor"
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-label={ariaLabel}
+                  contentEditable={!disabled}
+                  suppressContentEditableWarning
+                  onInput={() => syncFromEditor(true)}
+                  onKeyUp={refreshActiveFormats}
+                  onMouseUp={refreshActiveFormats}
+                  onFocus={refreshActiveFormats}
+                  onPaste={handleEditorPaste}
+                  onKeyDown={handleEditorKeyDown}
+                  className="min-h-full text-[13px] text-t-text bg-transparent focus:outline-none leading-relaxed break-words [&_strong]:font-bold [&_b]:font-bold [&_s]:line-through [&_del]:line-through [&_em]:italic [&_i]:italic [&_u]:underline [&_u]:underline-offset-2 [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:mx-0.5 [&_:not(pre)>code]:rounded [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[12px] [&_:not(pre)>code]:bg-t-elevated [&_:not(pre)>code]:border [&_:not(pre)>code]:border-t-border [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-1 [&_li]:my-0.5 [&_blockquote]:border-l-2 [&_blockquote]:border-t-accent [&_blockquote]:pl-3 [&_blockquote]:my-1 [&_blockquote]:text-t-text-2 [&_pre]:my-1.5 [&_pre]:px-3 [&_pre]:py-2 [&_pre]:rounded-lg [&_pre]:bg-t-elevated [&_pre]:border [&_pre]:border-t-border [&_pre]:font-mono [&_pre]:text-[12px] [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_a]:text-t-accent [&_a]:underline [&_a]:underline-offset-2"
+                />
+              </OverlayScrollArea>
             </div>
           ) : (
-            <textarea
-              ref={textareaRef}
-              rows={2}
-              aria-label={ariaLabel}
-              value={input}
-              onChange={(e) => onInputChange(e.target.value)}
-              onPaste={onPaste}
-              onKeyDown={handleCompactKeyDown}
-              disabled={disabled}
-              placeholder={placeholder}
-              className={`w-full resize-none px-4 pr-11 text-[13px] text-t-text placeholder:text-t-muted/80 bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed ${
-                pendingAttachments.length > 0
-                  ? 'pt-2 pb-1 min-h-[60px] max-h-[140px]'
-                  : 'pt-3 pb-1 min-h-[80px] max-h-[140px]'
-              }`}
-            />
+            <OverlayScrollArea
+              autoHeight
+              refreshKey={compactContentHeight}
+              viewportRef={compactScrollViewportRef}
+              viewportClassName={
+                pendingAttachments.length > 0 ? 'max-h-[152px]' : 'max-h-[168px]'
+              }
+              viewportProps={{
+                'data-testid': 'composer-compact-scroll-viewport',
+              }}
+            >
+              <textarea
+                ref={textareaRef}
+                rows={2}
+                aria-label={ariaLabel}
+                value={input}
+                onChange={(e) => onInputChange(e.target.value)}
+                onPaste={onPaste}
+                onKeyDown={handleCompactKeyDown}
+                disabled={disabled}
+                placeholder={placeholder}
+                style={{ minHeight: `${minTextareaHeight}px` }}
+                className={`block w-full resize-none overflow-hidden px-4 pr-11 text-[13px] text-t-text placeholder:text-t-muted/80 bg-transparent focus:outline-none disabled:opacity-60 leading-relaxed ${
+                  pendingAttachments.length > 0 ? 'pt-2 pb-1' : 'pt-3 pb-1'
+                }`}
+              />
+            </OverlayScrollArea>
           )}
 
           {/* Bottom toolbar — no divider line */}
@@ -1171,18 +1234,21 @@ export function ChatComposer({
                   <button
                     type="button"
                     data-testid="composer-attach-trigger"
+                    data-open={attachMenuOpen ? 'true' : 'false'}
                     disabled={disabled || processingUpload}
                     onClick={() => setAttachMenuOpen((prev) => !prev)}
                     aria-label="添加图片或文件"
                     aria-haspopup="menu"
                     aria-expanded={attachMenuOpen}
                     title={attachMenuOpen ? '收起上传选项' : '添加图片或文件'}
-                    className="w-8 h-8 rounded-full bg-transparent flex items-center justify-center text-t-text-2 hover:text-t-text transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-t-accent"
+                    className={`icon-anim-btn icon-anim-composer-plus w-8 h-8 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer disabled:opacity-50 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-t-accent ${
+                      attachMenuOpen
+                        ? 'bg-t-elevated text-t-text'
+                        : 'bg-transparent text-t-text-2 hover:text-t-text hover:bg-t-elevated/85'
+                    }`}
                   >
                     <Plus
-                      className={`w-[18px] h-[18px] stroke-[1.75] transition-transform duration-200 ${
-                        attachMenuOpen ? 'rotate-45 text-t-text' : ''
-                      }`}
+                      className="w-[18px] h-[18px] stroke-[1.75]"
                       aria-hidden="true"
                     />
                   </button>
@@ -1215,7 +1281,7 @@ export function ChatComposer({
                       setAttachMenuOpen(false);
                       onPickImages();
                     }}
-                    className={`w-8 h-8 rounded-full bg-transparent flex items-center justify-center text-t-text-2 hover:text-t-accent transition-opacity duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-t-accent ${
+                    className={`icon-anim-btn icon-anim-composer-option w-8 h-8 rounded-full bg-transparent flex items-center justify-center text-t-text-2 hover:text-t-accent hover:bg-t-accent-soft/70 active:scale-90 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-t-accent ${
                       attachMenuOpen ? 'opacity-100' : 'opacity-0'
                     }`}
                   >
@@ -1251,7 +1317,7 @@ export function ChatComposer({
                       setAttachMenuOpen(false);
                       onPickFiles();
                     }}
-                    className={`w-8 h-8 rounded-full bg-transparent flex items-center justify-center text-t-text-2 hover:text-t-accent transition-opacity duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-t-accent ${
+                    className={`icon-anim-btn icon-anim-composer-option w-8 h-8 rounded-full bg-transparent flex items-center justify-center text-t-text-2 hover:text-t-accent hover:bg-t-accent-soft/70 active:scale-90 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-t-accent ${
                       attachMenuOpen ? 'opacity-100' : 'opacity-0'
                     }`}
                   >
@@ -1350,14 +1416,15 @@ export function ChatComposer({
         >
           {composerSurface}
 
-          {expanded && linkPopoverOpen && (
+          {linkPopover.shouldRender && (
             <div
               ref={linkPopoverRef}
               role="dialog"
               aria-label="插入链接"
               data-testid="composer-link-popover"
+              data-popover-state={linkPopover.stateAttr}
               style={{ left: linkPopoverLeft }}
-              className="absolute top-[46px] w-72 rounded-xl bg-t-surface border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.55)] p-3 z-30 space-y-2.5 animate-panel-enter"
+              className={`origin-top-left absolute top-[46px] w-72 rounded-xl bg-t-surface/96 backdrop-blur-xl border border-t-border-strong/75 dark:border-white/[0.1] shadow-[0_18px_44px_-10px_rgba(15,23,42,0.18),0_4px_14px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.68),0_0_0_1px_rgba(255,255,255,0.06)] p-3 z-30 space-y-2.5 ${linkPopover.animClass}`}
             >
               <div className="space-y-1">
                 <label

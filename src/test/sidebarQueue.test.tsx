@@ -134,3 +134,64 @@ it('groups Left-2 by collapsible Agent sections in All view and flattens blocked
   await act(async () => root.unmount());
   container.remove();
 });
+
+it('displays all matching Left-2 search results and highlights matched keywords', async () => {
+  window.localStorage.clear();
+  window.history.replaceState({}, '', '/');
+
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(<App />);
+  });
+
+  for (
+    let i = 0;
+    i < 40 &&
+    (!container.querySelector('[data-agent-id="agent-clock"]') ||
+      !container.querySelector('[aria-label="竖向流程地铁推进图"]'));
+    i += 1
+  ) {
+    await flushTicks(25);
+  }
+
+  const sidebar = container.querySelector('aside[aria-label="流程实例队列"]') as HTMLElement | null;
+  expect(sidebar).not.toBeNull();
+
+  const searchInput = sidebar?.querySelector('input[aria-label="检索流程实例"]') as HTMLInputElement | null;
+  expect(searchInput).not.toBeNull();
+
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  await act(async () => {
+    setter?.call(searchInput, '苏州');
+    searchInput?.dispatchEvent(new Event('input', { bubbles: true }));
+    searchInput?.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  for (
+    let i = 0;
+    i < 40 &&
+    (sidebar?.querySelector('[data-agent-id]') !== null ||
+      (sidebar?.querySelectorAll('[data-workflow-id]').length ?? 0) === 0);
+    i += 1
+  ) {
+    await flushTicks(25);
+  }
+
+  const matchedRows = Array.from(sidebar?.querySelectorAll('[data-workflow-id]') ?? []);
+  // Should display all 106 matching workflows for "苏州" instead of truncating at 30
+  expect(matchedRows.length).toBeGreaterThan(30);
+
+  for (const row of matchedRows) {
+    const marks = Array.from(row.querySelectorAll('mark'));
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks.some((m) => m.textContent === '苏州')).toBe(true);
+    expect(marks.every((m) => m.className.includes('bg-transparent') && m.className.includes('text-t-accent'))).toBe(true);
+  }
+
+  await act(async () => root.unmount());
+  container.remove();
+});
+

@@ -41,6 +41,7 @@ import {
 import { useActivePalette, useIsDark, type PaletteId, type PaletteOption } from '../hooks/useTheme';
 import { AttachmentTypeIcon } from './AttachmentBits';
 import { OverlayScrollArea } from './OverlayScrollArea';
+import { usePopoverPresence } from '../hooks/usePopoverPresence';
 
 interface VerticalMetroTimelineProps {
   workflow: WorkflowItem;
@@ -1059,6 +1060,7 @@ export function VerticalMetroTimeline({
   const [hoveredStepId, setHoveredStepId] = useState<string | null>(null);
   const [rollbackPreviewTargetId, setRollbackPreviewTargetId] = useState<string | null>(null);
   const [showLegend, setShowLegend] = useState(false);
+  const legendPopover = usePopoverPresence(showLegend);
   const [legendPopoverLayout, setLegendPopoverLayout] = useState<{
     left: number;
     width: number;
@@ -2067,7 +2069,7 @@ export function VerticalMetroTimeline({
                   onClick={() => prevStep && jumpToStep(prevStep)}
                   title={prevStep ? `上一站：${prevStep.title}` : '已是首站'}
                   aria-label="上一站"
-                  className="p-1 rounded-md text-t-text-2 hover:bg-t-elevated hover:text-t-text disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                  className="icon-anim-btn icon-anim-arrow-left p-1 rounded-md text-t-text-2 hover:bg-t-elevated hover:text-t-text disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
@@ -2077,7 +2079,7 @@ export function VerticalMetroTimeline({
                   onClick={() => nextStep && jumpToStep(nextStep)}
                   title={nextStep ? `下一站：${nextStep.title}` : '已是末站'}
                   aria-label="下一站"
-                  className="p-1 rounded-md text-t-text-2 hover:bg-t-elevated hover:text-t-text disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                  className="icon-anim-btn icon-anim-arrow-right p-1 rounded-md text-t-text-2 hover:bg-t-elevated hover:text-t-text disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
@@ -2090,7 +2092,7 @@ export function VerticalMetroTimeline({
                     setExpandedStepId(null);
                     onHighlightStep?.(null);
                   }}
-                  className="p-1 rounded-md text-t-muted hover:bg-t-elevated hover:text-t-text transition-colors cursor-pointer"
+                  className="icon-anim-btn icon-anim-close p-1 rounded-md text-t-muted hover:bg-t-elevated hover:text-t-text transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -2485,7 +2487,7 @@ export function VerticalMetroTimeline({
               <button
                 type="button"
                 onClick={() => onOpenExternalStep(step)}
-                className="inline-flex items-center justify-center gap-1.5 px-2 py-1 -ml-1.5 text-[11.5px] font-medium text-t-text-2 hover:text-t-accent hover:bg-t-subtle/75 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                className="icon-anim-btn icon-anim-external inline-flex items-center justify-center gap-1.5 px-2 py-1 -ml-1.5 text-[11.5px] font-medium text-t-text-2 hover:text-t-accent hover:bg-t-subtle/75 rounded-md cursor-pointer transition-colors whitespace-nowrap"
               >
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 <span>{step.externalAction.label}</span>
@@ -2499,7 +2501,7 @@ export function VerticalMetroTimeline({
                   setExpandedStepId(null);
                   onHighlightStep?.(null);
                 }}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-t-muted hover:text-t-text transition-colors cursor-pointer whitespace-nowrap"
+                className="icon-anim-btn icon-anim-chevron-up inline-flex items-center gap-1 text-[11px] font-medium text-t-muted hover:text-t-text transition-colors cursor-pointer whitespace-nowrap"
               >
                 <span>收起详情</span>
                 <ChevronUp className="w-3.5 h-3.5" />
@@ -2524,7 +2526,7 @@ export function VerticalMetroTimeline({
                     setExpandedStepId(null);
                     onHighlightStep?.(null);
                   }}
-                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] font-medium text-t-muted hover:text-t-text hover:bg-t-subtle/75 transition-colors cursor-pointer whitespace-nowrap"
+                  className="icon-anim-btn icon-anim-chevron-up inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] font-medium text-t-muted hover:text-t-text hover:bg-t-subtle/75 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <span>收起</span>
                   <ChevronUp className="w-3.5 h-3.5" />
@@ -2535,7 +2537,7 @@ export function VerticalMetroTimeline({
                 <button
                   type="button"
                   onClick={() => onGuideToChat(step, getSuggestedRoleForStep(step))}
-                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold rounded-md cursor-pointer transition-all hover:brightness-95 shrink-0 whitespace-nowrap"
+                  className="group/guide inline-flex items-center justify-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold rounded-md cursor-pointer transition-all hover:brightness-95 shrink-0 whitespace-nowrap"
                   style={{
                     color: dialTextColor ?? (isPaused ? 'var(--t-text-2)' : pt.accent),
                     backgroundColor: `color-mix(in srgb, ${statusAccent} ${
@@ -2545,7 +2547,7 @@ export function VerticalMetroTimeline({
                 >
                   <MessageSquare className="w-3.5 h-3.5 shrink-0" />
                   <span>{getGuideLabelForStep(step)}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-80 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/guide:translate-x-[1.5px] group-hover/guide:-translate-y-[1.5px]" />
                 </button>
               )}
             </div>
@@ -2949,7 +2951,7 @@ export function VerticalMetroTimeline({
         <button
           type="button"
           onClick={toggleExpand}
-          className="inline-flex items-center gap-1 text-t-muted hover:text-t-text font-medium transition-colors cursor-pointer"
+          className="icon-anim-btn icon-anim-chevron-down inline-flex items-center gap-1 text-t-muted hover:text-t-text font-medium transition-colors cursor-pointer"
         >
           <span>{isExpanded ? '收起详情' : '节点详情'}</span>
           <ChevronDown
@@ -2964,7 +2966,7 @@ export function VerticalMetroTimeline({
             <button
               type="button"
               onClick={() => onOpenExternalStep(step)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium text-t-text-2 hover:text-t-text hover:bg-t-elevated/60 transition-colors cursor-pointer"
+              className="icon-anim-btn icon-anim-external inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium text-t-text-2 hover:text-t-text hover:bg-t-elevated/60 transition-colors cursor-pointer"
             >
               <ExternalLink className="w-3 h-3 shrink-0" />
               <span>{step.externalAction.label}</span>
@@ -2974,7 +2976,7 @@ export function VerticalMetroTimeline({
             <button
               type="button"
               onClick={() => onGuideToChat(step, getSuggestedRoleForStep(step))}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer hover:brightness-95"
+              className="group/guide inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer hover:brightness-95"
               style={{
                 color: isDark
                   ? heroAccentColor
@@ -2986,7 +2988,7 @@ export function VerticalMetroTimeline({
             >
               <MessageSquare className="w-3 h-3 shrink-0" />
               <span>{getGuideLabelForStep(step)}</span>
-              <ArrowUpRight className="w-3 h-3 shrink-0 opacity-80" />
+              <ArrowUpRight className="w-3 h-3 shrink-0 opacity-80 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/guide:translate-x-[1.5px] group-hover/guide:-translate-y-[1.5px]" />
             </button>
           )}
         </div>
@@ -3860,7 +3862,7 @@ export function VerticalMetroTimeline({
                 <button
                   type="button"
                   onClick={() => setHistoryExpanded(false)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-t-border/85 bg-t-surface/90 hover:border-t-accent/50 hover:text-t-accent hover:bg-t-accent-soft/50 text-[10.5px] font-medium text-t-text-2 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  className="icon-anim-btn icon-anim-chevron-up inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-t-border/85 bg-t-surface/90 hover:border-t-accent/50 hover:text-t-accent hover:bg-t-accent-soft/50 text-[10.5px] font-medium text-t-text-2 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <span>收起历史</span>
                   <ChevronUp className="w-3 h-3" />
@@ -4026,7 +4028,7 @@ export function VerticalMetroTimeline({
               onMouseLeave={() => setShowLegend(false)}
               className="absolute bottom-3 right-7 z-30 pointer-events-auto"
             >
-              {showLegend && (
+              {legendPopover.shouldRender && (
                 <div
                   style={
                     legendPopoverLayout
@@ -4044,7 +4046,12 @@ export function VerticalMetroTimeline({
                         }`
                   }
                 >
-                  <div className="p-3 rounded-xl bg-t-surface/95 backdrop-blur-md border border-t-border-strong shadow-xl space-y-2 text-[11px] text-t-text-2 animate-panel-enter">
+                  <div
+                    data-popover-state={legendPopover.stateAttr}
+                    className={`p-3 rounded-xl bg-t-surface/96 backdrop-blur-xl border border-t-border-strong/75 dark:border-white/[0.1] shadow-[0_18px_44px_-10px_rgba(15,23,42,0.18),0_4px_14px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.68),0_0_0_1px_rgba(255,255,255,0.06)] space-y-2 text-[11px] text-t-text-2 ${
+                      legendPopoverLayout?.placeBelow ? 'origin-top-right' : 'origin-bottom-right'
+                    } ${legendPopover.animClass}`}
+                  >
                     <div className="grid grid-cols-2 gap-x-3 gap-y-2">
                       <span className="inline-flex items-center gap-2">
                         <span

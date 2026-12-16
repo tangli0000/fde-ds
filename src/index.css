@@ -67,22 +67,22 @@
   .dark,
   .dark[data-palette="stone"] {
     color-scheme: dark;
-    --t-shell: #121110;
-    --t-surface: #1B1917;
-    --t-subtle: #221F1C;
-    --t-elevated: #292521;
-    --t-input: #141210;
-    --t-border: #2E2A26;
-    --t-border-strong: #443E37;
-    --t-text: #F5F2EB;
-    --t-text-2: #D6D1C7;
-    --t-text-3: #A8A29E;
-    --t-muted: #A8A29E;
+    --t-shell: #0E0E10;
+    --t-surface: #17171A;
+    --t-subtle: #1E1E23;
+    --t-elevated: #26262D;
+    --t-input: #121215;
+    --t-border: #2C2C35;
+    --t-border-strong: #3F3F4A;
+    --t-text: #F4F4F6;
+    --t-text-2: #D1D1D6;
+    --t-text-3: #9898A0;
+    --t-muted: #9898A0;
     --t-cta: #C86432;
     --t-cta-hover: #DA7542;
     --t-accent: #E88B5A;
-    --t-accent-soft: #2F2018;
-    --t-accent-border: #6E3E26;
+    --t-accent-soft: #2E1F18;
+    --t-accent-border: #6E3A26;
     --t-danger: #F87171;
     --t-danger-soft: #2E161B;
     --t-danger-border: #7F292D;
@@ -127,13 +127,13 @@
   .dark [data-palette="indigo"],
   .dark[data-palette="indigo"] {
     color-scheme: dark;
-    --t-shell: #090A0F;
-    --t-surface: #11131B;
-    --t-subtle: #161924;
-    --t-elevated: #1C2030;
-    --t-input: #0D0F16;
-    --t-border: #232738;
-    --t-border-strong: #363C54;
+    --t-shell: #0E0F14;
+    --t-surface: #161821;
+    --t-subtle: #1D202B;
+    --t-elevated: #252936;
+    --t-input: #12131A;
+    --t-border: #2B3040;
+    --t-border-strong: #3D4459;
     --t-text: #F3F4F6;
     --t-text-2: #D1D5DB;
     --t-text-3: #9CA3AF;
@@ -141,8 +141,8 @@
     --t-cta: #4F46E5;
     --t-cta-hover: #6366F1;
     --t-accent: #818CF8;
-    --t-accent-soft: #1D2040;
-    --t-accent-border: #4338CA;
+    --t-accent-soft: #1C1F38;
+    --t-accent-border: #3730A3;
     --t-danger: #F87171;
     --t-danger-soft: #2E161B;
     --t-danger-border: #7F292D;
@@ -381,6 +381,63 @@
 
 .animate-panel-enter {
   animation: panel-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rail-card-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+    filter: blur(2px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.01);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes rail-card-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.92);
+    filter: blur(1.5px);
+  }
+}
+
+@keyframes rail-card-stagger {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-rail-card-enter {
+  animation: rail-card-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity, filter;
+}
+
+.animate-rail-card-exit {
+  animation: rail-card-exit 150ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity, filter;
+}
+
+.rail-card-stagger {
+  animation: rail-card-stagger 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--stagger-delay, 0ms);
 }
 
 @keyframes message-enter {
@@ -1068,6 +1125,164 @@
   transform: scale(0.86);
 }
 
+/* ChatComposer OpenBot-inspired tactile SVG micro-interactions (add, send, expand) */
+@keyframes icon-send-arrow-head {
+  0% { transform: translate3d(0, 0, 0); }
+  45% { transform: translate3d(0, -3px, 0); }
+  100% { transform: translate3d(0, -1.2px, 0); }
+}
+
+@keyframes icon-send-arrow-stem {
+  0% { transform: translate3d(0, 0, 0) scaleY(1); }
+  45% { transform: translate3d(0, -1.8px, 0) scaleY(1.1); }
+  100% { transform: translate3d(0, -0.8px, 0) scaleY(1.04); }
+}
+
+.icon-anim-composer-plus svg {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
+}
+.icon-anim-composer-plus[data-open="false"]:not(:disabled):hover svg,
+.icon-anim-composer-plus[data-open="false"]:not(:disabled):focus-visible svg {
+  transform: rotate(90deg) scale(1.14);
+}
+.icon-anim-composer-plus[data-open="true"] svg {
+  transform: rotate(45deg);
+}
+.icon-anim-composer-plus[data-open="true"]:not(:disabled):hover svg,
+.icon-anim-composer-plus[data-open="true"]:not(:disabled):focus-visible svg {
+  transform: rotate(135deg) scale(1.1);
+}
+
+.icon-anim-composer-option:hover svg,
+.icon-anim-composer-option:focus-visible svg {
+  transform: translate3d(0, -1.5px, 0) scale(1.14);
+}
+
+.icon-anim-composer-send:not(:disabled):hover svg path:nth-of-type(1),
+.icon-anim-composer-send:not(:disabled):focus-visible svg path:nth-of-type(1) {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: icon-send-arrow-head 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.icon-anim-composer-send:not(:disabled):hover svg path:nth-of-type(2),
+.icon-anim-composer-send:not(:disabled):focus-visible svg path:nth-of-type(2) {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: icon-send-arrow-stem 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.icon-anim-composer-expand svg path,
+.icon-anim-composer-collapse svg path {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.icon-anim-composer-expand:hover svg path:nth-of-type(1),
+.icon-anim-composer-expand:hover svg path:nth-of-type(2),
+.icon-anim-composer-expand:focus-visible svg path:nth-of-type(1),
+.icon-anim-composer-expand:focus-visible svg path:nth-of-type(2) {
+  transform: translate3d(1.6px, -1.6px, 0);
+}
+.icon-anim-composer-expand:hover svg path:nth-of-type(3),
+.icon-anim-composer-expand:hover svg path:nth-of-type(4),
+.icon-anim-composer-expand:focus-visible svg path:nth-of-type(3),
+.icon-anim-composer-expand:focus-visible svg path:nth-of-type(4) {
+  transform: translate3d(-1.6px, 1.6px, 0);
+}
+
+.icon-anim-composer-collapse:hover svg path:nth-of-type(1),
+.icon-anim-composer-collapse:hover svg path:nth-of-type(2),
+.icon-anim-composer-collapse:focus-visible svg path:nth-of-type(1),
+.icon-anim-composer-collapse:focus-visible svg path:nth-of-type(2) {
+  transform: translate3d(-1.4px, 1.4px, 0);
+}
+.icon-anim-composer-collapse:hover svg path:nth-of-type(3),
+.icon-anim-composer-collapse:hover svg path:nth-of-type(4),
+.icon-anim-composer-collapse:focus-visible svg path:nth-of-type(3),
+.icon-anim-composer-collapse:focus-visible svg path:nth-of-type(4) {
+  transform: translate3d(1.4px, -1.4px, 0);
+}
+
+/* Workbench directional, action & utility icon hover micro-interactions */
+.icon-anim-external:not(:disabled):hover svg,
+.icon-anim-external:not(:disabled):focus-visible svg {
+  transform: translate3d(1.5px, -1.5px, 0) scale(1.06);
+}
+
+.icon-anim-arrow-right:not(:disabled):hover svg,
+.icon-anim-arrow-right:not(:disabled):focus-visible svg {
+  transform: translate3d(2px, 0, 0);
+}
+
+.icon-anim-arrow-left:not(:disabled):hover svg,
+.icon-anim-arrow-left:not(:disabled):focus-visible svg {
+  transform: translate3d(-2px, 0, 0);
+}
+
+.icon-anim-close:not(:disabled):hover svg,
+.icon-anim-close:not(:disabled):focus-visible svg {
+  transform: rotate(90deg) scale(1.12);
+}
+
+.icon-anim-play:not(:disabled):hover svg,
+.icon-anim-play:not(:disabled):focus-visible svg {
+  transform: translate3d(1.4px, 0, 0) scale(1.12);
+}
+
+.icon-anim-logs:not(:disabled):hover svg,
+.icon-anim-logs:not(:disabled):focus-visible svg {
+  transform: translate3d(0, -1px, 0) rotate(-6deg) scale(1.08);
+}
+
+.icon-anim-supervise:not(:disabled):hover svg,
+.icon-anim-supervise:not(:disabled):focus-visible svg {
+  transform: translate3d(1px, -1px, 0) scale(1.1);
+}
+
+.icon-anim-h5:not(:disabled):hover svg,
+.icon-anim-h5:not(:disabled):focus-visible svg {
+  transform: rotate(-8deg) scale(1.1);
+}
+
+.icon-anim-refresh:not(:disabled):hover svg,
+.icon-anim-refresh:not(:disabled):focus-visible svg {
+  transform: rotate(90deg) scale(1.08);
+}
+
+.icon-anim-trash:not(:disabled):hover svg,
+.icon-anim-trash:not(:disabled):focus-visible svg {
+  transform: rotate(-10deg) scale(1.12);
+}
+
+.icon-anim-download:not(:disabled):hover svg,
+.icon-anim-download:not(:disabled):focus-visible svg {
+  transform: translate3d(0, 1.5px, 0) scale(1.08);
+}
+
+.icon-anim-eye:not(:disabled):hover svg,
+.icon-anim-eye:not(:disabled):focus-visible svg {
+  transform: scale(1.15);
+}
+
+.icon-anim-globe:not(:disabled):hover svg,
+.icon-anim-globe:not(:disabled):focus-visible svg {
+  transform: rotate(16deg) scale(1.1);
+}
+
+.icon-anim-chevron-up:not(:disabled):hover svg,
+.icon-anim-chevron-up:not(:disabled):focus-visible svg {
+  transform: translate3d(0, -1.5px, 0);
+}
+
+.icon-anim-chevron-down:not(:disabled):hover svg,
+.icon-anim-chevron-down:not(:disabled):focus-visible svg {
+  transform: translate3d(0, 1.5px, 0);
+}
+
+.icon-anim-settings:not(:disabled):hover svg,
+.icon-anim-settings:not(:disabled):focus-visible svg {
+  transform: rotate(36deg) scale(1.08);
+}
+
 /* Cohesive member avatar stack wave (zero horizontal scatter, gentle staggered vertical ripple) */
 @keyframes member-stack-ripple {
   0% { transform: translate3d(0, 0, 0) scale(1); }
@@ -1159,6 +1374,71 @@
 .silky-hover-card:active {
   transform: translate3d(0, 0, 0) scale(0.988);
   transition-duration: 110ms;
+}
+
+/* Silky Gantt waterfall row, label & bar hover choreography (zero gridline jitter) */
+.gantt-trace-row {
+  transition:
+    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gantt-trace-row:not([data-active="true"]):hover,
+.gantt-trace-row:not([data-active="true"]):focus-visible,
+.gantt-trace-row[data-hovered="true"]:not([data-active="true"]) {
+  background-color: color-mix(in srgb, var(--t-elevated) 72%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--t-border-strong) 48%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--t-border-strong) 48%, transparent);
+}
+
+.gantt-trace-row[data-active="true"]:hover {
+  background-color: color-mix(in srgb, var(--t-accent-soft) 92%, var(--t-accent) 8%);
+}
+
+.gantt-trace-row-inner {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gantt-trace-row:hover .gantt-trace-row-inner,
+.gantt-trace-row:focus-visible .gantt-trace-row-inner,
+.gantt-trace-row[data-hovered="true"] .gantt-trace-row-inner {
+  transform: translate3d(2.5px, 0, 0);
+}
+
+.gantt-trace-row:active .gantt-trace-row-inner {
+  transform: translate3d(1px, 0, 0) scale(0.992);
+  transition-duration: 100ms;
+}
+
+.gantt-trace-bar {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.gantt-trace-row:hover .gantt-trace-bar,
+.gantt-trace-row:focus-visible .gantt-trace-bar,
+.gantt-trace-row[data-hovered="true"] .gantt-trace-bar {
+  transform: translate3d(0, -0.5px, 0) scaleY(1.15);
+  filter: brightness(1.06);
+}
+
+.gantt-trace-row:active .gantt-trace-bar {
+  transform: translate3d(0, 0, 0) scaleY(0.96);
+  transition-duration: 100ms;
+}
+
+.gantt-rollup-seg {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Lightweight pill scrollbar fallback for native textarea / contentEditable / fixed portals */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ClipboardEvent, FormEvent } from 'react';
 import {
   AlertTriangle,
@@ -36,7 +36,7 @@ import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { ChatComposer } from './ChatComposer';
 import { CustomSelect } from './CustomSelect';
 import { FileTypeIcon } from './FileTypeIcon';
-import { FormattedText } from './FormattedText';
+import { FormattedText, type TextAnchorTarget } from './FormattedText';
 import { OverlayScrollArea } from './OverlayScrollArea';
 
 interface DraftGuideWorkspaceProps {
@@ -94,9 +94,15 @@ const STARTER_PROMPTS_BY_AGENT: Record<string, string[]> = {
 function ProgressiveDraftText({
   text,
   animate,
+  resolveStationAnchor,
+  resolveMentionAnchor,
+  onFocusStep,
 }: {
   text: string;
   animate: boolean;
+  resolveStationAnchor?: (stationIndex: number) => TextAnchorTarget | undefined;
+  resolveMentionAnchor?: (name: string) => TextAnchorTarget | undefined;
+  onFocusStep?: (stepId: string) => void;
 }) {
   const [visibleCount, setVisibleCount] = useState(animate ? 0 : text.length);
 
@@ -124,7 +130,13 @@ function ProgressiveDraftText({
 
   return (
     <div>
-      <FormattedText text={text.slice(0, visibleCount)} />
+      <FormattedText
+        text={text.slice(0, visibleCount)}
+        parseMentions={!isTyping}
+        resolveStationAnchor={resolveStationAnchor}
+        resolveMentionAnchor={resolveMentionAnchor}
+        onFocusStep={onFocusStep}
+      />
       {isTyping && (
         <span
           aria-hidden="true"
@@ -148,6 +160,46 @@ export function DraftGuideWorkspace({
   onOpenExternalStep,
   onStopThinking,
 }: DraftGuideWorkspaceProps) {
+  const resolveStationAnchor = useCallback(
+    (stationIndex: number): TextAnchorTarget | undefined => {
+      const step = draft.templateWorkflow.steps.find((s) => s.index === stationIndex);
+      if (!step) return undefined;
+      return {
+        stepId: step.id,
+        label: `点击定位至第 ${step.index} 站「${step.title}」`,
+      };
+    },
+    [draft.templateWorkflow.steps]
+  );
+
+  const resolveMentionAnchor = useCallback(
+    (name: string): TextAnchorTarget | undefined => {
+      const normalized = name.trim();
+      if (!normalized) return undefined;
+      const directStep =
+        draft.templateWorkflow.steps.find((s) => s.assigneeName === normalized) ||
+        draft.templateWorkflow.steps.find(
+          (s) => s.assigneeName.includes(normalized) || normalized.includes(s.assigneeName)
+        );
+      if (directStep) {
+        return {
+          stepId: directStep.id,
+          label: `点击定位 @${normalized} 负责的第 ${directStep.index} 站「${directStep.title}」`,
+        };
+      }
+      if (normalized === draft.agentName || normalized.toLowerCase() === 'superagent') {
+        const firstStep = draft.templateWorkflow.steps[0];
+        if (firstStep) {
+          return {
+            stepId: firstStep.id,
+            label: `点击预览第 ${firstStep.index} 站「${firstStep.title}」`,
+          };
+        }
+      }
+      return undefined;
+    },
+    [draft.templateWorkflow.steps, draft.agentName]
+  );
   const [input, setInput] = useState('');
   const [animatedMsgIds, setAnimatedMsgIds] = useState<Set<string>>(new Set());
   const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
@@ -743,24 +795,26 @@ export function DraftGuideWorkspace({
                 <div className="flex items-center gap-1.5 mb-1 text-[11px] text-t-muted">
                   <span className="font-semibold text-t-text">我</span>
                   <span aria-hidden="true">·</span>
-                  {hasActiveQueue ? (
-                    <span className="inline-flex items-center gap-1 text-t-accent font-medium px-2 py-0.5 rounded-full bg-t-accent-soft text-[10px] shadow-2xs border border-t-accent-border/50">
-                      <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0 text-t-accent" />
-                      <span>
-                        {`排队上传 ${Math.min(attachments.length, activeIdx >= 0 ? activeIdx + 1 : readyCount)}/${attachments.length}...`}
-                      </span>
-                    </span>
-                  ) : isErrorMsg ? (
-                    <span className="inline-flex items-center gap-1 text-t-danger font-medium px-2 py-0.5 rounded-full bg-t-danger-soft text-[10px] border border-t-danger-border/50">
-                      <span>发送异常</span>
-                    </span>
-                  ) : (
-                    <span className="font-mono tabular-nums">{msg.timestamp}</span>
-                  )}
-                  {(hasActiveQueue || isErrorMsg) && (
+                  <span data-testid="message-header-timestamp" className="font-mono tabular-nums">
+                    {msg.timestamp}
+                  </span>
+                  {hasActiveQueue && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">{msg.timestamp}</span>
+                      <span className="inline-flex items-center gap-1 text-t-accent font-medium px-2 py-0.5 rounded-full bg-t-accent-soft text-[10px] shadow-2xs border border-t-accent-border/50">
+                        <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0 text-t-accent" />
+                        <span>
+                          {`排队上传 ${Math.min(attachments.length, activeIdx >= 0 ? activeIdx + 1 : readyCount)}/${attachments.length}...`}
+                        </span>
+                      </span>
+                    </>
+                  )}
+                  {!hasActiveQueue && isErrorMsg && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 text-t-danger font-medium px-2 py-0.5 rounded-full bg-t-danger-soft text-[10px] border border-t-danger-border/50">
+                        <span>发送异常</span>
+                      </span>
                     </>
                   )}
                 </div>
@@ -783,7 +837,13 @@ export function DraftGuideWorkspace({
                   {(msg.content || hasAttachments) && (
                     <div className={hasAttachments ? 'px-3.5 py-2.5 bg-t-cta text-white' : ''}>
                       {msg.content ? (
-                        <FormattedText text={msg.content} tone="inverse" />
+                        <FormattedText
+                          text={msg.content}
+                          tone="inverse"
+                          resolveStationAnchor={resolveStationAnchor}
+                          resolveMentionAnchor={resolveMentionAnchor}
+                          onFocusStep={onFocusStep}
+                        />
                       ) : hasAttachments ? (
                         <div className="text-[12px] font-medium text-white/90 flex items-center gap-1.5">
                           {isPendingMsg && <Loader2 className="w-3 h-3 animate-spin text-white/80" />}
@@ -1013,6 +1073,7 @@ export function DraftGuideWorkspace({
           return (
             <div
               key={msg.id}
+              data-speaker-kind="agent"
               className="flex items-start gap-2.5 animate-message-enter"
             >
               <AgentBotAvatar
@@ -1023,18 +1084,29 @@ export function DraftGuideWorkspace({
               />
 
               <div className="min-w-0 flex-1 flex flex-col items-start">
-                <div className="flex items-baseline gap-2 mb-1">
+                <div className="flex items-center gap-1.5 mb-1.5 text-[11px] text-t-muted">
                   <span className="text-xs font-semibold text-t-text">
                     {draft.agentName}
                   </span>
-                  <span className="text-[11px] text-t-accent">发起引导</span>
-                  <span className="text-[11px] font-mono tabular-nums text-t-muted">
+                  <span aria-hidden="true">·</span>
+                  <span className="font-medium text-t-accent">SuperAgent · 发起引导</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">
                     {msg.timestamp}
                   </span>
                 </div>
 
-                <div className="max-w-[min(94%,600px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[13px] leading-relaxed bg-t-surface border border-black/[0.07] dark:border-white/[0.09] text-t-text shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                  <ProgressiveDraftText text={msg.content} animate={shouldTypewrite} />
+                <div
+                  data-testid="draft-agent-stream"
+                  className="max-w-[min(96%,660px)] @[720px]/chat:max-w-[min(92%,880px)] rounded-2xl rounded-tl-sm px-4 py-3 text-[13px] leading-relaxed bg-t-surface border border-t-border-strong/75 text-t-text shadow-[0_1px_3px_rgba(15,23,42,0.05),0_6px_18px_rgba(15,23,42,0.03)]"
+                >
+                  <ProgressiveDraftText
+                    text={msg.content}
+                    animate={shouldTypewrite}
+                    resolveStationAnchor={resolveStationAnchor}
+                    resolveMentionAnchor={resolveMentionAnchor}
+                    onFocusStep={onFocusStep}
+                  />
 
                 {msg.attachments && msg.attachments.length > 0 && (
                   <div className="mt-2.5 space-y-2">
@@ -1133,7 +1205,7 @@ export function DraftGuideWorkspace({
                                 <a
                                   href={att.dataUrl}
                                   download={att.name}
-                                  className={`mr-1 p-1 rounded transition-colors shrink-0 ${
+                                  className={`icon-anim-btn icon-anim-download mr-1 p-1 rounded transition-colors shrink-0 ${
                                     isUser
                                       ? 'text-white/85 hover:text-white hover:bg-white/15'
                                       : 'text-t-accent hover:bg-t-accent-soft'
@@ -1193,7 +1265,7 @@ export function DraftGuideWorkspace({
                 <button
                   type="button"
                   onClick={() => onOpenExternalStep(firstStep)}
-                  className="text-[11px] font-medium text-t-accent hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
+                  className="icon-anim-btn icon-anim-external text-[11px] font-medium text-t-accent hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                 >
                   <ExternalLink className="w-3 h-3" />
                   <span>{firstStep.externalAction.label}</span>
@@ -1203,7 +1275,7 @@ export function DraftGuideWorkspace({
                 <button
                   type="button"
                   onClick={() => onFocusStep(firstStep.id)}
-                  className="text-[11px] font-medium text-t-accent hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
+                  className="icon-anim-btn icon-anim-external text-[11px] font-medium text-t-accent hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                 >
                   <span>预览起点</span>
                   <ArrowUpRight className="w-3 h-3" />
@@ -1378,7 +1450,7 @@ export function DraftGuideWorkspace({
                               attachments: prev.attachments.filter((_, i) => i !== idx),
                             }))
                           }
-                          className="p-0.5 rounded text-t-muted hover:text-t-danger hover:bg-t-danger-soft/60 cursor-pointer shrink-0 transition-colors"
+                          className="icon-anim-btn icon-anim-close p-0.5 rounded text-t-muted hover:text-t-danger hover:bg-t-danger-soft/60 cursor-pointer shrink-0 transition-colors"
                           aria-label={`移除 ${file.name}`}
                         >
                           <X className="w-3.5 h-3.5" />

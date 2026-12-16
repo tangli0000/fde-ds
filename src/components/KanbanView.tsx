@@ -43,6 +43,7 @@ import { AvatarWithFallback } from './AvatarWithFallback';
 import { IsometricElevatorEmpty } from './IsometricElevatorEmpty';
 import { OverlayScrollArea } from './OverlayScrollArea';
 import { useVirtualWindow } from '../hooks/useVirtualWindow';
+import { usePopoverPresence } from '../hooks/usePopoverPresence';
 
 export type BatchActionType =
   | 'batch_supervise'
@@ -310,6 +311,7 @@ function BoardFilterSelect({
   widthClass = 'min-w-[126px]',
 }: BoardFilterSelectProps) {
   const [open, setOpen] = useState(false);
+  const menuPopover = usePopoverPresence(open);
   const containerRef = useRef<HTMLDivElement>(null);
   const activeOption = options.find((opt) => opt.value === value) ?? options[0];
 
@@ -343,7 +345,7 @@ function BoardFilterSelect({
         aria-haspopup="listbox"
         data-testid={testId}
         onClick={() => setOpen((prev) => !prev)}
-        className={`h-8 px-2.5 text-xs bg-t-surface border rounded-lg text-t-text inline-flex items-center justify-between gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus:outline-none ${
+        className={`h-8 px-2.5 text-xs bg-t-surface border rounded-lg text-t-text inline-flex items-center justify-between gap-2 transition-all duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer focus:outline-none ${
           open
             ? 'border-t-accent ring-2 ring-t-accent/15'
             : 'border-t-border hover:border-t-border-strong'
@@ -360,17 +362,18 @@ function BoardFilterSelect({
           <span className="truncate font-medium">{activeOption?.label}</span>
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-t-muted shrink-0 transition-transform duration-150 ${
+          className={`w-3.5 h-3.5 text-t-muted shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             open ? 'rotate-180 text-t-accent' : ''
           }`}
         />
       </button>
 
-      {open && (
+      {menuPopover.shouldRender && (
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 top-full mt-1.5 min-w-full w-max max-w-[240px] z-30 rounded-xl bg-t-surface border border-t-border shadow-lg py-1 animate-panel-enter"
+          data-popover-state={menuPopover.stateAttr}
+          className={`origin-top-left absolute left-0 top-full mt-1.5 min-w-full w-max max-w-[240px] z-30 rounded-xl bg-t-surface/96 backdrop-blur-xl border border-t-border-strong/75 dark:border-white/[0.1] shadow-[0_18px_44px_-10px_rgba(15,23,42,0.18),0_4px_14px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.68),0_0_0_1px_rgba(255,255,255,0.06)] py-1 ${menuPopover.animClass}`}
         >
           {options.map((opt) => {
             const selected = opt.value === value;

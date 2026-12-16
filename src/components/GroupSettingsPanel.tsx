@@ -17,6 +17,7 @@ import type {
 import { AvatarWithFallback } from './AvatarWithFallback';
 import { AgentBotAvatar } from './AgentBotAvatar';
 import { OverlayScrollArea } from './OverlayScrollArea';
+import { usePopoverPresence } from '../hooks/usePopoverPresence';
 
 interface GroupSettingsPanelProps {
   workflow: WorkflowItem;
@@ -70,6 +71,7 @@ export function GroupSettingsPanel({
     workflow.groupSettings?.browserScope ?? 'all'
   );
   const [browserMenuOpen, setBrowserMenuOpen] = useState(false);
+  const browserMenuPopover = usePopoverPresence(browserMenuOpen);
 
   const [addPanelOpen, setAddPanelOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -474,17 +476,18 @@ export function GroupSettingsPanel({
               >
                 <span className="truncate">{currentBrowserLabel}</span>
                 <ChevronDown
-                  className={`w-4 h-4 text-t-muted shrink-0 transition-transform duration-150 ${
+                  className={`w-4 h-4 text-t-muted shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                     browserMenuOpen ? 'rotate-180 text-t-accent' : ''
                   }`}
                 />
               </button>
 
-              {browserMenuOpen && (
+              {browserMenuPopover.shouldRender && (
                 <div
                   role="listbox"
                   aria-label="浏览器筛选选项"
-                  className="absolute left-0 right-0 top-full mt-1.5 z-30 p-1 bg-t-surface border border-t-border rounded-xl shadow-[0_10px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.48)] animate-panel-enter"
+                  data-popover-state={browserMenuPopover.stateAttr}
+                  className={`origin-top absolute left-0 right-0 top-full mt-1.5 z-30 p-1 bg-t-surface/96 backdrop-blur-xl border border-t-border-strong/75 dark:border-white/[0.1] rounded-xl shadow-[0_18px_44px_-10px_rgba(15,23,42,0.18),0_4px_14px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.68),0_0_0_1px_rgba(255,255,255,0.06)] ${browserMenuPopover.animClass}`}
                 >
                   {BROWSER_SCOPE_OPTIONS.map((opt) => {
                     const selected = browserScope === opt.value;

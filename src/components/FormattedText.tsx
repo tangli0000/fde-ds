@@ -3,6 +3,11 @@ import type { PreviewableAttachment } from '../utils/chatAttachments';
 import { isSafeHttpOrMailLink } from '../utils/richTextEditor';
 import { MentionedText } from './AttachmentBits';
 
+export interface TextAnchorTarget {
+  stepId: string;
+  label: string;
+}
+
 interface FormattedTextProps {
   text: string;
   onPreview?: (att: PreviewableAttachment) => void;
@@ -10,19 +15,133 @@ interface FormattedTextProps {
   seed?: string;
   tone?: 'default' | 'inverse';
   className?: string;
+  resolveStationAnchor?: (stationIndex: number) => TextAnchorTarget | undefined;
+  resolveMentionAnchor?: (name: string) => TextAnchorTarget | undefined;
+  onFocusStep?: (stepId: string) => void;
 }
 
 const INLINE_PATTERN =
   /(`[^`\n]+`)|(\[([^\]\n]+)\]\(([^)\n]+)\))|(\*\*\*([^\n]+?)\*\*\*)|(\*\*([^\n]+?)\*\*)|(~~([^\n]+?)~~)|(<u>([^\n]+?)<\/u>)|(\*([^*\n]+?)\*)/;
 
+interface InlineOpts {
+  onPreview?: (att: PreviewableAttachment) => void;
+  parseMentions: boolean;
+  seed: string;
+  tone: 'default' | 'inverse';
+  resolveStationAnchor?: (stationIndex: number) => TextAnchorTarget | undefined;
+  resolveMentionAnchor?: (name: string) => TextAnchorTarget | undefined;
+  onFocusStep?: (stepId: string) => void;
+}
+
+const ANCHOR_PATTERN =
+  /(第\s*(\d{1,2})\s*站)|((?:^|[\s，。、；：（）()[\]「」『』【】·])@([一-龥A-Za-z0-9_-]{1,16}))/g;
+
+function renderTextAnchors(
+  text: string,
+  opts: InlineOpts,
+  keyPrefix: string
+): ReactNode {
+  if (
+    !opts.parseMentions ||
+    !text ||
+    (!opts.resolveStationAnchor && !opts.resolveMentionAnchor)
+  ) {
+    return text;
+  }
+
+  ANCHOR_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let cursor = 0;
+  const nodes: ReactNode[] = [];
+  let idx = 0;
+
+  while ((match = ANCHOR_PATTERN.exec(text)) !== null) {
+    if (match.index > cursor) {
+      nodes.push(text.slice(cursor, match.index));
+    }
+
+    if (match[1]) {
+      const stationLabel = match[1];
+      const stationIndex = Number(match[2]);
+      const target = opts.resolveStationAnchor?.(stationIndex);
+      if (target && opts.onFocusStep) {
+        nodes.push(
+          <button
+            key={`${keyPrefix}-st-${idx}`}
+            type="button"
+            data-anchor-type="station"
+            data-anchor-step-id={target.stepId}
+            title={target.label}
+            onClick={() => opts.onFocusStep?.(target.stepId)}
+            className={`inline font-medium underline-offset-2 transition-colors cursor-pointer ${
+              opts.tone === 'inverse'
+                ? 'text-white underline decoration-white/60 hover:decoration-white'
+                : 'text-t-accent hover:underline decoration-t-accent/60'
+            }`}
+          >
+            {stationLabel}
+          </button>
+        );
+      } else {
+        nodes.push(stationLabel);
+      }
+    } else if (match[3]) {
+      const fullSegment = match[3];
+      const mentionName = match[4];
+      const atPos = fullSegment.indexOf('@');
+      const lead = atPos > 0 ? fullSegment.slice(0, atPos) : '';
+      const mentionText = fullSegment.slice(atPos);
+      if (lead) {
+        nodes.push(lead);
+      }
+      const target = opts.resolveMentionAnchor?.(mentionName);
+      if (target && opts.onFocusStep) {
+        nodes.push(
+          <button
+            key={`${keyPrefix}-mn-${idx}`}
+            type="button"
+            data-anchor-type="mention"
+            data-anchor-step-id={target.stepId}
+            title={target.label}
+            onClick={() => opts.onFocusStep?.(target.stepId)}
+            className={`inline font-medium underline-offset-2 transition-colors cursor-pointer ${
+              opts.tone === 'inverse'
+                ? 'text-white underline decoration-white/60 hover:decoration-white'
+                : 'text-t-accent hover:underline decoration-t-accent/60'
+            }`}
+          >
+            {mentionText}
+          </button>
+        );
+      } else {
+        nodes.push(
+          <span
+            key={`${keyPrefix}-mn-${idx}`}
+            data-anchor-type="mention"
+            className={`font-medium ${
+              opts.tone === 'inverse' ? 'text-white/95' : 'text-t-accent'
+            }`}
+          >
+            {mentionText}
+          </span>
+        );
+      }
+    }
+
+    cursor = match.index + match[0].length;
+    idx += 1;
+  }
+
+  if (cursor === 0) return text;
+  if (cursor < text.length) {
+    nodes.push(text.slice(cursor));
+  }
+  return nodes;
+}
+
 function renderInline(
   text: string,
-  opts: {
-    onPreview?: (att: PreviewableAttachment) => void;
-    parseMentions: boolean;
-    seed: string;
-    tone: 'default' | 'inverse';
-  },
+  opts: InlineOpts,
   keyPrefix: string
 ): ReactNode {
   if (!text) return null;
@@ -134,13 +253,12 @@ function renderInline(
 
 function renderLeaf(
   text: string,
-  opts: {
-    onPreview?: (att: PreviewableAttachment) => void;
-    parseMentions: boolean;
-    seed: string;
-  },
+  opts: InlineOpts,
   key: string
 ): ReactNode {
+  const renderPlain = (plain: string, plainKey: string) =>
+    renderTextAnchors(plain, opts, `${key}-${plainKey}`);
+
   if (opts.onPreview) {
     return (
       <MentionedText
@@ -149,10 +267,11 @@ function renderLeaf(
         onPreview={opts.onPreview}
         parseMentions={opts.parseMentions}
         seed={opts.seed}
+        renderPlainText={renderPlain}
       />
     );
   }
-  return <span key={key}>{text}</span>;
+  return <span key={key}>{renderTextAnchors(text, opts, key)}</span>;
 }
 
 type Block =
@@ -250,10 +369,21 @@ export function FormattedText({
   seed = 'chat',
   tone = 'default',
   className = '',
+  resolveStationAnchor,
+  resolveMentionAnchor,
+  onFocusStep,
 }: FormattedTextProps) {
   if (!text) return null;
 
-  const opts = { onPreview, parseMentions, seed, tone };
+  const opts: InlineOpts = {
+    onPreview,
+    parseMentions,
+    seed,
+    tone,
+    resolveStationAnchor,
+    resolveMentionAnchor,
+    onFocusStep,
+  };
   const blocks = parseBlocks(text);
 
   // Fast path for simple text without block constructs

@@ -180,3 +180,65 @@ it('provides live WYSIWYG styling and active toolbar states when expanded, and s
   await settle(60);
   container.remove();
 });
+
+it('starts compact composer at 2-line height, auto-grows up to max height, and uses OverlayScrollArea in both modes', async () => {
+  const { container, root } = await mountWorkspace();
+
+  const surface = container.querySelector('[data-testid="composer-surface"]') as HTMLElement;
+  const compactViewport = container.querySelector(
+    '[data-testid="composer-compact-scroll-viewport"]'
+  ) as HTMLElement;
+  const textarea = compactViewport.querySelector('textarea') as HTMLTextAreaElement;
+
+  expect(surface.className).not.toContain('min-h-[128px]');
+  expect(textarea.getAttribute('rows')).toBe('2');
+  expect(textarea.style.minHeight).toBe('58px');
+  expect(textarea.style.height).toBe('58px');
+  expect(compactViewport.className).toContain('max-h-[168px]');
+  expect(compactViewport.className).toContain('[scrollbar-width:none]');
+  expect(compactViewport.className).toContain('[&::-webkit-scrollbar]:hidden');
+
+  // Simulate multi-line input overflowing max-h-[168px]
+  Object.defineProperty(textarea, 'scrollHeight', { configurable: true, value: 260 });
+  Object.defineProperty(compactViewport, 'clientHeight', { configurable: true, value: 168 });
+  Object.defineProperty(compactViewport, 'scrollHeight', { configurable: true, value: 260 });
+  Object.defineProperty(compactViewport, 'scrollTop', { configurable: true, writable: true, value: 0 });
+
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      'value'
+    )?.set;
+    setter?.call(textarea, '第1行\n第2行\n第3行\n第4行\n第5行\n第6行\n第7行\n第8行\n第9行\n第10行');
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  expect(textarea.style.height).toBe('260px');
+
+  await act(async () => {
+    compactViewport.dispatchEvent(new Event('scroll'));
+  });
+
+  const compactOverlay = compactViewport.parentElement as HTMLElement;
+  expect(compactOverlay.querySelector('[data-slot="overlay-scrollbar-thumb"]')).not.toBeNull();
+
+  // Expand icon preserves full-pane rich editor interaction and also uses OverlayScrollArea
+  const expandBtn = container.querySelector('[data-testid="composer-expand-toggle"]') as HTMLButtonElement;
+  await act(async () => {
+    expandBtn.click();
+  });
+
+  const expandedViewport = container.querySelector(
+    '[data-testid="composer-expanded-scroll-viewport"]'
+  ) as HTMLElement;
+  expect(expandedViewport).not.toBeNull();
+  expect(expandedViewport.className).toContain('[scrollbar-width:none]');
+  expect(expandedViewport.className).toContain('[&::-webkit-scrollbar]:hidden');
+
+  await act(async () => {
+    root.unmount();
+  });
+  await settle(60);
+  container.remove();
+});
+

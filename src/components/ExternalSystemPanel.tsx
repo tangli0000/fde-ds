@@ -74,7 +74,7 @@ export function ExternalSystemPanel({
           onClick={() => setReloadNonce((n) => n + 1)}
           aria-label="刷新外部页面"
           title="刷新页面"
-          className="p-1.5 bg-t-surface hover:bg-t-elevated text-t-text-3 hover:text-t-text border border-black/[0.07] dark:border-white/[0.08] rounded-lg transition-colors cursor-pointer shrink-0"
+          className="icon-anim-btn icon-anim-refresh p-1.5 bg-t-surface hover:bg-t-elevated text-t-text-3 hover:text-t-text border border-black/[0.07] dark:border-white/[0.08] rounded-lg transition-colors cursor-pointer shrink-0"
         >
           <RotateCw className="w-3.5 h-3.5" />
         </button>
@@ -83,7 +83,7 @@ export function ExternalSystemPanel({
           target="_blank"
           rel="noopener noreferrer"
           title="在新标签页打开"
-          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-t-accent-soft text-t-accent hover:brightness-97 border border-t-accent-border/45 rounded-lg transition-all whitespace-nowrap shrink-0"
+          className="icon-anim-btn icon-anim-external inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-t-accent-soft text-t-accent hover:brightness-97 border border-t-accent-border/45 rounded-lg transition-all whitespace-nowrap shrink-0"
         >
           <span>新标签打开</span>
           <ExternalLink className="w-3 h-3" />

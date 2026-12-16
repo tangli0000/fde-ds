@@ -18,6 +18,8 @@ export interface OverlayScrollAreaProps {
   onViewportScroll?: UIEventHandler<HTMLDivElement>;
   /** Set true for max-height containers without a fixed/flex-1 outer height */
   autoHeight?: boolean;
+  /** Optional trigger value to re-measure scroll metrics when child dimensions change */
+  refreshKey?: unknown;
   /** Optional extra attributes (e.g. data-* flags) applied to the scrollable viewport */
   viewportProps?: Omit<
     HTMLAttributes<HTMLDivElement>,
@@ -52,6 +54,7 @@ export function OverlayScrollArea({
   viewportRef,
   onViewportScroll,
   autoHeight = false,
+  refreshKey,
   viewportProps,
 }: OverlayScrollAreaProps) {
   const internalViewportRef = useRef<HTMLDivElement | null>(null);
@@ -126,14 +129,23 @@ export function OverlayScrollArea({
         ? new ResizeObserver(() => scheduleMeasure())
         : null;
     resizeObserver?.observe(viewport);
+    Array.from(viewport.children).forEach((child) => {
+      resizeObserver?.observe(child);
+    });
 
     const mutationObserver =
       typeof MutationObserver !== 'undefined'
-        ? new MutationObserver(() => scheduleMeasure())
+        ? new MutationObserver(() => {
+            Array.from(viewport.children).forEach((child) => {
+              resizeObserver?.observe(child);
+            });
+            scheduleMeasure();
+          })
         : null;
     mutationObserver?.observe(viewport, {
       childList: true,
       subtree: true,
+      characterData: true,
     });
 
     return () => {
@@ -151,6 +163,10 @@ export function OverlayScrollArea({
       dragCleanupRef.current = null;
     };
   }, [measure, scheduleMeasure]);
+
+  useEffect(() => {
+    measure();
+  }, [refreshKey, measure]);
 
   const handleScroll: UIEventHandler<HTMLDivElement> = useCallback(
     (e) => {

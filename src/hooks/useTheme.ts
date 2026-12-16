@@ -54,7 +54,7 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
     subtitle: '温润米石灰与碳墨赤陶，律所卷宗质感',
     swatches: {
       light: { shell: '#F5F4F0', surface: '#FFFFFF', cta: '#1C1917', accent: '#B85322' },
-      dark: { shell: '#121110', surface: '#1B1917', cta: '#C86432', accent: '#E88B5A' },
+      dark: { shell: '#0E0E10', surface: '#17171A', cta: '#C86432', accent: '#E88B5A' },
     },
     tokens: {
       light: {
@@ -76,16 +76,16 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
         linePrimary: '#E88B5A',
         lineBranch: '#38BDF8',
         extraBranches: ['#E88B5A', '#38BDF8', '#60A5FA', '#FBBF24'],
-        softBg: '#2F2018',
+        softBg: '#2E1F18',
         accent: '#E88B5A',
         cta: '#C86432',
         danger: '#F87171',
         warn: '#FBBF24',
         ok: '#34D399',
-        muted: '#A8A29E',
-        border: '#2E2A26',
-        surface: '#1B1917',
-        elevated: '#292521',
+        muted: '#9898A0',
+        border: '#2C2C35',
+        surface: '#17171A',
+        elevated: '#26262D',
       },
     },
   },
@@ -96,7 +96,7 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
     subtitle: '中性冷灰与深曜靛紫，精密 AI 控制台',
     swatches: {
       light: { shell: '#F6F7FA', surface: '#FFFFFF', cta: '#1E1B4B', accent: '#4F46E5' },
-      dark: { shell: '#090A0F', surface: '#11131B', cta: '#4F46E5', accent: '#818CF8' },
+      dark: { shell: '#0E0F14', surface: '#161821', cta: '#4F46E5', accent: '#818CF8' },
     },
     tokens: {
       light: {

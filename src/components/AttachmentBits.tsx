@@ -76,21 +76,38 @@ export function MentionedText({
   className = '',
   parseMentions = true,
   seed = 'chat',
+  renderPlainText,
 }: {
   text: string;
   onPreview: (att: PreviewableAttachment) => void;
   className?: string;
   parseMentions?: boolean;
   seed?: string;
+  renderPlainText?: (plain: string, keyPrefix: string) => ReactNode;
 }) {
-  if (!parseMentions || !text) return <span className={className}>{text}</span>;
+  if (!parseMentions || !text) {
+    return (
+      <span className={className}>
+        {renderPlainText ? renderPlainText(text, 'plain-all') : text}
+      </span>
+    );
+  }
   const mentions = extractMentionedAttachments(text);
-  if (mentions.length === 0) return <span className={className}>{text}</span>;
+  if (mentions.length === 0) {
+    return (
+      <span className={className}>
+        {renderPlainText ? renderPlainText(text, 'plain-none') : text}
+      </span>
+    );
+  }
 
   const nodes: Array<string | ReactNode> = [];
   let cursor = 0;
   mentions.forEach((mention, idx) => {
-    if (mention.start > cursor) nodes.push(text.slice(cursor, mention.start));
+    if (mention.start > cursor) {
+      const slice = text.slice(cursor, mention.start);
+      nodes.push(renderPlainText ? renderPlainText(slice, `pre-${idx}`) : slice);
+    }
     nodes.push(
       <button
         key={`mention-${idx}-${mention.start}`}
@@ -109,7 +126,10 @@ export function MentionedText({
     );
     cursor = mention.end;
   });
-  if (cursor < text.length) nodes.push(text.slice(cursor));
+  if (cursor < text.length) {
+    const tail = text.slice(cursor);
+    nodes.push(renderPlainText ? renderPlainText(tail, 'tail') : tail);
+  }
   return <span className={className}>{nodes}</span>;
 }
 

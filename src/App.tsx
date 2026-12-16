@@ -15,6 +15,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  ChevronRight,
   Eye,
   Globe,
   LayoutDashboard,
@@ -87,6 +88,7 @@ const H5TaskGuide = lazy(() =>
 const LegalCockpitView = lazy(() => import('./components/LegalCockpitView'));
 
 import { useVirtualWindow } from './hooks/useVirtualWindow';
+import { usePopoverPresence } from './hooks/usePopoverPresence';
 import { PALETTE_OPTIONS, usePalette, useTheme } from './hooks/useTheme';
 import { apiFetchJson } from './utils/apiClient';
 import { getWorkbenchRoleMeta, WORKBENCH_ROLE_OPTIONS } from './utils/roleScope';
@@ -285,6 +287,7 @@ export default function App() {
 
   // Left-1 user profile popover + Left-2 collapsible + Left-3 role dropdown + Right-1 pane mode & web tabs
   const [userPopoverOpen, setUserPopoverOpen] = useState(false);
+  const userPopover = usePopoverPresence(userPopoverOpen);
   const userCardRef = useRef<HTMLDivElement>(null);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const roleMenuRef = useRef<HTMLDivElement>(null);
@@ -524,7 +527,7 @@ export default function App() {
           sortBy: 'urgency',
           q: qTrim,
           page: '1',
-          pageSize: '30',
+          pageSize: qTrim ? '500' : '200',
         });
         const data = await apiFetchJson<WorkflowQueryResponse>(
           `/api/workflows/query?${sp.toString()}`,
@@ -2053,13 +2056,27 @@ export default function App() {
               aria-current={activeView === 'workspace' ? 'page' : undefined}
               aria-label="工作台"
               onClick={() => switchView('workspace')}
-              className={`group icon-anim-btn icon-anim-dashboard relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+              className={`group icon-anim-btn icon-anim-dashboard relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
                 activeView === 'workspace'
-                  ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  ? 'bg-t-surface text-t-cta dark:text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
-              <LayoutDashboard className="w-[18px] h-[18px]" />
+              {activeView === 'workspace' ? (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="w-[18px] h-[18px]"
+                >
+                  <rect width="8.5" height="10.5" x="2" y="2" rx="2" />
+                  <rect width="8.5" height="6.5" x="13.5" y="2" rx="2" />
+                  <rect width="8.5" height="10.5" x="13.5" y="11.5" rx="2" />
+                  <rect width="8.5" height="6.5" x="2" y="15.5" rx="2" />
+                </svg>
+              ) : (
+                <LayoutDashboard className="w-[18px] h-[18px]" />
+              )}
               <span className="sr-only">工作台</span>
               <span
                 aria-hidden="true"
@@ -2075,13 +2092,42 @@ export default function App() {
               aria-current={activeView === 'kanban' ? 'page' : undefined}
               aria-label="状态看板"
               onClick={() => switchView('kanban')}
-              className={`group icon-anim-btn icon-anim-kanban relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+              className={`group icon-anim-btn icon-anim-kanban relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
                 activeView === 'kanban'
-                  ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  ? 'bg-t-surface text-t-cta dark:text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
-              <SquareKanban className="w-[18px] h-[18px]" />
+              {activeView === 'kanban' ? (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                  className="w-[18px] h-[18px]"
+                >
+                  <rect width="20" height="20" x="2" y="2" rx="3" fill="currentColor" />
+                  <path
+                    d="M7.5 6.5v8"
+                    stroke="var(--t-surface)"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M12 6.5v4.5"
+                    stroke="var(--t-surface)"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M16.5 6.5v10.5"
+                    stroke="var(--t-surface)"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              ) : (
+                <SquareKanban className="w-[18px] h-[18px]" />
+              )}
               <span className="sr-only">状态看板</span>
               <span
                 aria-hidden="true"
@@ -2097,13 +2143,71 @@ export default function App() {
               aria-current={activeView === 'legal' ? 'page' : undefined}
               aria-label="法务驾驶舱"
               onClick={() => switchView('legal')}
-              className={`group icon-anim-btn icon-anim-scale relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+              className={`group icon-anim-btn icon-anim-scale relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
                 activeView === 'legal'
-                  ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  ? 'bg-t-surface text-t-cta dark:text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
-              <Scale className="w-[18px] h-[18px]" />
+              {activeView === 'legal' ? (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                  className="w-[18px] h-[18px]"
+                >
+                  <path
+                    d="M12 3v18"
+                    stroke="currentColor"
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M7 21h10"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="12" cy="4.8" r="1.4" fill="currentColor" />
+                  <path
+                    d="m2 15.5 3-7.5 3 7.5"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M1.8 15.4h6.4a3.45 3.45 0 0 1-6.4 0Z"
+                    fill="currentColor"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="m16 15.5 3-7.5 3 7.5"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M15.8 15.4h6.4a3.45 3.45 0 0 1-6.4 0Z"
+                    fill="currentColor"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ) : (
+                <Scale className="w-[18px] h-[18px]" />
+              )}
               <span className="sr-only">法务驾驶舱</span>
               <span
                 aria-hidden="true"
@@ -2119,13 +2223,34 @@ export default function App() {
               aria-current={activeView === 'h5' ? 'page' : undefined}
               aria-label="微信群"
               onClick={() => switchView('h5')}
-              className={`group icon-anim-btn icon-anim-chat relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+              className={`group icon-anim-btn icon-anim-chat relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
                 activeView === 'h5'
-                  ? 'bg-t-surface text-[#07C160] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  ? 'bg-t-surface text-[#06AD56] dark:text-[#10B981] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
-              <MessageCircle className="w-[18px] h-[18px]" />
+              {activeView === 'h5' ? (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                  className="w-[18px] h-[18px]"
+                >
+                  <path
+                    d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+                    fill="currentColor"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="8.5" cy="12" r="1.2" fill="var(--t-surface)" />
+                  <circle cx="12" cy="12" r="1.2" fill="var(--t-surface)" />
+                  <circle cx="15.5" cy="12" r="1.2" fill="var(--t-surface)" />
+                </svg>
+              ) : (
+                <MessageCircle className="w-[18px] h-[18px]" />
+              )}
               <span className="sr-only">微信群</span>
               <span
                 aria-hidden="true"
@@ -2141,13 +2266,45 @@ export default function App() {
               aria-current={activeView === 'supervision' ? 'page' : undefined}
               aria-label="群督办"
               onClick={() => switchView('supervision')}
-              className={`group icon-anim-btn icon-anim-megaphone relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+              className={`group icon-anim-btn icon-anim-megaphone relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
                 activeView === 'supervision'
-                  ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                  ? 'bg-t-surface text-t-cta dark:text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
               }`}
             >
-              <Megaphone className="w-[18px] h-[18px]" />
+              {activeView === 'supervision' ? (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                  className="w-[18px] h-[18px]"
+                >
+                  <path
+                    d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"
+                    fill="currentColor"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14"
+                    fill="currentColor"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M8 6.2v7.6"
+                    stroke="var(--t-surface)"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              ) : (
+                <Megaphone className="w-[18px] h-[18px]" />
+              )}
               <span className="sr-only">群督办</span>
               <span
                 aria-hidden="true"
@@ -2167,13 +2324,35 @@ export default function App() {
             onClick={() => setPalettePreviewOpen((prev) => !prev)}
             aria-pressed={palettePreviewOpen}
             aria-label="配色方案预览"
-            className={`group icon-anim-btn icon-anim-palette relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+            className={`group icon-anim-btn icon-anim-palette relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 active:scale-95 cursor-pointer ${
               palettePreviewOpen
-                ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
-                : 'text-t-text-3 hover:text-t-accent hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                ? 'bg-t-surface text-t-cta dark:text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
+                : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
             }`}
           >
-            <Palette className="w-[17px] h-[17px]" />
+            {palettePreviewOpen ? (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+                className="w-[17px] h-[17px]"
+              >
+                <path
+                  d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"
+                  fill="currentColor"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="13.5" cy="6.5" r="1.35" fill="var(--t-surface)" />
+                <circle cx="17.5" cy="10.5" r="1.35" fill="var(--t-surface)" />
+                <circle cx="6.5" cy="12.5" r="1.35" fill="var(--t-surface)" />
+                <circle cx="8.5" cy="7.5" r="1.35" fill="var(--t-surface)" />
+              </svg>
+            ) : (
+              <Palette className="w-[17px] h-[17px]" />
+            )}
             <span className="sr-only">配色方案预览</span>
             <span
               aria-hidden="true"
@@ -2189,7 +2368,7 @@ export default function App() {
             onClick={toggleTheme}
             aria-pressed={isDark}
             aria-label={isDark ? '切换浅色模式' : '切换深色模式'}
-            className="group icon-anim-btn icon-anim-theme relative w-9 h-9 rounded-xl flex items-center justify-center text-t-text-3 hover:text-t-accent hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer"
+            className="group icon-anim-btn icon-anim-theme relative w-9 h-9 rounded-xl flex items-center justify-center text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text transition-all active:scale-95 cursor-pointer"
           >
             {isDark ? (
               <Sun className="w-[17px] h-[17px]" />
@@ -2210,7 +2389,7 @@ export default function App() {
             onClick={handleResetDemo}
             disabled={resetting}
             aria-label="重置演示数据"
-            className="group icon-anim-btn icon-anim-reset relative w-9 h-9 rounded-xl flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+            className="group icon-anim-btn icon-anim-reset relative w-9 h-9 rounded-xl flex items-center justify-center text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text transition-all active:scale-95 cursor-pointer disabled:opacity-50"
           >
             <RotateCcw className={`w-[17px] h-[17px] ${resetting ? 'animate-spin' : ''}`} />
             <span className="sr-only">重置数据</span>
@@ -2228,18 +2407,20 @@ export default function App() {
               aria-label="当前登录用户"
               aria-expanded={userPopoverOpen}
               onClick={() => setUserPopoverOpen((prev) => !prev)}
-              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.90] cursor-pointer ${
                 userPopoverOpen
-                  ? 'bg-t-surface shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10'
-                  : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                  ? 'bg-t-surface shadow-[0_2px_8px_rgba(15,23,42,0.12)] ring-1 ring-t-border-strong/80 dark:bg-t-elevated dark:ring-white/15'
+                  : 'hover:bg-black/[0.06] dark:hover:bg-white/[0.09]'
               }`}
             >
               <AvatarWithFallback
                 src={overview.currentUser.avatarUrl}
                 name={overview.currentUser.name}
-                sizeClass="w-7 h-7 rounded-lg"
+                sizeClass={`w-7 h-7 rounded-lg transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-105 ${
+                  userPopoverOpen ? 'scale-105' : ''
+                }`}
               />
-              {!userPopoverOpen && (
+              {!userPopover.shouldRender && (
                 <span
                   aria-hidden="true"
                   className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute z-50 top-full mt-1.5 right-0 lg:right-auto lg:top-1/2 lg:-translate-y-1/2 lg:mt-0 lg:left-full lg:ml-2 px-2.5 py-1 rounded-lg bg-t-cta text-white text-[11px] font-medium whitespace-nowrap shadow-md"
@@ -2249,26 +2430,34 @@ export default function App() {
               )}
             </button>
 
-            {userPopoverOpen && (() => {
+            {userPopover.shouldRender && (() => {
               const currentMeta = getWorkbenchRoleMeta(role);
+              const activeRoleIdx = Math.max(
+                0,
+                WORKBENCH_ROLE_OPTIONS.findIndex((item) => item.id === role)
+              );
               return (
                 <div
                   role="dialog"
                   aria-label="当前用户信息"
-                  className="absolute right-0 top-full mt-2 lg:right-auto lg:top-auto lg:mt-0 lg:left-full lg:bottom-0 lg:ml-2 z-50 w-[272px] bg-t-surface rounded-2xl border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.5)] p-3.5 space-y-3 text-left animate-panel-enter"
+                  data-popover-state={userPopover.stateAttr}
+                  className={`origin-top-right lg:origin-bottom-left absolute right-0 top-full mt-2 lg:right-auto lg:top-auto lg:mt-0 lg:left-full lg:bottom-0 lg:ml-2.5 z-50 w-[280px] bg-t-surface/96 backdrop-blur-xl rounded-2xl border border-t-border-strong/75 dark:border-white/[0.1] shadow-[0_18px_44px_-10px_rgba(15,23,42,0.18),0_4px_14px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.68),0_0_0_1px_rgba(255,255,255,0.06)] p-3.5 space-y-3 text-left ${userPopover.animClass}`}
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div
+                    className="flex items-center gap-2.5 rail-card-stagger"
+                    style={{ '--stagger-delay': '20ms' } as CSSProperties}
+                  >
                     <AvatarWithFallback
                       src={overview.currentUser.avatarUrl}
                       name={overview.currentUser.name}
-                      sizeClass="w-10 h-10 rounded-xl ring-1 ring-black/[0.06] dark:ring-white/[0.1]"
+                      sizeClass="w-10 h-10 rounded-xl ring-1 ring-black/[0.06] dark:ring-white/[0.12]"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1.5">
                         <span className="text-sm font-semibold text-t-text truncate">
                           {overview.currentUser.name}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-t-subtle text-[10.5px] font-mono text-t-muted shrink-0">
+                        <span className="text-[10.5px] font-mono text-t-muted tabular-nums shrink-0">
                           {overview.currentUser.id}
                         </span>
                       </div>
@@ -2281,25 +2470,50 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 divide-x divide-t-border rounded-xl bg-t-subtle/80 border border-t-border/80 py-2">
-                    <div className="px-3">
-                      <div className="flex items-center gap-1.5 text-[11px] text-t-muted">
-                        <span className="w-1.5 h-1.5 rounded-full bg-t-accent shrink-0" />
+                  <div
+                    className="grid grid-cols-2 divide-x divide-t-border rounded-xl bg-t-subtle/90 border border-t-border/80 overflow-hidden rail-card-stagger"
+                    style={{ '--stagger-delay': '45ms' } as CSSProperties}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView('workspace');
+                        setSidebarOnlyBlocked(true);
+                        setUserPopoverOpen(false);
+                      }}
+                      className="group/stat px-3 py-2 text-left hover:bg-t-surface active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[11px] text-t-muted">
                         <span>待我处理</span>
+                        <ChevronRight className="w-3 h-3 opacity-0 -translate-x-1 group-hover/stat:opacity-75 group-hover/stat:translate-x-0 transition-all duration-150" />
                       </div>
                       <div className="mt-0.5 text-base font-mono font-semibold text-t-text tabular-nums">
                         {overview.pendingCount}
                       </div>
-                    </div>
-                    <div className="px-3">
-                      <div className="text-[11px] text-t-muted">我的流程</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView('workspace');
+                        handleSwitchToAllTab();
+                        setUserPopoverOpen(false);
+                      }}
+                      className="group/stat px-3 py-2 text-left hover:bg-t-surface active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[11px] text-t-muted">
+                        <span>我的流程</span>
+                        <ChevronRight className="w-3 h-3 opacity-0 -translate-x-1 group-hover/stat:opacity-75 group-hover/stat:translate-x-0 transition-all duration-150" />
+                      </div>
                       <div className="mt-0.5 text-base font-mono font-semibold text-t-text tabular-nums">
                         {overview.myTotalCount}
                       </div>
-                    </div>
+                    </button>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div
+                    className="space-y-1.5 rail-card-stagger"
+                    style={{ '--stagger-delay': '70ms' } as CSSProperties}
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-medium text-t-muted">
                         切换演示身份
@@ -2311,8 +2525,16 @@ export default function App() {
                     <div
                       role="group"
                       aria-label="切换演示身份"
-                      className="grid grid-cols-3 p-0.5 rounded-xl bg-t-elevated/90 border border-t-border/80 gap-0.5"
+                      className="relative grid grid-cols-3 p-0.5 rounded-xl bg-t-elevated/90 border border-t-border/80"
                     >
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-[9px] bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.10)] dark:ring-1 dark:ring-white/10 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                        style={{
+                          width: 'calc((100% - 4px) / 3)',
+                          transform: `translate3d(${activeRoleIdx * 100}%, 0, 0)`,
+                        }}
+                      />
                       {WORKBENCH_ROLE_OPTIONS.map((item) => {
                         const active = role === item.id;
                         const Icon = WORKBENCH_ROLE_ICONS[item.id];
@@ -2326,14 +2548,14 @@ export default function App() {
                               setGuidedAnchor(null);
                               setUserPopoverOpen(false);
                             }}
-                            className={`h-7 inline-flex items-center justify-center gap-1 rounded-[9px] text-xs transition-all cursor-pointer whitespace-nowrap ${
+                            className={`relative z-10 h-7 inline-flex items-center justify-center gap-1 rounded-[9px] text-xs transition-colors duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap ${
                               active
-                                ? 'bg-t-surface text-t-text font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:ring-1 dark:ring-white/10'
+                                ? 'text-t-text font-semibold'
                                 : 'text-t-text-3 hover:text-t-text font-medium'
                             }`}
                           >
                             <Icon
-                              className={`w-3 h-3 shrink-0 ${
+                              className={`w-3 h-3 shrink-0 transition-colors duration-150 ${
                                 active ? 'text-t-text-2' : 'text-t-muted'
                               }`}
                             />
@@ -2356,7 +2578,7 @@ export default function App() {
           <div
             role="region"
             aria-label="配色方案实时预览"
-            className="px-3 py-1.5 bg-t-shell border-b border-t-border flex flex-wrap items-center justify-between gap-2 shrink-0"
+            className="px-3 py-1.5 bg-t-shell border-b border-t-border flex flex-wrap items-center justify-between gap-2 shrink-0 animate-panel-enter"
           >
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-t-text-2 pr-1 shrink-0">
@@ -2417,7 +2639,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] bg-t-surface border border-t-border text-t-text-2 hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer whitespace-nowrap"
+                className="icon-anim-btn icon-anim-theme inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] bg-t-surface border border-t-border text-t-text-2 hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer whitespace-nowrap"
               >
                 {isDark ? <Sun className="w-3 h-3 text-t-warn" /> : <Moon className="w-3 h-3 text-t-accent" />}
                 <span>{isDark ? '浅色对比' : '深色对比'}</span>
@@ -2427,7 +2649,7 @@ export default function App() {
                 onClick={() => setPalettePreviewOpen(false)}
                 aria-label="收起配色预览栏"
                 title="收起配色预览栏（可从左下角调色板图标重新打开）"
-                className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-[11px] text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer whitespace-nowrap"
+                className="icon-anim-btn icon-anim-close inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-[11px] text-t-muted hover:text-t-text hover:bg-t-elevated transition-colors cursor-pointer whitespace-nowrap"
               >
                 <X className="w-3 h-3" />
                 <span>收起</span>
@@ -2545,12 +2767,17 @@ export default function App() {
                       const highlightMatch = (text: string, query: string) => {
                         const q = query.trim();
                         if (!q) return text;
-                        const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+                        const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                        const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+                        if (parts.length <= 1) return text;
                         return parts.map((part, i) =>
-                          part.toLowerCase() === q.toLowerCase() ? (
-                            <span key={i} className="bg-t-accent-soft text-t-accent font-semibold px-0.5 rounded">
+                          i % 2 === 1 ? (
+                            <mark
+                              key={i}
+                              className="bg-transparent text-t-accent font-semibold"
+                            >
                               {part}
-                            </span>
+                            </mark>
                           ) : (
                             part
                           )
@@ -2604,7 +2831,7 @@ export default function App() {
                                       isSelected ? 'text-t-text-3' : 'text-t-muted/85 group-hover/wf:text-t-text-3'
                                     }`}
                                   >
-                                    {wf.code}
+                                    {highlightMatch(wf.code, sidebarQuery)}
                                   </span>
                                   {showAgentName && (
                                     <>
@@ -2614,7 +2841,7 @@ export default function App() {
                                           isSelected ? 'text-t-text-2 font-medium' : 'text-t-muted group-hover/wf:text-t-text-2'
                                         }`}
                                       >
-                                        {wf.agentName}
+                                        {highlightMatch(wf.agentName, sidebarQuery)}
                                       </span>
                                     </>
                                   )}
@@ -2633,7 +2860,7 @@ export default function App() {
                                 }`}
                                 title={wf.title || '未命名流程'}
                               >
-                                {wf.title || '未命名流程'}
+                                {highlightMatch(wf.title || '未命名流程', sidebarQuery)}
                               </div>
                             </div>
                           </button>
@@ -2722,7 +2949,7 @@ export default function App() {
                                   onClick={() => handleInspectAgentQueue(agent.agentId)}
                                   aria-label={`查看 ${agent.name} 看板队列`}
                                   title={`查看 ${agent.name} 看板队列`}
-                                  className="p-1 rounded-lg text-t-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-t-text hover:bg-t-elevated transition-all cursor-pointer"
+                                  className="icon-anim-btn icon-anim-arrow-right p-1 rounded-lg text-t-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-t-text hover:bg-t-elevated transition-all cursor-pointer"
                                 >
                                   <ArrowRight className="w-3 h-3" />
                                 </button>
@@ -2732,7 +2959,7 @@ export default function App() {
                                   title={`发起 ${agent.name} 临时引导对话`}
                                   disabled={creatingAgentId === agent.agentId}
                                   onClick={() => handleStartDraftSession(agent)}
-                                  className={`p-1 rounded-lg transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+                                  className={`icon-anim-btn icon-anim-plus p-1 rounded-lg transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
                                     draftSession?.agentId === agent.agentId
                                       ? 'text-t-accent bg-t-accent-soft'
                                       : 'text-t-muted hover:text-t-accent hover:bg-t-elevated'
@@ -2784,7 +3011,7 @@ export default function App() {
                                           setDraftError(null);
                                           setDraftRightPane(DEFAULT_RIGHT_PANE_STATE);
                                         }}
-                                      className="p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer shrink-0"
+                                      className="icon-anim-btn icon-anim-close p-0.5 text-t-muted hover:text-t-danger rounded cursor-pointer shrink-0"
                                     >
                                       <X className="w-3 h-3" />
                                     </button>
@@ -2964,17 +3191,17 @@ export default function App() {
                               aria-expanded={roleMenuOpen}
                               title={`当前视角：${currentRoleMeta.label} · ${overview.currentUser.name}`}
                               onClick={() => setRoleMenuOpen((v) => !v)}
-                              className={`h-7 inline-flex items-center gap-1.5 px-2.5 text-xs rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                              className={`h-7 inline-flex items-center gap-1.5 px-2.5 text-xs rounded-lg border transition-all duration-150 active:scale-[0.96] cursor-pointer whitespace-nowrap ${
                                 roleMenuOpen
-                                  ? 'bg-t-elevated/80 border-t-border-strong text-t-text'
+                                  ? 'bg-t-elevated/80 border-t-border-strong text-t-text shadow-2xs'
                                   : 'bg-t-surface hover:bg-t-subtle border-t-border text-t-text shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
                               }`}
                             >
                               <CurrentRoleIcon className="w-3.5 h-3.5 text-t-text-2 shrink-0" />
                               <span className="font-medium">{currentRoleMeta.label}</span>
                               <ChevronDown
-                                className={`w-3 h-3 text-t-muted transition-transform duration-150 shrink-0 ${
-                                  roleMenuOpen ? 'rotate-180' : ''
+                                className={`w-3 h-3 text-t-muted transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] shrink-0 ${
+                                  roleMenuOpen ? 'rotate-180 text-t-accent' : ''
                                 }`}
                               />
                             </button>
@@ -2982,10 +3209,11 @@ export default function App() {
                             <div
                               role="tablist"
                               aria-label="工作台使用视角"
-                              className={`absolute right-0 top-full mt-1.5 z-50 w-56 bg-t-surface rounded-xl border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.5)] p-1.5 space-y-0.5 transition-all origin-top-right ${
+                              data-popover-state={roleMenuOpen ? 'open' : 'closed'}
+                              className={`origin-top-right absolute right-0 top-full mt-1.5 z-50 w-56 bg-t-surface/96 backdrop-blur-xl rounded-xl border border-t-border-strong/75 dark:border-white/[0.1] shadow-[0_18px_44px_-10px_rgba(15,23,42,0.18),0_4px_14px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.68),0_0_0_1px_rgba(255,255,255,0.06)] p-1.5 space-y-0.5 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                                 roleMenuOpen
-                                  ? 'opacity-100 scale-100 pointer-events-auto'
-                                  : 'opacity-0 scale-95 pointer-events-none'
+                                  ? 'opacity-100 scale-100 translate-y-0 blur-0 pointer-events-auto'
+                                  : 'opacity-0 scale-90 -translate-y-1 blur-[1.5px] pointer-events-none'
                               }`}
                             >
                               <div className="flex items-center justify-between px-2 pt-0.5 pb-1.5 mb-0.5 border-b border-t-border/70">
@@ -3007,7 +3235,7 @@ export default function App() {
                                       setGuidedAnchor(null);
                                       setRoleMenuOpen(false);
                                     }}
-                                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 text-left rounded-lg transition-colors cursor-pointer ${
+                                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 text-left rounded-lg transition-all duration-150 active:scale-[0.98] cursor-pointer ${
                                       active
                                         ? 'bg-t-elevated/90 text-t-text'
                                         : 'text-t-text-2 hover:bg-t-subtle hover:text-t-text'
@@ -3327,7 +3555,7 @@ export default function App() {
                                             rightExternalStepId: null,
                                           }));
                                         }}
-                                        className={`absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-danger hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-opacity duration-150 cursor-pointer ${
+                                        className={`icon-anim-btn icon-anim-close absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-danger hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-opacity duration-150 cursor-pointer ${
                                           extActive
                                             ? 'opacity-100 pointer-events-auto'
                                             : 'opacity-0 pointer-events-none group-hover/tab:opacity-100 group-hover/tab:pointer-events-auto group-focus-within/tab:opacity-100 group-focus-within/tab:pointer-events-auto'
@@ -3371,7 +3599,7 @@ export default function App() {
                                           }))
                                         }
                                         title="群组设置"
-                                        className={`w-full min-w-0 h-full inline-flex items-center gap-1.5 pl-2.5 cursor-pointer text-left ${
+                                        className={`icon-anim-btn icon-anim-settings w-full min-w-0 h-full inline-flex items-center gap-1.5 pl-2.5 cursor-pointer text-left ${
                                           groupActive
                                             ? 'pr-6'
                                             : 'pr-2.5 group-hover/tab:pr-6 group-focus-within/tab:pr-6'
@@ -3394,7 +3622,7 @@ export default function App() {
                                                 : prev.activeRightTab,
                                           }));
                                         }}
-                                        className={`absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-danger hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-opacity duration-150 cursor-pointer ${
+                                        className={`icon-anim-btn icon-anim-close absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-danger hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-opacity duration-150 cursor-pointer ${
                                           groupActive
                                             ? 'opacity-100 pointer-events-auto'
                                             : 'opacity-0 pointer-events-none group-hover/tab:opacity-100 group-hover/tab:pointer-events-auto group-focus-within/tab:opacity-100 group-focus-within/tab:pointer-events-auto'
@@ -3439,7 +3667,9 @@ export default function App() {
                                             activeRightTab: tab.id,
                                           }))
                                         }
-                                        className={`w-full min-w-0 h-full inline-flex items-center gap-1.5 pl-2.5 cursor-pointer text-left ${
+                                        className={`icon-anim-btn ${
+                                          isBlank ? 'icon-anim-plus' : 'icon-anim-globe'
+                                        } w-full min-w-0 h-full inline-flex items-center gap-1.5 pl-2.5 cursor-pointer text-left ${
                                           isActive
                                             ? 'pr-6'
                                             : 'pr-2.5 group-hover/tab:pr-6 group-focus-within/tab:pr-6'
@@ -3467,7 +3697,7 @@ export default function App() {
                                               : prev
                                           );
                                         }}
-                                        className={`absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-danger hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-opacity duration-150 cursor-pointer ${
+                                        className={`icon-anim-btn icon-anim-close absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 rounded-md inline-flex items-center justify-center text-t-muted hover:text-t-danger hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-opacity duration-150 cursor-pointer ${
                                           isActive
                                             ? 'opacity-100 pointer-events-auto'
                                             : 'opacity-0 pointer-events-none group-hover/tab:opacity-100 group-hover/tab:pointer-events-auto group-focus-within/tab:opacity-100 group-focus-within/tab:pointer-events-auto'

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import { usePopoverPresence } from '../hooks/usePopoverPresence';
 
 export interface CustomSelectOption {
   value: string;
@@ -48,6 +49,7 @@ export function CustomSelect({
   variant = 'default',
 }: CustomSelectProps) {
   const [open, setOpen] = useState(false);
+  const menuPopover = usePopoverPresence(open);
   const [menuGeo, setMenuGeo] = useState<MenuGeometry | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -153,11 +155,12 @@ export function CustomSelect({
       }`;
 
   const menuEl =
-    open && menuGeo ? (
+    menuPopover.shouldRender && menuGeo ? (
       <div
         ref={menuRef}
         role="listbox"
         aria-label={ariaLabel}
+        data-popover-state={menuPopover.stateAttr}
         style={{
           position: 'fixed',
           left: menuGeo.left,
@@ -167,12 +170,12 @@ export function CustomSelect({
           maxHeight: menuGeo.maxHeight,
           zIndex: 9999,
         }}
-        className={`overflow-y-auto scrollbar-light p-1 space-y-0.5 rounded-xl animate-panel-enter ${
-          menuGeo.placement === 'top' ? 'origin-bottom' : 'origin-top'
-        } ${
+        className={`overflow-y-auto scrollbar-light p-1 space-y-0.5 rounded-xl ${
+          menuPopover.animClass
+        } ${menuGeo.placement === 'top' ? 'origin-bottom' : 'origin-top'} ${
           isH5
-            ? 'bg-white border border-[#E5E5E5] shadow-[0_12px_32px_rgba(15,23,42,0.14)]'
-            : 'bg-t-surface border border-t-border shadow-[0_12px_32px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.5)]'
+            ? 'bg-white/96 backdrop-blur-xl border border-[#E5E5E5] shadow-[0_14px_36px_rgba(15,23,42,0.16)]'
+            : 'bg-t-surface/96 backdrop-blur-xl border border-t-border-strong/75 dark:border-white/[0.1] shadow-[0_18px_44px_-10px_rgba(15,23,42,0.18),0_4px_14px_-2px_rgba(15,23,42,0.06)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.68),0_0_0_1px_rgba(255,255,255,0.06)]'
         }`}
       >
         {normalized.map((opt) => {
@@ -229,7 +232,7 @@ export function CustomSelect({
         </span>
         <ChevronDown
           aria-hidden="true"
-          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             isH5 ? 'text-[#8C8C8C]' : 'text-t-muted'
           } ${open ? 'rotate-180' : ''}`}
         />
