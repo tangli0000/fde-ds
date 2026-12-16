@@ -244,7 +244,7 @@ function KanbanEmptyState({
           size={isSingleStage ? 'regular' : 'compact'}
         />
 
-        <h4 className="mt-1 text-[12.5px] font-semibold text-t-text tracking-tight">
+        <h4 className="mt-1 text-[13px] font-semibold text-t-text tracking-tight">
           {resolvedTitle}
         </h4>
 
@@ -798,7 +798,7 @@ function TopAnalyticsSection({
                 </svg>
 
                 <div className="absolute inset-0 flex flex-col items-center justify-center pt-2 pointer-events-none text-center">
-                  <span className="text-[22px] font-bold tracking-tight font-mono tabular-nums text-t-text leading-none">
+                  <span className="text-[18px] font-bold tracking-tight font-mono tabular-nums text-t-text leading-none">
                     {activeGaugeSeg ? `${activeGaugeSeg.pct}%` : `${healthyPct}%`}
                   </span>
                   <span className="mt-1 text-[10px] font-medium text-t-muted leading-tight">
@@ -821,7 +821,7 @@ function TopAnalyticsSection({
                     异常阻塞
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-1">
-                    <span className="text-[24px] font-bold tracking-tight font-mono tabular-nums text-t-danger leading-none">
+                    <span className="text-[21px] font-bold tracking-tight font-mono tabular-nums text-t-danger leading-none">
                       {overview.blockedCount}
                     </span>
                     <span className="text-[11px] font-mono tabular-nums font-medium text-t-danger/85">
@@ -842,7 +842,7 @@ function TopAnalyticsSection({
                     待我处理
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-1">
-                    <span className="text-[24px] font-bold tracking-tight font-mono tabular-nums text-t-accent leading-none">
+                    <span className="text-[21px] font-bold tracking-tight font-mono tabular-nums text-t-accent leading-none">
                       {overview.pendingCount}
                     </span>
                     <span className="text-[11px] font-mono tabular-nums font-medium text-t-accent/85">
@@ -863,7 +863,7 @@ function TopAnalyticsSection({
                     今日全司流转
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-0.5">
-                    <span className="text-[24px] font-bold tracking-tight font-mono tabular-nums text-t-text leading-none">
+                    <span className="text-[21px] font-bold tracking-tight font-mono tabular-nums text-t-text leading-none">
                       {overview.companyDailyTotal.toLocaleString()}
                     </span>
                   </div>
@@ -1156,7 +1156,7 @@ function TopAnalyticsSection({
                     <span key={tick}>{tick}h</span>
                   ))}
                   <span
-                    className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-t-accent-soft text-t-accent font-semibold text-[9.5px] -translate-x-1/2 absolute -top-0.5 pointer-events-none"
+                    className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-t-accent-soft text-t-accent font-mono tabular-nums font-semibold text-[10px] -translate-x-1/2 absolute -top-0.5 pointer-events-none"
                     style={{ left: `${avgDwellPct}%` }}
                   >
                     均值 {avgDwellHours}h
@@ -1880,47 +1880,49 @@ function KanbanCard({
         ) : null}
       </div>
 
-      {/* Row 5: Clear Bot Avatar + Non-Crowded Hover Action Mask */}
-      <div className="relative pt-1 flex items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 text-xs text-t-text-2 min-w-0">
+      {/* Row 5: Clear Bot Avatar + Non-Colliding Hover Action Swap */}
+      <div className="relative pt-1 flex items-center justify-between gap-2 min-h-[28px]">
+        <div className="inline-flex items-center gap-2 text-xs text-t-text-2 min-w-0 flex-1">
           <AgentBotAvatar agentId={wf.agentId} agentName={wf.agentName} size={28} />
-          <span className="font-medium truncate">{wf.agentName}</span>
-          <span className="text-[11px] text-t-muted truncate">· {wf.category}</span>
+          <div className="min-w-0 flex-1 flex items-center gap-1 md:transition-opacity md:duration-150 md:group-hover/card:opacity-0 md:group-focus-within/card:opacity-0">
+            <span className="font-medium truncate">{wf.agentName}</span>
+            <span className="text-[11px] text-t-muted truncate">· {wf.category}</span>
+          </div>
         </div>
 
         <span
           aria-hidden="true"
-          className="text-[11px] text-t-muted group-hover/card:opacity-0 transition-opacity duration-150 shrink-0 max-md:hidden"
+          className="text-[11px] text-t-muted group-hover/card:opacity-0 group-focus-within/card:opacity-0 transition-opacity duration-150 shrink-0 max-md:hidden"
         >
           <ArrowRight className="w-3.5 h-3.5" />
         </span>
 
         <div
-          className="md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2 md:pl-5 md:bg-gradient-to-l md:from-t-surface md:via-t-surface md:to-transparent flex items-center gap-1 shrink-0 md:opacity-0 md:group-hover/card:opacity-100 md:group-focus-within/card:opacity-100 transition-opacity duration-150"
+          className="md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2 flex items-center gap-1.5 shrink-0 md:opacity-0 md:pointer-events-none md:group-hover/card:opacity-100 md:group-hover/card:pointer-events-auto md:group-focus-within/card:opacity-100 md:group-focus-within/card:pointer-events-auto transition-opacity duration-150"
           onClick={(e) => e.stopPropagation()}
         >
           <button
             type="button"
             onClick={() => onSelectWorkflow(wf.id)}
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-t-accent bg-t-accent-soft/80 hover:bg-t-accent-soft rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1 h-[26px] px-2 text-[11px] font-semibold text-t-accent bg-t-surface border border-t-accent-border hover:bg-t-accent-soft rounded-md shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
           >
-            <MessageSquare className="w-3 h-3" />
+            <MessageSquare className="w-3 h-3 shrink-0" />
             <span>对话</span>
           </button>
           <button
             type="button"
             onClick={() => onOpenH5(wf.id)}
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#07C160] bg-[#ECFDF5] dark:bg-[#10B981]/15 hover:brightness-95 rounded-md transition-all whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1 h-[26px] px-2 text-[11px] font-medium text-[#06964B] dark:text-[#34D399] bg-t-surface border border-[#07C160]/35 dark:border-[#10B981]/35 hover:bg-[#ECFDF5] dark:hover:bg-[#10B981]/15 rounded-md shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
           >
-            <Smartphone className="w-3 h-3" />
+            <Smartphone className="w-3 h-3 shrink-0" />
             <span>微信群</span>
           </button>
           <button
             type="button"
             onClick={() => onQuickSupervise(wf.id)}
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-t-text-2 bg-t-elevated hover:bg-t-border rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1 h-[26px] px-2 text-[11px] font-medium text-t-text bg-t-surface border border-t-border-strong hover:bg-t-elevated rounded-md shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
           >
-            <ArrowRight className="w-3 h-3" />
+            <ArrowRight className="w-3 h-3 shrink-0" />
             <span>督办</span>
           </button>
         </div>
@@ -3003,7 +3005,7 @@ export function KanbanView({
               <div className="flex items-center gap-2 pl-1 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-medium text-t-text whitespace-nowrap">
                   <span>已选</span>
-                  <span className="inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded-full bg-t-accent-soft text-t-accent font-mono font-semibold tabular-nums">
+                  <span className="inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded-full bg-t-accent-soft text-t-accent text-[11px] font-mono font-semibold tabular-nums">
                     {selectedIds.length}
                   </span>
                   <span className="text-t-text-2">项</span>

@@ -15,9 +15,9 @@ import {
   EvidenceDots,
   KpiCell,
   Meter,
+  PrecisionDonutSvg,
   STAGE_LABELS,
   STAGE_SEQUENCE,
-  StackBar,
   ToneBadge,
   levelTone,
   ratio,
@@ -148,11 +148,11 @@ export function ContractsTab({
               { value: "score", label: "评分从高到低" },
             ]}
           />
-          <span className="text-xs text-t-muted font-mono tabular-nums">
+          <span className="text-[11px] text-t-muted font-mono tabular-nums">
             {rows.length} 份 · {wan(totalPrincipal)} 万
           </span>
           {!canDecide ? (
-            <span className="text-xs font-medium text-t-accent">仅总监可决策</span>
+            <span className="text-[11px] font-medium text-t-accent">仅总监可决策</span>
           ) : null}
         </div>
       </div>
@@ -161,7 +161,7 @@ export function ContractsTab({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[880px] text-xs table-fixed">
             <thead>
-              <tr className="text-xs text-t-text-3 bg-t-subtle/80 border-b border-t-border">
+              <tr className="text-[11px] text-t-text-3 bg-t-subtle/80 border-b border-t-border">
                 <th className="text-left font-medium px-3.5 py-2.5 w-[25%]">客户 / 合同</th>
                 <th className="text-right font-medium px-2.5 py-2.5 w-[9%]">本金(万)</th>
                 <th className="text-right font-medium px-2.5 py-2.5 w-[8%]">逾期</th>
@@ -193,11 +193,11 @@ export function ContractsTab({
                           <span className="text-[13px] font-semibold truncate text-t-text">
                             {contract.customer}
                           </span>
-                          <span className="text-xs font-mono leading-none text-t-muted">
+                          <span className="text-[11px] font-mono leading-none text-t-muted">
                             {contract.customerRating}
                           </span>
                         </div>
-                        <div className="text-xs leading-[16px] text-t-muted truncate mt-0.5">
+                        <div className="text-[11px] leading-[16px] text-t-muted truncate mt-0.5">
                           <span className="font-mono">{contract.code}</span> ·{" "}
                           {contract.contractName}
                         </div>
@@ -229,7 +229,7 @@ export function ContractsTab({
                           {contract.triggers.map((code) => (
                             <span
                               key={code}
-                              className="px-1.5 py-[0.5px] rounded text-xs font-mono leading-[16px] tabular-nums font-medium border"
+                              className="px-1.5 py-[0.5px] rounded text-[11px] font-mono leading-[16px] tabular-nums font-medium border"
                               style={toneSoftStyle("danger")}
                             >
                               {code}
@@ -277,7 +277,7 @@ export function ContractsTab({
                           <div className="text-xs font-medium text-t-text-2 truncate">
                             {ACTION_LABEL[contract.decision.action]}
                           </div>
-                          <div className="text-xs font-mono tabular-nums leading-[16px] text-t-muted truncate">
+                          <div className="text-[11px] font-mono tabular-nums leading-[16px] text-t-muted truncate">
                             {contract.decision.at}
                           </div>
                         </div>
@@ -414,7 +414,7 @@ export function CasesTab({
             />
             隐藏已归档（<span className="font-mono tabular-nums">{archivedCount}</span>）
           </label>
-          <span className="text-xs text-t-muted font-mono tabular-nums">
+          <span className="text-[11px] text-t-muted font-mono tabular-nums">
             标的 {wan(totalClaim)} 万 · 已回 {wan(totalRecovered)} 万
           </span>
         </div>
@@ -424,7 +424,7 @@ export function CasesTab({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[920px] text-xs table-fixed">
             <thead>
-              <tr className="text-xs text-t-text-3 bg-t-subtle/80 border-b border-t-border">
+              <tr className="text-[11px] text-t-text-3 bg-t-subtle/80 border-b border-t-border">
                 <th className="text-left font-medium px-3.5 py-2.5 w-[24%]">案号 / 债务人</th>
                 <th className="text-left font-medium px-2.5 py-2.5 w-[8%]">阶段</th>
                 <th className="text-right font-medium px-2.5 py-2.5 w-[9%]">标的(万)</th>
@@ -459,20 +459,20 @@ export function CasesTab({
                           <Dot tone={levelTone(item.riskLevel)} />
                           <span className="text-[13px] font-semibold truncate text-t-text">{item.debtor}</span>
                           {item.archived ? (
-                            <span className="text-xs leading-[16px] text-t-muted">
+                            <span className="text-[11px] leading-[16px] text-t-muted">
                               · 归档
                             </span>
                           ) : null}
                           {item.relatedCount > 1 ? (
                             <span
-                              className="text-xs font-mono leading-[16px] rounded px-1.5 border"
+                              className="text-[11px] font-mono leading-[16px] rounded px-1.5 border"
                               style={toneSoftStyle("accent")}
                             >
                               关联 {item.relatedCount}
                             </span>
                           ) : null}
                         </div>
-                        <div className="text-xs leading-[16px] text-t-muted truncate mt-0.5 pl-3">
+                        <div className="text-[11px] leading-[16px] text-t-muted truncate mt-0.5 pl-3">
                           <span className="font-mono">{item.code}</span> · {item.court}
                         </div>
                       </div>
@@ -508,7 +508,7 @@ export function CasesTab({
                     </td>
                     <td className="px-2.5 py-2.5 min-w-0 leading-[18px]">
                       <div className="text-xs font-medium text-t-text truncate">{item.currentStep}</div>
-                      <div className="text-xs leading-[16px] text-t-muted truncate">
+                      <div className="text-[11px] leading-[16px] text-t-muted truncate">
                         {item.postJudgmentTag
                           ? item.postJudgmentTag
                           : item.nextMilestone
@@ -518,7 +518,7 @@ export function CasesTab({
                     </td>
                     <td className="px-2.5 py-2.5 min-w-0 leading-[18px]">
                       <div className="text-xs text-t-text-2 truncate">{item.lawFirm}</div>
-                      <div className="text-xs leading-[16px] text-t-muted truncate">
+                      <div className="text-[11px] leading-[16px] text-t-muted truncate">
                         {item.owner}
                       </div>
                     </td>
@@ -555,6 +555,7 @@ export function CollectionsTab({
 }) {
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<"gap" | "progress" | "judgment">("gap");
+  const [hoveredBucket, setHoveredBucket] = useState<string | null>(null);
 
   const judged = collections.reduce((n, row) => n + row.judgmentAmount, 0);
   const recovered = collections.reduce((n, row) => n + row.recoveredAmount, 0);
@@ -566,6 +567,17 @@ export function CollectionsTab({
   const stall = collections.filter(
     (row) => row.nextPlanAt === null && row.recoveredAmount < row.judgmentAmount
   ).length;
+
+  const structureSegments: Array<{
+    key: string;
+    label: string;
+    value: number;
+    tone: CockpitTone;
+  }> = [
+    { key: "recovered", label: "已回款", value: recovered, tone: "ok" },
+    { key: "planned", label: "在途计划", value: plannedCoverage, tone: "accent" },
+    { key: "unplanned", label: "无计划缺口", value: unplannedGap, tone: "danger" },
+  ];
 
   const rows = useMemo(() => {
     const qLower = query.trim().toLowerCase();
@@ -591,8 +603,51 @@ export function CollectionsTab({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-t-border bg-t-surface overflow-hidden">
-        <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-t-border">
+      <div className="rounded-xl border border-t-border bg-t-surface overflow-hidden grid grid-cols-12 divide-y xl:divide-y-0 xl:divide-x divide-t-border">
+        {/* Left 4 Cols: Compact Precision Donut Breakdown (replaces full-width StackBar) */}
+        <div className="col-span-12 xl:col-span-4 px-4 py-3 flex items-center gap-4 bg-t-subtle/35">
+          <PrecisionDonutSvg
+            segments={structureSegments}
+            centerLabel="判决兑现率"
+            centerValue={`${ratio(recovered, judged)}%`}
+            size={104}
+            strokeWidth={8.5}
+            activeKey={hoveredBucket}
+            onHoverKey={setHoveredBucket}
+          />
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="text-[11.5px] font-semibold text-t-text leading-none">
+              判决执行兑现结构
+            </div>
+            <ul className="space-y-1">
+              {structureSegments.map((item) => {
+                const active = hoveredBucket === item.key;
+                return (
+                  <li
+                    key={item.key}
+                    onMouseEnter={() => setHoveredBucket(item.key)}
+                    onMouseLeave={() => setHoveredBucket(null)}
+                    className={`flex items-center gap-1.5 px-1.5 py-0.5 -mx-1.5 rounded text-[11px] transition-colors cursor-default ${
+                      active ? "bg-t-elevated/80" : "hover:bg-t-elevated/50"
+                    }`}
+                  >
+                    <Dot tone={item.tone} />
+                    <span className="text-t-text-2 truncate">{item.label}</span>
+                    <span className="ml-auto font-mono tabular-nums font-semibold text-t-text">
+                      {wan(item.value)}万
+                    </span>
+                    <span className="w-10 text-right font-mono tabular-nums text-[10.5px] text-t-muted">
+                      {ratio(item.value, judged)}%
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+
+        {/* Right 8 Cols: 4-Column Execution KPIs */}
+        <div className="col-span-12 xl:col-span-8 grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-t-border">
           <KpiCell
             label="已判决金额"
             value={wan(judged)}
@@ -619,34 +674,6 @@ export function CollectionsTab({
             unit="件"
             hint="无在途回款计划的案件"
             tone={stall > 0 ? "danger" : "ok"}
-          />
-        </div>
-
-        {/* Execution Collection Attainment Ribbon */}
-        <div className="px-4 py-3 border-t border-t-border bg-t-subtle/40 flow-canvas-dots space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="font-medium text-t-text-2">判决执行兑现结构</span>
-            <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums text-t-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <Dot tone="ok" /> 已回款 {wan(recovered)} 万 ({ratio(recovered, judged)}%)
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Dot tone="accent" /> 在途计划 {wan(plannedCoverage)} 万 (
-                {ratio(plannedCoverage, judged)}%)
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Dot tone="danger" /> 无计划缺口 {wan(unplannedGap)} 万 (
-                {ratio(unplannedGap, judged)}%)
-              </span>
-            </div>
-          </div>
-          <StackBar
-            height={7}
-            segments={[
-              { label: "已回款", value: recovered, tone: "ok" },
-              { label: "下批在途计划", value: plannedCoverage, tone: "accent" },
-              { label: "无计划缺口", value: unplannedGap, tone: "danger" },
-            ]}
           />
         </div>
       </div>
@@ -677,7 +704,7 @@ export function CollectionsTab({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-xs table-fixed">
             <thead>
-              <tr className="text-xs text-t-text-3 bg-t-subtle/80 border-b border-t-border">
+              <tr className="text-[11px] text-t-text-3 bg-t-subtle/80 border-b border-t-border">
                 <th className="text-left font-medium px-3.5 py-2.5 w-[23%]">债务人 / 案号</th>
                 <th className="text-right font-medium px-2.5 py-2.5 w-[10%]">判决金额(万)</th>
                 <th className="text-right font-medium px-2.5 py-2.5 w-[10%]">已回款(万)</th>
@@ -707,7 +734,7 @@ export function CollectionsTab({
                   >
                     <td className="px-3.5 py-2.5 min-w-0 leading-[18px]">
                       <div className="text-[13px] font-semibold truncate text-t-text">{row.debtor}</div>
-                      <div className="text-xs leading-[16px] text-t-muted truncate mt-0.5">
+                      <div className="text-[11px] leading-[16px] text-t-muted truncate mt-0.5">
                         <span className="font-mono">{row.code}</span> · {STAGE_LABELS[row.stage]}
                       </div>
                     </td>

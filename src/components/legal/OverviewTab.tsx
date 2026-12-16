@@ -231,10 +231,10 @@ export function OverviewTab({
                 <div>
                   <div className="text-[11px] font-medium text-t-text-3">风险敞口</div>
                   <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-[30px] font-bold font-mono tabular-nums tracking-tight leading-none text-t-danger">
+                    <span className="text-[21px] font-bold font-mono tabular-nums tracking-tight leading-none text-t-danger">
                       {wan(exposure.total)}
                     </span>
-                    <span className="text-xs font-medium text-t-muted">万</span>
+                    <span className="text-[11px] font-medium text-t-muted">万</span>
                   </div>
                 </div>
 
@@ -730,7 +730,7 @@ export function OverviewTab({
                         {level}风险
                       </span>
                       <span
-                        className="text-[15px] font-bold font-mono tabular-nums"
+                        className="text-[18px] font-bold font-mono tabular-nums leading-none"
                         style={{ color: toneColor(levelTone(level)) }}
                       >
                         {risks.filter((r) => r.level === level).length}
@@ -792,7 +792,7 @@ export function OverviewTab({
                       <div className="flex items-center gap-1.5">
                         <Dot tone={badgeTone} />
                         <span
-                          className="text-xs font-semibold shrink-0"
+                          className="text-[11px] font-semibold shrink-0"
                           style={{ color: toneColor(badgeTone) }}
                         >
                           {DECISION_LABEL[item.kind]}
@@ -803,7 +803,7 @@ export function OverviewTab({
                       </div>
                       <div className="text-xs text-t-text-3 mt-1 pl-3 leading-[18px]">
                         {item.reason} ·{" "}
-                        <span className="font-mono tabular-nums text-t-muted">
+                        <span className="text-[11px] font-mono tabular-nums text-t-muted">
                           已等 {item.waitingDays} 天
                         </span>
                       </div>
@@ -870,7 +870,7 @@ export function OverviewTab({
                 className="rounded-lg border border-t-border bg-t-subtle/45 px-3 py-2.5 flex flex-col justify-between gap-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-mono text-t-muted truncate">{item.scope}</span>
+                  <span className="text-[11px] font-mono text-t-muted truncate">{item.scope}</span>
                   <ToneBadge
                     text={item.status}
                     tone={item.status === "已定" ? "ok" : "warn"}

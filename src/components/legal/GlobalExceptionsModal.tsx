@@ -73,7 +73,7 @@ export function GlobalExceptionsModal({
         <header className="px-5 py-3.5 border-b border-t-border flex items-center justify-between gap-3 bg-t-subtle/50 shrink-0">
           <div className="flex items-center gap-2">
             <Scale className="w-4 h-4 text-t-accent shrink-0" />
-            <span className="text-[13.5px] font-semibold text-t-text">
+            <span className="text-[13px] font-semibold text-t-text">
               全局例外与双时间线控制台 · {workflow.code}
             </span>
           </div>
@@ -97,15 +97,15 @@ export function GlobalExceptionsModal({
                 <ShieldAlert className="w-4 h-4 shrink-0" />
                 <span>本次申请已作废 · 可重新发起</span>
               </div>
-              <p className="text-[11.5px] text-t-text-2">
+              <p className="text-xs leading-relaxed text-t-text-2">
                 原因：{workflow.voidedApplication.reason}（由 {workflow.voidedApplication.by} 于 {workflow.voidedApplication.at} 标记作废）。合同未被锁死，可再次发起。
               </p>
             </section>
           ) : null}
 
           <section className="rounded-xl border border-t-border bg-t-subtle/50 p-3.5 space-y-2">
-            <div className="text-[11.5px] font-semibold text-t-text">当前案件分诊与入口属性</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11.5px]">
+            <div className="text-xs font-semibold text-t-text">当前案件分诊与入口属性</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div className="rounded-lg bg-t-surface px-3 py-2 border border-t-border">
                 <div className="text-[10.5px] text-t-muted">入口来源</div>
                 <div className="font-medium text-t-text mt-0.5 truncate">{entryLabel}</div>
@@ -119,10 +119,10 @@ export function GlobalExceptionsModal({
 
           <section className="rounded-xl border border-t-border bg-t-surface p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11.5px] font-semibold text-t-text">双时间线引擎状态 (To-Be §7)</span>
+              <span className="text-xs font-semibold text-t-text">双时间线引擎状态 (To-Be §7)</span>
               <ToneBadge text="双轨并行" tone="accent" />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11.5px]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
               <div className="rounded-lg border border-t-border bg-t-subtle/40 p-3 space-y-1">
                 <div className="font-medium text-t-text">判决书链路 (Judgment Chain)</div>
                 <p className="text-[11px] text-t-muted leading-[16px]">
@@ -145,7 +145,7 @@ export function GlobalExceptionsModal({
           </section>
 
           <section className="rounded-xl border border-t-border bg-t-surface p-3.5 space-y-3">
-            <div className="text-[11.5px] font-semibold text-t-text">随时插入全局例外 (R0–R7)</div>
+            <div className="text-xs font-semibold text-t-text">随时插入全局例外 (R0–R7)</div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
                 { key: "withdrawal" as const, label: "撤诉/撤案", desc: "钱清/和解/改主意" },

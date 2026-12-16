@@ -127,7 +127,7 @@ export function SectionHead({
     <div className="flex items-center gap-2 mb-3">
       <h3 className="text-[13px] font-semibold tracking-tight text-t-text leading-none">{title}</h3>
       {hint ? (
-        <span className="text-xs text-t-muted font-mono tabular-nums leading-none">
+        <span className="text-[11px] text-t-muted font-mono tabular-nums leading-none">
           {hint}
         </span>
       ) : null}
@@ -148,7 +148,7 @@ export function Dot({ tone }: { tone: CockpitTone }) {
 export function ToneBadge({ text, tone }: { text: string; tone: CockpitTone }) {
   return (
     <span
-      className="inline-flex items-center px-2 py-[1.5px] rounded-[5px] text-xs font-medium leading-[16px] whitespace-nowrap border"
+      className="inline-flex items-center px-2 py-[1.5px] rounded-[5px] text-[11px] font-medium leading-[16px] whitespace-nowrap border"
       style={toneSoftStyle(tone)}
     >
       {text}
@@ -195,7 +195,7 @@ export function Meter({
           style={{ width: (clamped / 100) * width, backgroundColor: toneColor(tone) }}
         />
       </span>
-      <span className="text-xs font-mono tabular-nums text-t-text-2">{label ?? value}</span>
+      <span className="text-[11px] font-mono tabular-nums text-t-text-2">{label ?? value}</span>
     </span>
   );
 }
@@ -309,7 +309,7 @@ export function PrecisionDonutSvg({
       </svg>
 
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-3 text-center">
-        <span className="text-[17px] font-bold font-mono tabular-nums leading-none tracking-tight text-t-text">
+        <span className="text-[18px] font-bold font-mono tabular-nums leading-none tracking-tight text-t-text">
           {activeArc ? `${activeArc.pct}%` : centerValue}
         </span>
         <span className="text-[10.5px] font-medium text-t-muted mt-1 leading-tight truncate max-w-[74px]">
@@ -440,7 +440,7 @@ export function DualArcCommandGauge({
       </svg>
 
       <div className="absolute inset-0 flex flex-col items-center justify-center pt-2 pointer-events-none text-center">
-        <span className="text-[20px] font-bold font-mono tabular-nums leading-none tracking-tight text-t-text">
+        <span className="text-[19px] font-bold font-mono tabular-nums leading-none tracking-tight text-t-text">
           {activeArc ? `${activeArc.pct}%` : centerValue}
         </span>
         <span className="mt-1 text-[10px] font-medium text-t-muted leading-tight max-w-[82px] truncate">
@@ -612,33 +612,6 @@ export function Donut({
   );
 }
 
-export function StackBar({
-  segments,
-  height = 6,
-}: {
-  segments: { label: string; value: number; tone: CockpitTone }[];
-  height?: number;
-}) {
-  const positive = segments.filter((s) => s.value > 0);
-  const total = positive.reduce((sum, item) => sum + item.value, 0) || 1;
-  return (
-    <div
-      className="flex w-full rounded-full overflow-hidden bg-t-elevated gap-[1.5px]"
-      style={{ height }}
-    >
-      {positive.map((item) => (
-        <span
-          key={item.label}
-          title={item.label}
-          style={{
-            width: `${(item.value / total) * 100}%`,
-            backgroundColor: toneColor(item.tone),
-          }}
-        />
-      ))}
-    </div>
-  );
-}
 
 export function KpiCell({
   label,
@@ -657,20 +630,20 @@ export function KpiCell({
 }) {
   return (
     <div className="px-4 py-3 min-w-0 flex flex-col justify-between">
-      <div className="text-xs font-medium text-t-text-3 leading-none">{label}</div>
+      <div className="text-[11px] font-medium text-t-text-3 leading-none">{label}</div>
       <div className="mt-2 flex items-baseline gap-1">
         <span
-          className={`text-[21px] font-bold font-mono tabular-nums tracking-tight leading-none ${
+          className={`text-[19px] font-bold font-mono tabular-nums tracking-tight leading-none ${
             tone ? "" : "text-t-text"
           }`}
           style={tone ? { color: toneColor(tone) } : undefined}
         >
           {value}
         </span>
-        {unit ? <span className="text-xs font-medium text-t-muted">{unit}</span> : null}
+        {unit ? <span className="text-[11px] font-medium text-t-muted">{unit}</span> : null}
       </div>
       {hint ? (
-        <div className="mt-2 text-xs text-t-muted font-mono tabular-nums truncate">{hint}</div>
+        <div className="mt-2 text-[10.5px] text-t-muted font-mono tabular-nums truncate">{hint}</div>
       ) : null}
       {children}
     </div>

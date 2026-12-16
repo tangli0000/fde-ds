@@ -292,7 +292,7 @@ export default function LegalCockpitView({
                 <span>{item.label}</span>
                 {badge !== null && badge > 0 ? (
                   <span
-                    className={`font-mono tabular-nums text-xs ${
+                    className={`font-mono tabular-nums text-[11px] ${
                       active ? "text-t-accent/85" : "text-t-muted"
                     }`}
                   >
@@ -356,7 +356,7 @@ export default function LegalCockpitView({
           </div>
 
           {loadedAt ? (
-            <span className="hidden xl:inline text-xs font-mono tabular-nums text-t-muted">
+            <span className="hidden xl:inline text-[11px] font-mono tabular-nums text-t-muted">
               截止 {loadedAt}
             </span>
           ) : null}
