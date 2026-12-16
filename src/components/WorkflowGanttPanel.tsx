@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { StepStatus, WorkflowItem, WorkflowStep } from '../types/workflow';
 import { useActivePalette, useIsDark } from '../hooks/useTheme';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 interface WorkflowGanttPanelProps {
   workflow: WorkflowItem;
@@ -726,11 +727,13 @@ export function WorkflowGanttPanel({
               : 'border-t border-t-border animate-panel-enter'
           }
         >
-          <div
-            className={
+          <OverlayScrollArea
+            autoHeight={!isFullMode}
+            className={isFullMode ? 'flex-1 min-h-0' : ''}
+            viewportClassName={
               isFullMode
-                ? 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-t-surface'
-                : 'max-h-[248px] overflow-y-auto overflow-x-hidden bg-t-surface'
+                ? 'overflow-x-hidden bg-t-surface'
+                : 'max-h-[248px] overflow-x-hidden bg-t-surface'
             }
           >
             <div className="w-full">
@@ -1118,7 +1121,7 @@ export function WorkflowGanttPanel({
                 </div>
               )}
             </div>
-          </div>
+          </OverlayScrollArea>
 
           {/* Trace-Style Legend & Hover Telemetry Footer */}
           <div className="px-4 py-2 border-t border-t-border bg-t-surface flex flex-wrap items-center justify-between gap-2.5 text-[11px] text-t-muted min-h-[36px] shrink-0">

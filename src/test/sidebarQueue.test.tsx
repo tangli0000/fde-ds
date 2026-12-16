@@ -60,10 +60,17 @@ it('groups Left-2 by collapsible Agent sections in All view and flattens blocked
   expect(clockGroup).not.toBeNull();
   expect(clockGroup?.querySelectorAll('[data-workflow-id]').length).toBeGreaterThan(0);
 
-  // Selected workflow item uses borderless subtle tinted surface
+  // Selected workflow item uses borderless subtle tinted surface and silky queue item styling
   const selectedItem = sidebar?.querySelector('[data-workflow-id="wf-0918"]') as HTMLButtonElement | null;
   expect(selectedItem?.getAttribute('aria-current')).toBe('true');
   expect(selectedItem?.className).not.toContain('ring-');
+  expect(selectedItem?.className).toContain('sidebar-queue-item');
+  expect(selectedItem?.className).toContain('sidebar-queue-item-selected');
+  const unselectedItem = Array.from(sidebar?.querySelectorAll('[data-workflow-id]') ?? []).find(
+    (el) => el.getAttribute('data-workflow-id') !== 'wf-0918'
+  ) as HTMLButtonElement | undefined;
+  expect(unselectedItem?.className).toContain('sidebar-queue-item');
+  expect(unselectedItem?.className).not.toContain('sidebar-queue-item-selected');
 
   const collapseBtn = clockGroup?.querySelector('button[aria-expanded]') as HTMLButtonElement | null;
   expect(collapseBtn?.getAttribute('aria-expanded')).toBe('true');

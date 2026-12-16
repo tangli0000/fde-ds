@@ -16,6 +16,7 @@ import type {
 } from '../types/workflow';
 import { AvatarWithFallback } from './AvatarWithFallback';
 import { AgentBotAvatar } from './AgentBotAvatar';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 interface GroupSettingsPanelProps {
   workflow: WorkflowItem;
@@ -328,9 +329,10 @@ export function GroupSettingsPanel({
     <section
       aria-label="群组设置面板"
       data-testid="group-settings-panel"
-      className="h-full flex flex-col bg-t-subtle overflow-y-auto animate-panel-enter"
+      className="h-full flex flex-col bg-t-subtle overflow-hidden animate-panel-enter"
     >
-      <div className="w-full max-w-[520px] mx-auto px-6 py-5 space-y-6">
+      <OverlayScrollArea className="flex-1">
+        <div className="w-full max-w-[520px] mx-auto px-6 py-5 space-y-6">
         {/* Centered Header + Avatar (matches Reference Fig 2) */}
         <div className="flex flex-col items-center text-center space-y-3">
           <h2 className="text-[14px] font-semibold text-t-text tracking-tight">
@@ -592,7 +594,7 @@ export function GroupSettingsPanel({
               )}
 
               {filteredCandidates.length > 0 ? (
-                <div className="max-h-48 overflow-y-auto divide-y divide-t-border/50">
+                <OverlayScrollArea autoHeight viewportClassName="max-h-48 divide-y divide-t-border/50">
                   {filteredCandidates.map((person) => {
                     const isAdding = busyKey === person.id;
                     return (
@@ -633,7 +635,7 @@ export function GroupSettingsPanel({
                       </div>
                     );
                   })}
-                </div>
+                </OverlayScrollArea>
               ) : !canCustomAdd && !canRestoreDefaultAgent ? (
                 <div className="py-2 text-center text-xs text-t-muted">
                   {availableMembers.length === 0
@@ -841,7 +843,8 @@ export function GroupSettingsPanel({
             )}
           </section>
         </div>
-      </div>
+        </div>
+      </OverlayScrollArea>
     </section>
   );
 }

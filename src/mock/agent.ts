@@ -72,6 +72,103 @@ export async function runSuperAgentTurn(
   const stepLabel = step?.title || '当前节点';
   const text = message.toLowerCase();
 
+  const stationMatch = message.match(/第\s*(\d+)\s*站/);
+  const isApprovalCheck =
+    Boolean(stationMatch) &&
+    message.includes('审批风险研判');
+  const isPureStationInquiry =
+    Boolean(stationMatch) &&
+    /(解读|办理详情|对当前进度的影响|产出详情|说明|介绍|情况|进展)/.test(message) &&
+    !/(驳回|退回|回退|暂停|挂起|恢复|继续|催|提醒|督办|解除|异常|卡点|审批风险研判)/.test(message);
+
+  if (isApprovalCheck && stationMatch) {
+    const targetIdx = Number(stationMatch[1]);
+    const targetStep = workflow.steps.find((s) => s.index === targetIdx) ?? step;
+    const evidenceCount = workflow.steps.reduce(
+      (sum, s) => sum + (s.attachments?.length ?? 0),
+      0
+    );
+    return {
+      reply: [
+        `已完成第 ${targetStep?.index ?? ''} 站「${targetStep?.title ?? stepLabel}」审批风险研判：`,
+        `1. 前置依据：已完成上游 ${workflow.steps.filter((s) => s.status === 'completed').length}/${workflow.steps.length} 个站点核验，累计归集 ${evidenceCount} 份关联材料，关键金额与四流校验一致。`,
+        `2. 风险结论：${workflow.anomaly?.active ? `当前存在「${workflow.anomaly.title}」提示，建议核对后再决定通过或退回补件。` : '未发现阻断性合规冲突，建议核对交付摘要后在下方操作卡完成审批决策。'}`,
+      ].join('\n'),
+      action: 'NONE',
+      suggestedCard: 'approver_decision',
+    };
+  }
+
+  if (isPureStationInquiry && stationMatch) {
+    const targetIdx = Number(stationMatch[1]);
+    const targetStep = workflow.steps.find((s) => s.index === targetIdx);
+    if (targetStep) {
+      const statusText =
+        targetStep.status === 'completed'
+          ? `已过站${targetStep.completedAt ? `（${targetStep.completedAt}）` : ''}`
+          : targetStep.status === 'awaiting_approval'
+          ? '站台待审'
+          : targetStep.status === 'blocked'
+          ? '区间阻断'
+          : targetStep.status === 'stalled'
+          ? '停滞预警'
+          : targetStep.status === 'paused'
+          ? '暂缓临停'
+          : targetStep.status === 'rolled_back'
+          ? '折返重审'
+          : targetStep.status === 'active'
+          ? '正在推进'
+          : '前方未达';
+
+      const taskParts: string[] = [];
+      if (targetStep.humanTask) taskParts.push(`人工办理：${targetStep.humanTask}`);
+      if (targetStep.aiRoleTask) taskParts.push(`AI 协同：${targetStep.aiRoleTask}`);
+      const outputParts: string[] = [];
+      if (targetStep.outputSummary) outputParts.push(targetStep.outputSummary);
+      if (targetStep.aiOutput) outputParts.push(targetStep.aiOutput);
+      if (targetStep.pauseReason) outputParts.push(`挂起原因：${targetStep.pauseReason}`);
+      if (targetStep.attachments && targetStep.attachments.length > 0) {
+        outputParts.push(
+          `关联材料：${targetStep.attachments.map((a) => a.name).join('、')}`
+        );
+      }
+
+      const activeNow =
+        workflow.steps.find(
+          (s) =>
+            s.status === 'awaiting_approval' ||
+            s.status === 'active' ||
+            s.status === 'blocked' ||
+            s.status === 'stalled' ||
+            s.status === 'paused' ||
+            s.status === 'rolled_back'
+        ) ?? step;
+
+      const bridgeText =
+        activeNow && activeNow.id !== targetStep.id
+          ? `当前流程已推进至第 ${activeNow.index} 站「${activeNow.title}」（${activeNow.assigneeName}），本节点${
+              targetStep.status === 'completed'
+                ? '作为上游前置依据已完成闭环并同步至当前站台。'
+                : '将在当前节点流转完成后依次激活。'
+            }`
+          : '本节点正是当前流程推进焦点，可直接在下方操作卡或对话中处理。';
+
+      const detailLines = [
+        `第 ${targetStep.index} 站「${targetStep.title}」当前状态为「${statusText}」，由 ${targetStep.assigneeName}（${targetStep.assigneeRole}）负责。`,
+        taskParts.length > 0 ? taskParts.join('；') + '。' : '',
+        outputParts.length > 0
+          ? `产出与核验依据：${outputParts.join('；')}。`
+          : '当前暂未产生额外产出文件，节点推进至此环节后将实时归档。',
+        bridgeText,
+      ].filter(Boolean);
+
+      return {
+        reply: detailLines.join('\n'),
+        action: 'NONE',
+      };
+    }
+  }
+
   if (text.includes('解除') && (text.includes('异常') || text.includes('阻塞'))) {
     return {
       reply: '已确认异常/阻塞解除，流程恢复正常执行状态。',

@@ -32,6 +32,7 @@ import {
 } from '../utils/chatAttachments';
 import { AttachmentFormatTag, AttachmentTypeIcon } from './AttachmentBits';
 import { FileTypeIcon } from './FileTypeIcon';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 interface AttachmentPreviewModalProps {
   attachment: PreviewableAttachment | null;
@@ -550,7 +551,7 @@ export function AttachmentPreviewModal({
               )}
 
               {/* Compact Single-Line Item List */}
-              <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+              <OverlayScrollArea className="flex-1" viewportClassName="p-1.5 space-y-0.5">
                 {displayedAttachments.map((att) => {
                   const key = getAttachmentPreviewKey(att);
                   const isSelected = key === activeKey;
@@ -593,7 +594,7 @@ export function AttachmentPreviewModal({
                     </button>
                   );
                 })}
-              </div>
+              </OverlayScrollArea>
             </aside>
           )}
 
@@ -726,7 +727,7 @@ export function AttachmentPreviewModal({
                 </div>
               </div>
             ) : plainTextPreview ? (
-              <div className="flex-1 overflow-y-auto bg-t-subtle/45 p-4 sm:p-6">
+              <OverlayScrollArea className="flex-1" viewportClassName="bg-t-subtle/45 p-4 sm:p-6">
                 <div className="mx-auto w-full max-w-[920px] rounded-2xl border border-t-border bg-t-surface overflow-hidden shadow-2xs">
                   <div className="px-4 py-2.5 bg-t-shell/70 border-b border-t-border text-[11px] text-t-text-3 font-medium">
                     文本预览 · {activeFormatMeta.fullLabel}
@@ -735,9 +736,9 @@ export function AttachmentPreviewModal({
                     {plainTextPreview}
                   </pre>
                 </div>
-              </div>
+              </OverlayScrollArea>
             ) : structuredPreview ? (
-              <div className="flex-1 overflow-y-auto bg-t-subtle/45 p-4 sm:p-6">
+              <OverlayScrollArea className="flex-1" viewportClassName="bg-t-subtle/45 p-4 sm:p-6">
                 <div className="mx-auto w-full max-w-[880px] rounded-2xl border border-t-border bg-t-surface overflow-hidden shadow-2xs">
                   <div className="px-5 py-3.5 border-b border-t-border bg-t-accent-soft/50">
                     <div className="flex items-center gap-2">
@@ -804,10 +805,10 @@ export function AttachmentPreviewModal({
                     ))}
                   </div>
                 </div>
-              </div>
+              </OverlayScrollArea>
             ) : (
               docSummary && (
-                <div className="flex-1 overflow-y-auto bg-t-subtle/45 p-4 sm:p-6">
+                <OverlayScrollArea className="flex-1" viewportClassName="bg-t-subtle/45 p-4 sm:p-6">
                   <div className="mx-auto w-full max-w-[880px] rounded-2xl border border-t-border bg-t-surface overflow-hidden shadow-2xs">
                     {/* Key Attributes Strip */}
                     <div className="grid grid-cols-3 border-b border-t-border divide-x divide-t-border bg-t-surface">
@@ -863,9 +864,11 @@ export function AttachmentPreviewModal({
                             {docSummary.excerpt.length} 字符
                           </span>
                         </div>
-                        <pre className="text-xs text-t-text font-mono whitespace-pre-wrap break-words leading-relaxed max-h-[340px] overflow-y-auto">
-                          {docSummary.excerpt}
-                        </pre>
+                        <OverlayScrollArea autoHeight viewportClassName="max-h-[340px]">
+                          <pre className="text-xs text-t-text font-mono whitespace-pre-wrap break-words leading-relaxed">
+                            {docSummary.excerpt}
+                          </pre>
+                        </OverlayScrollArea>
                       </div>
                     ) : (
                       <div className="px-5 py-3 border-t border-t-border bg-t-input text-[11px] text-t-muted">
@@ -873,7 +876,7 @@ export function AttachmentPreviewModal({
                       </div>
                     )}
                   </div>
-                </div>
+                </OverlayScrollArea>
               )
             )}
           </div>

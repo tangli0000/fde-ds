@@ -16,6 +16,7 @@ import type {
 } from '../types/workflow';
 import { AgentBotAvatar } from './AgentBotAvatar';
 import { CustomSelect } from './CustomSelect';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 interface SupervisionCenterViewProps {
   priorityWorkflows: WorkflowSummaryItem[];
@@ -251,7 +252,7 @@ export function SupervisionCenterView({
           </div>
         </div>
 
-        <div className="p-6 space-y-4 flex-1 overflow-y-auto">
+        <OverlayScrollArea className="flex-1" viewportClassName="p-6 space-y-4">
           {filteredMessages.length === 0 ? (
             <div className="p-10 text-center bg-t-surface border border-t-border rounded-lg">
               <MessageSquare className="w-7 h-7 text-[#CBD5E1] dark:text-[#33415C] mx-auto" />
@@ -372,7 +373,7 @@ export function SupervisionCenterView({
               );
             })
           )}
-        </div>
+        </OverlayScrollArea>
       </div>
     </div>
   );

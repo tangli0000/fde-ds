@@ -63,6 +63,7 @@ import { ChatComposer } from './ChatComposer';
 import { CustomSelect } from './CustomSelect';
 import { FileTypeIcon } from './FileTypeIcon';
 import { FormattedText } from './FormattedText';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 interface AttachmentDraft {
   id?: string;
@@ -134,7 +135,12 @@ interface SuperAgentWorkspaceProps {
   onFocusStep?: (stepId: string) => void;
   onOpenExternalStep?: (step: WorkflowStep) => void;
   onJumpToRoleSample?: (targetRole: WorkbenchRole) => void;
-  guidedAnchor?: { stepId: string; stepTitle: string; nonce: number } | null;
+  guidedAnchor?: {
+    stepId: string;
+    stepTitle: string;
+    nonce: number;
+    mode?: 'ask' | 'focus';
+  } | null;
   onClearGuidedAnchor?: () => void;
   onStopThinking?: () => void;
 }
@@ -350,6 +356,7 @@ export function SuperAgentWorkspace({
 
   useEffect(() => {
     if (!guidedAnchor) return;
+    setComposerExpanded(false);
     setAnchorPulseActive(true);
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     const timer = window.setTimeout(() => setAnchorPulseActive(false), 1800);
@@ -589,11 +596,9 @@ export function SuperAgentWorkspace({
   }, [showTrailingCard, workflow.id]);
 
   const guidedStep = useMemo(() => {
-    if (!guidedAnchor) return null;
-    const found = workflow.steps.find((s) => s.id === guidedAnchor.stepId) ?? null;
-    if (!found || !isStepVisibleForRole(found, role, workflow)) return null;
-    return found;
-  }, [guidedAnchor, workflow, role]);
+    if (!guidedAnchor || guidedAnchor.mode === 'ask') return null;
+    return workflow.steps.find((s) => s.id === guidedAnchor.stepId) ?? null;
+  }, [guidedAnchor, workflow.steps]);
 
   const isGuidedHistoricalOrPending = Boolean(
     guidedStep &&
@@ -989,7 +994,11 @@ export function SuperAgentWorkspace({
       <div
         className={`w-full animate-panel-enter ${
           standalone
-            ? 'overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border border-t-border-strong/70 bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)]'
+            ? `overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)] transition-all duration-300 ${
+                anchorPulseActive && guidedAnchor?.mode !== 'ask'
+                  ? 'border-t-accent ring-2 ring-t-accent/35'
+                  : 'border-t-border-strong/70'
+              }`
             : 'pt-3 border-t border-t-border/60 space-y-2.5'
         }`}
       >
@@ -1076,8 +1085,9 @@ export function SuperAgentWorkspace({
                         {savedFiles.length > 0 ? `已归档 ${savedFiles.length}` : ''}
                       </span>
                     </div>
-                    <div
-                      className={`grid gap-1.5 max-h-[172px] overflow-y-auto pr-0.5 ${
+                    <OverlayScrollArea
+                      autoHeight
+                      viewportClassName={`grid gap-1.5 max-h-[172px] pr-0.5 ${
                         totalFiles > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
                       }`}
                     >
@@ -1183,7 +1193,7 @@ export function SuperAgentWorkspace({
                           </span>
                         </button>
                       ))}
-                    </div>
+                    </OverlayScrollArea>
                   </div>
                 );
               })()}
@@ -1338,7 +1348,11 @@ export function SuperAgentWorkspace({
       <div
         className={`w-full animate-panel-enter ${
           standalone
-            ? 'overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border border-t-border-strong/70 bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)]'
+            ? `overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)] transition-all duration-300 ${
+                anchorPulseActive && guidedAnchor?.mode !== 'ask'
+                  ? 'border-t-accent ring-2 ring-t-accent/35'
+                  : 'border-t-border-strong/70'
+              }`
             : 'pt-3 border-t border-t-border/60 space-y-2.5'
         }`}
       >
@@ -1678,7 +1692,11 @@ export function SuperAgentWorkspace({
       <div
         className={`w-full animate-panel-enter ${
           standalone
-            ? 'overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border border-t-border-strong/70 bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)]'
+            ? `overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)] transition-all duration-300 ${
+                anchorPulseActive && guidedAnchor?.mode !== 'ask'
+                  ? 'border-t-accent ring-2 ring-t-accent/35'
+                  : 'border-t-border-strong/70'
+              }`
             : 'pt-3 border-t border-t-border/60 space-y-2.5'
         }`}
       >
@@ -2003,15 +2021,19 @@ export function SuperAgentWorkspace({
                       `我是当前审批人，请结合已有材料对第 ${target.index} 站「${target.title}」做简明审批风险研判，并附带审批操作卡`
                     );
                   }}
-                  className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11.5px] font-medium text-t-accent bg-t-accent-soft hover:brightness-97 border border-t-accent-border rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 h-7 pl-1 pr-2.5 text-[11.5px] font-medium leading-none text-t-accent bg-t-surface hover:bg-t-accent-soft/75 border border-t-accent-border/85 hover:border-t-accent/55 rounded-lg shadow-[0_1px_2px_rgba(15,23,42,0.03)] active:scale-[0.99] transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
                 >
-                  <AgentBotAvatar
-                    agentId={workflow.superAgent.agentId}
-                    agentName={workflow.superAgent.name}
-                    size={22}
-                    hovered={aiCheckHovered}
-                  />
-                  <span>AI 研判</span>
+                  <span className="w-5 h-5 rounded-full overflow-hidden bg-t-accent-soft/80 ring-1 ring-t-accent-border/75 flex items-center justify-center shrink-0">
+                    <AgentBotAvatar
+                      agentId={workflow.superAgent.agentId}
+                      agentName={workflow.superAgent.name}
+                      size={20}
+                      hovered={aiCheckHovered}
+                      activeOnHover={false}
+                      slotClassName="translate-y-[1.5px] scale-[1.2]"
+                    />
+                  </span>
+                  <span className="leading-none">AI 研判</span>
                 </button>
               )}
             </div>
@@ -2119,7 +2141,10 @@ export function SuperAgentWorkspace({
                     </div>
                   </div>
 
-                  <div className="max-h-[300px] overflow-y-auto divide-y divide-t-border/45">
+                  <OverlayScrollArea
+                    autoHeight
+                    viewportClassName="max-h-[300px] divide-y divide-t-border/45"
+                  >
                     {filteredLogs.length === 0 ? (
                       <div className="py-8 px-4 text-center text-xs text-t-muted">
                         {orderedLogs.length === 0
@@ -2154,7 +2179,7 @@ export function SuperAgentWorkspace({
                         </div>
                       ))
                     )}
-                  </div>
+                  </OverlayScrollArea>
                 </div>
               </div>
             );
@@ -2282,12 +2307,9 @@ export function SuperAgentWorkspace({
       <ConversationFileSummary files={conversationFiles} onPreview={setPreviewAttachment} />
 
       {/* Conversational Feed */}
-      <div
-        className={
-          composerExpanded
-            ? 'hidden'
-            : 'flex-1 overflow-y-auto px-5 py-4 bg-t-subtle'
-        }
+      <OverlayScrollArea
+        className={composerExpanded ? 'hidden' : 'flex-1'}
+        viewportClassName="px-5 py-4 bg-t-subtle"
       >
         <div className="mx-auto w-full max-w-[1080px] space-y-4">
         {visibleMessages.length === 0 && (
@@ -2948,7 +2970,7 @@ export function SuperAgentWorkspace({
 
         <div ref={messagesEndRef} />
         </div>
-      </div>
+      </OverlayScrollArea>
 
       {/* Bottom Conversational Composer */}
       <ChatComposer

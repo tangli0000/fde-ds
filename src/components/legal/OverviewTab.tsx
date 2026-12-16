@@ -553,12 +553,14 @@ export function OverviewTab({
                       onMouseLeave={() =>
                         setHoveredStage((prev) => (prev === stage.stage ? null : prev))
                       }
-                      className={`w-full rounded-xl border p-2.5 text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                      className={`silky-hover-card w-full rounded-xl border p-2.5 text-left cursor-pointer flex flex-col justify-between gap-2 ${
                         isHovered
-                          ? "border-t-accent bg-t-accent-soft/35"
+                          ? stage.overdue > 0
+                            ? "border-t-danger bg-t-danger-soft/40 shadow-sm"
+                            : "border-t-accent bg-t-accent-soft/45 shadow-sm"
                           : stage.overdue > 0
-                          ? "border-t-danger-border/80 bg-t-subtle/60 hover:bg-t-elevated/60"
-                          : "border-t-border bg-t-subtle/40 hover:bg-t-elevated/50"
+                          ? "border-t-danger-border/80 bg-t-subtle/60"
+                          : "border-t-border bg-t-subtle/40"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
@@ -666,8 +668,12 @@ export function OverviewTab({
                           onClick={() => onPickRiskType(type)}
                           onMouseEnter={() => setHoveredRiskType(type)}
                           onMouseLeave={() => setHoveredRiskType(null)}
-                          className={`w-full flex items-center gap-2.5 py-1.5 px-2 -mx-2 rounded-lg transition-colors cursor-pointer group ${
-                            isActive ? "bg-t-elevated/80" : "hover:bg-t-elevated/55"
+                          className={`silky-hover-card w-full flex items-center gap-2.5 py-1.5 px-2 -mx-2 rounded-lg cursor-pointer group ${
+                            isActive
+                              ? stat.high > 0
+                                ? "bg-t-danger-soft/50 ring-1 ring-t-danger/30"
+                                : "bg-t-elevated/90 ring-1 ring-t-border-strong"
+                              : "hover:bg-t-elevated/60"
                           }`}
                           title={`点击查看「${label}」风险明细`}
                         >
@@ -775,9 +781,14 @@ export function OverviewTab({
                 return (
                   <li
                     key={item.id}
-                    className="px-4 py-3 hover:bg-t-elevated/40 transition-colors flex items-start justify-between gap-3"
+                    onClick={() =>
+                      item.contractId
+                        ? onOpenContract(item.contractId)
+                        : onOpenDecisionItem(item)
+                    }
+                    className="silky-hover-card px-4 py-3 cursor-pointer flex items-start justify-between gap-3"
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="silky-hover-card-inner min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <Dot tone={badgeTone} />
                         <span
@@ -805,11 +816,12 @@ export function OverviewTab({
                       <button
                         type="button"
                         data-testid={`legal-decision-action-${item.id}`}
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           item.contractId
                             ? onOpenContract(item.contractId)
-                            : onOpenDecisionItem(item)
-                        }
+                            : onOpenDecisionItem(item);
+                        }}
                         className="mt-1 inline-flex items-center gap-0.5 text-[11px] font-medium text-t-accent hover:underline cursor-pointer"
                       >
                         {item.contractId ? "进入准入" : canDecide ? "审批" : "查看"}

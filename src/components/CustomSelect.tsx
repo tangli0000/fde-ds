@@ -167,7 +167,7 @@ export function CustomSelect({
           maxHeight: menuGeo.maxHeight,
           zIndex: 9999,
         }}
-        className={`overflow-y-auto p-1 space-y-0.5 rounded-xl animate-panel-enter ${
+        className={`overflow-y-auto scrollbar-light p-1 space-y-0.5 rounded-xl animate-panel-enter ${
           menuGeo.placement === 'top' ? 'origin-bottom' : 'origin-top'
         } ${
           isH5

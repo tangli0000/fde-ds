@@ -63,6 +63,7 @@ import { AgentBotAvatar } from './components/AgentBotAvatar';
 import { AvatarWithFallback } from './components/AvatarWithFallback';
 import { BrandLockup } from './components/BrandLockup';
 import { GroupSettingsPanel } from './components/GroupSettingsPanel';
+import { OverlayScrollArea } from './components/OverlayScrollArea';
 import type { BatchActionType, KanbanQueryParams } from './components/KanbanView';
 const KanbanView = lazy(() =>
   import('./components/KanbanView').then((m) => ({ default: m.KanbanView }))
@@ -279,6 +280,7 @@ export default function App() {
     stepId: string;
     stepTitle: string;
     nonce: number;
+    mode?: 'ask' | 'focus';
   } | null>(null);
 
   // Left-1 user profile popover + Left-2 collapsible + Left-3 role dropdown + Right-1 pane mode & web tabs
@@ -1947,6 +1949,37 @@ export default function App() {
 
   const handleGuideToChat = (step: WorkflowStep, suggestedRole: WorkbenchRole) => {
     setHighlightedStepId(step.id);
+    if (activeView !== 'workspace') {
+      switchView('workspace');
+    }
+    updateCurrentRightPane((prev) =>
+      prev.rightPaneMode === 'maximized' ? { ...prev, rightPaneMode: 'split' } : prev
+    );
+
+    const isActionable =
+      step.status === 'awaiting_approval' ||
+      step.status === 'active' ||
+      step.status === 'blocked' ||
+      step.status === 'stalled' ||
+      step.status === 'paused' ||
+      step.status === 'rolled_back';
+
+    if (!isActionable) {
+      setGuidedAnchor({
+        stepId: step.id,
+        stepTitle: `第 ${step.index} 站「${step.title}」`,
+        nonce: Date.now(),
+        mode: 'ask',
+      });
+      if (!sendingChat && selectedWorkflow) {
+        void handleSendChat(
+          selectedWorkflow.id,
+          `请解读第 ${step.index} 站「${step.title}」的办理详情与对当前进度的影响`
+        );
+      }
+      return;
+    }
+
     if (role !== suggestedRole) {
       void handleSwitchRole(suggestedRole);
     }
@@ -1954,6 +1987,7 @@ export default function App() {
       stepId: step.id,
       stepTitle: `第 ${step.index} 站「${step.title}」`,
       nonce: Date.now(),
+      mode: 'focus',
     });
   };
 
@@ -2019,7 +2053,7 @@ export default function App() {
               aria-current={activeView === 'workspace' ? 'page' : undefined}
               aria-label="工作台"
               onClick={() => switchView('workspace')}
-              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`group icon-anim-btn icon-anim-dashboard relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
                 activeView === 'workspace'
                   ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
@@ -2041,7 +2075,7 @@ export default function App() {
               aria-current={activeView === 'kanban' ? 'page' : undefined}
               aria-label="状态看板"
               onClick={() => switchView('kanban')}
-              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`group icon-anim-btn icon-anim-kanban relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
                 activeView === 'kanban'
                   ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
@@ -2063,7 +2097,7 @@ export default function App() {
               aria-current={activeView === 'legal' ? 'page' : undefined}
               aria-label="法务驾驶舱"
               onClick={() => switchView('legal')}
-              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`group icon-anim-btn icon-anim-scale relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
                 activeView === 'legal'
                   ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
@@ -2085,7 +2119,7 @@ export default function App() {
               aria-current={activeView === 'h5' ? 'page' : undefined}
               aria-label="微信群"
               onClick={() => switchView('h5')}
-              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`group icon-anim-btn icon-anim-chat relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
                 activeView === 'h5'
                   ? 'bg-t-surface text-[#07C160] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
@@ -2107,7 +2141,7 @@ export default function App() {
               aria-current={activeView === 'supervision' ? 'page' : undefined}
               aria-label="群督办"
               onClick={() => switchView('supervision')}
-              className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`group icon-anim-btn icon-anim-megaphone relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
                 activeView === 'supervision'
                   ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                   : 'text-t-text-3 hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-t-text'
@@ -2133,7 +2167,7 @@ export default function App() {
             onClick={() => setPalettePreviewOpen((prev) => !prev)}
             aria-pressed={palettePreviewOpen}
             aria-label="配色方案预览"
-            className={`group relative w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+            className={`group icon-anim-btn icon-anim-palette relative w-9 h-9 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
               palettePreviewOpen
                 ? 'bg-t-surface text-t-accent shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:shadow-none dark:ring-1 dark:ring-white/10'
                 : 'text-t-text-3 hover:text-t-accent hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
@@ -2155,7 +2189,7 @@ export default function App() {
             onClick={toggleTheme}
             aria-pressed={isDark}
             aria-label={isDark ? '切换浅色模式' : '切换深色模式'}
-            className="group relative w-9 h-9 rounded-xl flex items-center justify-center text-t-text-3 hover:text-t-accent hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+            className="group icon-anim-btn icon-anim-theme relative w-9 h-9 rounded-xl flex items-center justify-center text-t-text-3 hover:text-t-accent hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer"
           >
             {isDark ? (
               <Sun className="w-[17px] h-[17px]" />
@@ -2176,7 +2210,7 @@ export default function App() {
             onClick={handleResetDemo}
             disabled={resetting}
             aria-label="重置演示数据"
-            className="group relative w-9 h-9 rounded-xl flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer disabled:opacity-50"
+            className="group icon-anim-btn icon-anim-reset relative w-9 h-9 rounded-xl flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer disabled:opacity-50"
           >
             <RotateCcw className={`w-[17px] h-[17px] ${resetting ? 'animate-spin' : ''}`} />
             <span className="sr-only">重置数据</span>
@@ -2418,7 +2452,7 @@ export default function App() {
                     onClick={() => setLeftQueueOpen(false)}
                     aria-label="收起流程实例栏"
                     title="收起流程实例栏"
-                    className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+                    className="icon-anim-btn icon-anim-panel-left-close w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer shrink-0"
                   >
                     <PanelLeftClose className="w-4 h-4" />
                   </button>
@@ -2435,8 +2469,18 @@ export default function App() {
                         value={sidebarQuery}
                         onChange={(e) => setSidebarQuery(e.target.value)}
                         placeholder="检索编号或名称..."
-                        className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-t-elevated text-t-text border border-transparent rounded-xl placeholder:text-t-muted/80 focus:outline-none focus:bg-t-input focus:border-t-accent transition-colors"
+                        className="w-full pl-8 pr-7 py-1.5 text-xs bg-t-elevated text-t-text border border-transparent rounded-xl placeholder:text-t-muted/80 focus:outline-none focus:bg-t-input focus:border-t-accent transition-colors"
                       />
+                      {sidebarQuery.trim().length > 0 && (
+                        <button
+                          type="button"
+                          aria-label="清除搜索"
+                          onClick={() => setSidebarQuery('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-t-elevated hover:bg-t-border text-t-muted hover:text-t-text flex items-center justify-center cursor-pointer text-xs"
+                        >
+                          ✕
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-4 px-0.5 border-b border-t-border">
@@ -2493,8 +2537,26 @@ export default function App() {
                   </div>
 
                   {/* Instance List: Grouped by Agent in "全部", Urgency-sorted flat list in "阻塞"/Search */}
-                  <div className="flex-1 overflow-y-auto px-2 pb-2.5 space-y-2">
+                  <OverlayScrollArea
+                    className="flex-1"
+                    viewportClassName="px-2 pb-2.5 space-y-2"
+                  >
                     {(() => {
+                      const highlightMatch = (text: string, query: string) => {
+                        const q = query.trim();
+                        if (!q) return text;
+                        const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+                        return parts.map((part, i) =>
+                          part.toLowerCase() === q.toLowerCase() ? (
+                            <span key={i} className="bg-t-accent-soft text-t-accent font-semibold px-0.5 rounded">
+                              {part}
+                            </span>
+                          ) : (
+                            part
+                          )
+                        );
+                      };
+
                       const isFlatMode = sidebarOnlyBlocked || sidebarQuery.trim().length > 0;
                       const renderSidebarItem = (wf: WorkflowSummaryItem, showAgentName: boolean) => {
                         const isSelected = !draftSession && wf.id === selectedWorkflow.id;
@@ -2528,47 +2590,51 @@ export default function App() {
                             data-stage={wf.stage}
                             aria-current={isSelected ? 'true' : undefined}
                             onClick={() => handleSelectInstance(wf.id)}
-                            className={`w-full text-left px-2.5 py-2 rounded-lg transition-colors cursor-pointer ${
+                            className={`sidebar-queue-item group/wf w-full text-left px-2.5 py-2 rounded-lg cursor-pointer ${
                               isSelected
-                                ? 'bg-[color-mix(in_srgb,var(--t-elevated)_80%,var(--t-accent-soft)_20%)] text-t-text'
-                                : 'bg-transparent text-t-text-2 hover:bg-t-elevated/45'
+                                ? 'sidebar-queue-item-selected bg-[color-mix(in_srgb,var(--t-elevated)_94%,var(--t-accent)_6%)] text-t-text'
+                                : 'bg-transparent text-t-text-2'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1 min-w-0">
+                            <div className="sidebar-queue-item-inner">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1 min-w-0">
+                                  <span
+                                    className={`font-mono text-[10px] tracking-[0.02em] truncate transition-colors duration-200 ${
+                                      isSelected ? 'text-t-text-3' : 'text-t-muted/85 group-hover/wf:text-t-text-3'
+                                    }`}
+                                  >
+                                    {wf.code}
+                                  </span>
+                                  {showAgentName && (
+                                    <>
+                                      <span className="text-[10px] text-t-muted/60 shrink-0">·</span>
+                                      <span
+                                        className={`text-[10px] shrink-0 transition-colors duration-200 ${
+                                          isSelected ? 'text-t-text-2 font-medium' : 'text-t-muted group-hover/wf:text-t-text-2'
+                                        }`}
+                                      >
+                                        {wf.agentName}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
                                 <span
-                                  className={`font-mono text-[10px] tracking-[0.02em] truncate ${
-                                    isSelected ? 'text-t-text-3' : 'text-t-muted/85'
-                                  }`}
+                                  className={`inline-flex items-center justify-center h-[18px] px-1.5 rounded-[4px] text-[10px] leading-none font-medium tracking-[0.02em] shrink-0 ${stageBadge.badgeCls}`}
                                 >
-                                  {wf.code}
+                                  {stageBadge.label}
                                 </span>
-                                {showAgentName && (
-                                  <>
-                                    <span className="text-[10px] text-t-muted/60 shrink-0">·</span>
-                                    <span
-                                      className={`text-[10px] shrink-0 ${
-                                        isSelected ? 'text-t-text-2 font-medium' : 'text-t-muted'
-                                      }`}
-                                    >
-                                      {wf.agentName}
-                                    </span>
-                                  </>
-                                )}
                               </div>
-                              <span
-                                className={`inline-flex items-center justify-center h-[18px] px-1.5 rounded-[4px] text-[10px] leading-none font-medium tracking-[0.02em] shrink-0 ${stageBadge.badgeCls}`}
+                              <div
+                                className={`mt-1 text-[13px] leading-snug truncate transition-colors duration-200 ${
+                                  isSelected
+                                    ? 'font-semibold text-t-text'
+                                    : 'font-normal text-t-text-2 group-hover/wf:text-t-text'
+                                }`}
+                                title={wf.title || '未命名流程'}
                               >
-                                {stageBadge.label}
-                              </span>
-                            </div>
-                            <div
-                              className={`mt-1 text-[13px] leading-snug truncate ${
-                                isSelected ? 'font-semibold text-t-text' : 'font-normal text-t-text-2'
-                              }`}
-                              title={wf.title || '未命名流程'}
-                            >
-                              {wf.title || '未命名流程'}
+                                {wf.title || '未命名流程'}
+                              </div>
                             </div>
                           </button>
                         );
@@ -2621,7 +2687,7 @@ export default function App() {
                                   curr === agent.agentId ? null : curr
                                 )
                               }
-                              className="px-1 flex items-center justify-between gap-1 group"
+                              className="sidebar-agent-header px-1.5 py-0.5 rounded-lg flex items-center justify-between gap-1 group"
                             >
                               <button
                                 type="button"
@@ -2685,10 +2751,10 @@ export default function App() {
                               <div className="space-y-0.5">
                                 {draftSession?.agentId === agent.agentId && (
                                   <div
-                                    className={`group/draft relative flex items-start justify-between gap-1 px-2.5 py-2 rounded-lg transition-colors ${
+                                    className={`sidebar-queue-item group/draft relative flex items-start justify-between gap-1 px-2.5 py-2 rounded-lg ${
                                       activeView === 'workspace'
-                                        ? 'bg-[color-mix(in_srgb,var(--t-elevated)_80%,var(--t-accent-soft)_20%)] text-t-text'
-                                        : 'bg-t-elevated/60 text-t-text-2 hover:bg-t-elevated'
+                                        ? 'sidebar-queue-item-selected bg-[color-mix(in_srgb,var(--t-elevated)_94%,var(--t-accent)_6%)] text-t-text'
+                                        : 'bg-t-elevated/60 text-t-text-2'
                                     }`}
                                   >
                                     <button
@@ -2738,7 +2804,7 @@ export default function App() {
                         );
                       });
                     })()}
-                  </div>
+                  </OverlayScrollArea>
                 </div>
               </aside>
             )}
@@ -2765,7 +2831,11 @@ export default function App() {
                   }`}
                 >
                   {/* 左3 标题栏 */}
-                  <div className="h-11 px-4 bg-t-shell flex items-center justify-between gap-2 shrink-0">
+                  <div
+                    className={`h-11 bg-t-shell flex items-center justify-between gap-2 shrink-0 ${
+                      !leftQueueOpen ? 'pl-0 pr-4' : 'px-4'
+                    }`}
+                  >
                     <div
                       onMouseEnter={() => setLeft3AgentHovered(true)}
                       onMouseLeave={() => setLeft3AgentHovered(false)}
@@ -2777,7 +2847,7 @@ export default function App() {
                           onClick={() => setLeftQueueOpen(true)}
                           aria-label="展开流程实例栏"
                           title="展开流程实例栏"
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+                          className="icon-anim-btn icon-anim-panel-left-open w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer shrink-0"
                         >
                           <PanelLeftOpen className="w-4 h-4" />
                         </button>
@@ -2804,6 +2874,7 @@ export default function App() {
                           <button
                             type="button"
                             data-testid="workflow-members-trigger"
+                            data-stack-hovered={membersTriggerHovered ? 'true' : 'false'}
                             aria-label={`打开群组设置（共 ${workflowMembers.length} 人，含 ${humanMembers.length} 位协作成员、${agentMembers.length} 个 Agent）`}
                             title="打开群组设置与成员管理"
                             onMouseEnter={() => setMembersTriggerHovered(true)}
@@ -2817,45 +2888,66 @@ export default function App() {
                                   prev.rightPaneMode === 'collapsed' ? 'split' : prev.rightPaneMode,
                               }));
                             }}
-                            className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+                            className="group/members inline-flex items-center px-1.5 py-0.5 rounded-full transition-all duration-200 hover:bg-t-surface hover:shadow-[0_1px_3px_rgba(15,23,42,0.06)] hover:ring-1 hover:ring-t-border cursor-pointer shrink-0"
                           >
                             <div className="flex items-center -space-x-1.5">
-                              {workflowMembers.slice(0, 4).map((member) =>
+                              {workflowMembers.slice(0, 4).map((member, idx) =>
                                 member.kind === 'agent' ? (
                                   <span
                                     key={member.id}
                                     data-group-agent-id={member.agentId || member.id}
-                                    className="w-7 h-7 inline-flex items-center justify-center shrink-0"
+                                    data-member-avatar-slot="true"
+                                    style={{ '--avatar-delay': `${idx * 45}ms` } as CSSProperties}
+                                    className="avatar-stack-slot relative z-10 w-7 h-7 inline-flex items-center justify-center shrink-0 hover:z-30"
                                   >
                                     <AgentBotAvatar
                                       agentId={member.agentId || member.id}
                                       agentName={member.name}
                                       size={28}
-                                      hovered={membersTriggerHovered}
+                                      hovered={false}
                                       activeOnHover={false}
                                     />
                                   </span>
                                 ) : (
-                                  <AvatarWithFallback
+                                  <span
                                     key={member.id}
-                                    src={member.avatarUrl}
-                                    name={member.name}
-                                    shape="circle"
-                                    sizeClass="w-7 h-7"
-                                    textSizeClass="text-[11px]"
-                                    className="ring-2 ring-t-shell"
-                                  />
+                                    data-member-avatar-slot="true"
+                                    style={{ '--avatar-delay': `${idx * 45}ms` } as CSSProperties}
+                                    className="avatar-stack-slot relative z-10 inline-flex rounded-full hover:z-30"
+                                  >
+                                    <AvatarWithFallback
+                                      src={member.avatarUrl}
+                                      name={member.name}
+                                      shape="circle"
+                                      sizeClass="w-7 h-7"
+                                      textSizeClass="text-[11px]"
+                                      className={`ring-2 transition-colors duration-200 ${
+                                        membersTriggerHovered
+                                          ? 'ring-t-surface shadow-2xs'
+                                          : 'ring-t-shell'
+                                      }`}
+                                    />
+                                  </span>
                                 )
                               )}
                               {workflowMembers.length > 4 && (
-                                <span className="w-7 h-7 rounded-full bg-t-elevated text-t-text-2 text-[11px] font-mono font-semibold flex items-center justify-center ring-2 ring-t-shell shrink-0">
+                                <span
+                                  data-member-avatar-slot="true"
+                                  style={
+                                    {
+                                      '--avatar-delay': `${Math.min(4, workflowMembers.length) * 45}ms`,
+                                    } as CSSProperties
+                                  }
+                                  className={`avatar-stack-slot relative z-10 w-7 h-7 rounded-full text-[11px] font-mono font-semibold flex items-center justify-center ring-2 shrink-0 hover:z-30 transition-colors duration-200 ${
+                                    membersTriggerHovered
+                                      ? 'bg-t-accent-soft text-t-accent ring-t-surface'
+                                      : 'bg-t-elevated text-t-text-2 ring-t-shell'
+                                  }`}
+                                >
                                   +{workflowMembers.length - 4}
                                 </span>
                               )}
                             </div>
-                            <span className="text-xs font-medium text-t-text-3 tabular-nums whitespace-nowrap">
-                              {workflowMembers.length}人
-                            </span>
                           </button>
                         );
                       })()}
@@ -2956,7 +3048,7 @@ export default function App() {
                             onClick={handleOpenNewWebTab}
                             title="新建网址标签页"
                             aria-label="新建网址标签页"
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                            className="icon-anim-btn icon-anim-plus w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer"
                           >
                             <Plus className="w-4 h-4" />
                           </button>
@@ -2970,7 +3062,7 @@ export default function App() {
                             }
                             title="展开侧边面板"
                             aria-label="展开侧边面板"
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                            className="icon-anim-btn icon-anim-panel-right-open w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer"
                           >
                             <PanelRightOpen className="w-4 h-4" />
                           </button>
@@ -3120,7 +3212,11 @@ export default function App() {
                   }`}
                 >
                   {/* 右1 标题栏 */}
-                  <div className="h-11 px-3 bg-t-shell flex items-center justify-between gap-2 shrink-0">
+                  <div
+                    className={`h-11 bg-t-shell flex items-center justify-between gap-2 shrink-0 ${
+                      rightPaneMode === 'maximized' && !leftQueueOpen ? 'pl-0 pr-3' : 'px-3'
+                    }`}
+                  >
                     <div className="relative flex-1 min-w-0 flex items-center">
                       <div
                         ref={rightTabStripRef}
@@ -3144,7 +3240,7 @@ export default function App() {
                             onClick={() => setLeftQueueOpen(true)}
                             aria-label="展开流程实例栏"
                             title="展开流程实例栏"
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0 mr-1"
+                            className="icon-anim-btn icon-anim-panel-left-open w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer shrink-0 mr-1"
                           >
                             <PanelLeftOpen className="w-4 h-4" />
                           </button>
@@ -3411,7 +3507,7 @@ export default function App() {
                         onClick={handleOpenNewWebTab}
                         aria-label="添加网址"
                         title="新建网址标签页"
-                        className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                        className="icon-anim-btn icon-anim-plus w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer"
                       >
                         <Plus className="w-4 h-4" />
                       </button>
@@ -3427,7 +3523,7 @@ export default function App() {
                         }
                         aria-label="管理已添加网址"
                         title="已打开标签页总览"
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                        className={`icon-anim-btn icon-anim-more w-7 h-7 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
                           activeRightTab === 'web-overview'
                             ? 'bg-t-surface text-t-text shadow-2xs dark:ring-1 dark:ring-white/10'
                             : 'text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
@@ -3451,7 +3547,9 @@ export default function App() {
                         title={
                           rightPaneMode === 'maximized' ? '还原双栏布局' : '最大化侧边面板'
                         }
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                        className={`icon-anim-btn ${
+                          rightPaneMode === 'maximized' ? 'icon-anim-minimize' : 'icon-anim-maximize'
+                        } w-7 h-7 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
                           rightPaneMode === 'maximized'
                             ? 'bg-t-surface text-t-text shadow-2xs dark:ring-1 dark:ring-white/10'
                             : 'text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
@@ -3474,7 +3572,7 @@ export default function App() {
                         }
                         aria-label="收起侧边面板"
                         title="收起侧边面板"
-                        className="w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                        className="icon-anim-btn icon-anim-panel-right-close w-7 h-7 rounded-lg flex items-center justify-center text-t-text-3 hover:text-t-text hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer"
                       >
                         <PanelRightClose className="w-4 h-4" />
                       </button>
@@ -3609,33 +3707,37 @@ export default function App() {
 
             <div className="flex-1 min-h-0 flex flex-col lg:overflow-hidden bg-t-surface lg:rounded-tl-2xl border-t border-l border-t-border overflow-hidden">
               {activeView === 'kanban' ? (
-            <main key="kanban" className="animate-panel-enter flex-1 overflow-y-auto bg-t-surface">
-              <Suspense fallback={null}>
-                <KanbanView
-                  overview={overview}
-                  queryResult={queryResult}
-                  queryParams={queryParams}
-                  loadingQuery={loadingQuery}
-                  selectedWorkflowId={selectedWorkflow.id}
-                  onUpdateQuery={handleUpdateQuery}
-                  onSelectWorkflow={(id) => handleSelectInstance(id, 'workspace')}
-                  onOpenH5={(id) => handleSelectInstance(id, 'h5')}
-                  onQuickSupervise={(id) => handleSelectInstance(id, 'supervision')}
-                  onBatchAction={handleBatchAction}
-                />
-              </Suspense>
+            <main key="kanban" className="animate-panel-enter flex-1 flex flex-col min-h-0 bg-t-surface">
+              <OverlayScrollArea className="flex-1">
+                <Suspense fallback={null}>
+                  <KanbanView
+                    overview={overview}
+                    queryResult={queryResult}
+                    queryParams={queryParams}
+                    loadingQuery={loadingQuery}
+                    selectedWorkflowId={selectedWorkflow.id}
+                    onUpdateQuery={handleUpdateQuery}
+                    onSelectWorkflow={(id) => handleSelectInstance(id, 'workspace')}
+                    onOpenH5={(id) => handleSelectInstance(id, 'h5')}
+                    onQuickSupervise={(id) => handleSelectInstance(id, 'supervision')}
+                    onBatchAction={handleBatchAction}
+                  />
+                </Suspense>
+              </OverlayScrollArea>
             </main>
           ) : activeView === 'supervision' ? (
-            <main key="supervision" className="animate-panel-enter flex-1 overflow-y-auto bg-t-surface">
-              <Suspense fallback={null}>
-              <SupervisionCenterView
-                priorityWorkflows={priorityWorkflows}
-                groupMessages={overview.groupMessages}
-                initialWorkflowId={selectedWorkflow.id}
-                onDispatchCard={handleDispatchCard}
-                onOpenH5={(id) => handleSelectInstance(id, 'h5')}
-              />
-              </Suspense>
+            <main key="supervision" className="animate-panel-enter flex-1 flex flex-col min-h-0 bg-t-surface">
+              <OverlayScrollArea className="flex-1">
+                <Suspense fallback={null}>
+                <SupervisionCenterView
+                  priorityWorkflows={priorityWorkflows}
+                  groupMessages={overview.groupMessages}
+                  initialWorkflowId={selectedWorkflow.id}
+                  onDispatchCard={handleDispatchCard}
+                  onOpenH5={(id) => handleSelectInstance(id, 'h5')}
+                />
+                </Suspense>
+              </OverlayScrollArea>
             </main>
           ) : activeView === 'legal' ? (
             <main key="legal" className="animate-panel-enter flex-1 overflow-hidden bg-t-surface">
@@ -3648,47 +3750,49 @@ export default function App() {
               </Suspense>
             </main>
           ) : (
-            <main key="h5" className="animate-panel-enter flex-1 overflow-y-auto bg-t-surface p-5 space-y-4">
-              <div className="max-w-3xl mx-auto flex items-center gap-2 bg-t-subtle border border-t-border rounded-lg p-1.5">
-                <div
-                  ref={priorityVirtual.containerRef}
-                  onScroll={priorityVirtual.onScroll}
-                  className="flex-1 min-w-[240px] overflow-x-auto"
-                >
+            <main key="h5" className="animate-panel-enter flex-1 flex flex-col min-h-0 bg-t-surface">
+              <OverlayScrollArea className="flex-1" viewportClassName="p-5 space-y-4">
+                <div className="max-w-3xl mx-auto flex items-center gap-2 bg-t-subtle border border-t-border rounded-lg p-1.5">
                   <div
-                    className="flex items-center gap-1"
-                    style={{
-                      paddingLeft: priorityVirtual.offsetBefore,
-                      paddingRight: priorityVirtual.offsetAfter,
-                    }}
+                    ref={priorityVirtual.containerRef}
+                    onScroll={priorityVirtual.onScroll}
+                    className="flex-1 min-w-[240px] overflow-x-auto"
                   >
-                    {visiblePriorityWorkflows.map((wf) => (
-                      <button
-                        key={wf.id}
-                        type="button"
-                        onClick={() => handleSelectInstance(wf.id, 'h5')}
-                        className={`w-[178px] shrink-0 px-2.5 py-1.5 text-xs rounded-md transition-colors truncate whitespace-nowrap cursor-pointer ${
-                          wf.id === selectedWorkflow.id
-                            ? 'bg-[#07C160] text-white font-semibold'
-                            : 'bg-transparent text-t-text-3 font-normal hover:bg-t-elevated'
-                        }`}
-                      >
-                        {wf.code} · {wf.agentName}
-                      </button>
-                    ))}
+                    <div
+                      className="flex items-center gap-1"
+                      style={{
+                        paddingLeft: priorityVirtual.offsetBefore,
+                        paddingRight: priorityVirtual.offsetAfter,
+                      }}
+                    >
+                      {visiblePriorityWorkflows.map((wf) => (
+                        <button
+                          key={wf.id}
+                          type="button"
+                          onClick={() => handleSelectInstance(wf.id, 'h5')}
+                          className={`w-[178px] shrink-0 px-2.5 py-1.5 text-xs rounded-md transition-colors truncate whitespace-nowrap cursor-pointer ${
+                            wf.id === selectedWorkflow.id
+                              ? 'bg-[#07C160] text-white font-semibold'
+                              : 'bg-transparent text-t-text-3 font-normal hover:bg-t-elevated'
+                          }`}
+                        >
+                          {wf.code} · {wf.agentName}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <Suspense fallback={null}>
-              <H5TaskGuide
-                workflow={selectedWorkflow}
-                role={role}
-                onCompleteStep={handleCompleteStepH5}
-                onApproveNext={handleApproveNext}
-                onBackToKanban={() => switchView('workspace')}
-              />
-              </Suspense>
+                <Suspense fallback={null}>
+                <H5TaskGuide
+                  workflow={selectedWorkflow}
+                  role={role}
+                  onCompleteStep={handleCompleteStepH5}
+                  onApproveNext={handleApproveNext}
+                  onBackToKanban={() => switchView('workspace')}
+                />
+                </Suspense>
+              </OverlayScrollArea>
             </main>
           )}
             </div>

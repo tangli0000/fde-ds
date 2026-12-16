@@ -14,6 +14,7 @@ import {
   getAttachmentFormatMeta,
 } from '../utils/chatAttachments';
 import { FileTypeIcon } from './FileTypeIcon';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 const TAG_TONE: Record<AttachmentFormat, string> = {
   pdf: 'bg-t-danger-soft text-t-danger border-t-danger-border',
@@ -349,7 +350,7 @@ export function ConversationFileSummary({
               </button>
             </div>
 
-            <div className="max-h-[320px] overflow-y-auto p-3 space-y-3">
+            <OverlayScrollArea autoHeight viewportClassName="max-h-[320px] p-3 space-y-3">
               {imageItems.length > 0 && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
                   {imageItems.map((file) => (
@@ -423,7 +424,7 @@ export function ConversationFileSummary({
                   ))}
                 </div>
               )}
-            </div>
+            </OverlayScrollArea>
           </div>
         </div>
       )}

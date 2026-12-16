@@ -40,6 +40,7 @@ import {
 } from './WorkflowGanttPanel';
 import { useActivePalette, useIsDark, type PaletteId, type PaletteOption } from '../hooks/useTheme';
 import { AttachmentTypeIcon } from './AttachmentBits';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 interface VerticalMetroTimelineProps {
   workflow: WorkflowItem;
@@ -2175,13 +2176,9 @@ export function VerticalMetroTimeline({
         )}
 
         {/* Prioritized Editorial Dossier Body — outcomes first, side-by-side duties, zero nested bordered cards */}
-        <div
-          className={
-            isInspector
-              ? 'flex-1 overflow-y-auto px-4 py-3 text-xs space-y-2.5'
-              : 'px-3.5 py-2.5 text-xs space-y-2.5'
-          }
-        >
+        {(() => {
+          const dossierBody = (
+            <>
           {/* 1. Primary Outcomes & Signals FIRST for instant scanning */}
           {step.outputSummary && (
             <div
@@ -2462,7 +2459,18 @@ export function VerticalMetroTimeline({
                 站点推进至此环节后将实时同步执行详情与产出文件
               </div>
             )}
-        </div>
+            </>
+          );
+          return isInspector ? (
+            <OverlayScrollArea className="flex-1" viewportClassName="px-4 py-3 text-xs space-y-2.5">
+              {dossierBody}
+            </OverlayScrollArea>
+          ) : (
+            <div className="px-3.5 py-2.5 text-xs space-y-2.5">
+              {dossierBody}
+            </div>
+          );
+        })()}
 
         {/* Clean Grounded Action Footer */}
         {showFooter && (
@@ -3420,11 +3428,12 @@ export function VerticalMetroTimeline({
       ) : (
         <div className="flex-1 min-h-0 flex overflow-hidden">
           <div ref={flowCanvasWrapRef} className="relative flex-1 min-w-0 flex min-h-0">
-            <div
-              ref={flowScrollRef}
-              onScroll={() => setHoveredConnector(null)}
-              className="@container/flow flex-1 min-w-0 overflow-y-auto px-4 pt-4 pb-14 bg-t-shell flow-canvas-dots relative"
-              style={{
+            <OverlayScrollArea
+              className="flex-1 min-w-0"
+              viewportRef={flowScrollRef}
+              onViewportScroll={() => setHoveredConnector(null)}
+              viewportClassName="@container/flow px-4 pt-4 pb-14 bg-t-shell flow-canvas-dots relative"
+              viewportStyle={{
                 backgroundImage: `radial-gradient(ellipse 85% 44% at 14% 0%, color-mix(in srgb, ${frontierAccent} ${isDark ? '14%' : '9%'}, transparent), transparent 68%), radial-gradient(circle, color-mix(in srgb, var(--t-text) ${isDark ? '12%' : '10%'}, transparent) 1px, transparent 1px)`,
                 backgroundSize: '100% 100%, 20px 20px',
               }}
@@ -4006,7 +4015,7 @@ export function VerticalMetroTimeline({
           })}
 
         </div>
-      </div>
+      </OverlayScrollArea>
 
             {/* Fused Orbital Canvas Corner Legend Overlay (0px layout footprint, stationary trigger + canvas-clamped popover) */}
             <div

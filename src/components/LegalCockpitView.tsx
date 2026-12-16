@@ -23,6 +23,7 @@ import { DecisionDrawer } from "./legal/DecisionDrawer";
 import { CasesTab, CollectionsTab, ContractsTab } from "./legal/IntakeAndCasesTabs";
 import { OverviewTab } from "./legal/OverviewTab";
 import { FirmsTab, RetroTab, RisksTab } from "./legal/RiskFirmRetroTabs";
+import { OverlayScrollArea } from "./OverlayScrollArea";
 
 interface LegalPayload {
   overview: LegalOverviewPayload;
@@ -382,7 +383,7 @@ export default function LegalCockpitView({
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
+      <OverlayScrollArea className="flex-1" viewportClassName="px-4 sm:px-6 py-4">
         {error ? (
             <div
               className="mb-3 rounded-xl border px-3.5 py-2.5 text-xs"
@@ -464,7 +465,7 @@ export default function LegalCockpitView({
             ) : null}
           </>
         ) : null}
-      </div>
+      </OverlayScrollArea>
 
       {toast && typeof document !== "undefined"
         ? createPortal(

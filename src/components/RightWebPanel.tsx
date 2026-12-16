@@ -13,6 +13,7 @@ import {
   TrainFront,
   Trash2,
 } from 'lucide-react';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 export interface RightWebTab {
   id: string;
@@ -184,7 +185,7 @@ export function RightWebPanel({
   // 总览视图（点击右上角 ... 时展示）
   if (!activeTab) {
     return (
-      <div className="flex flex-col h-full bg-t-subtle p-4 overflow-y-auto">
+      <OverlayScrollArea className="h-full bg-t-subtle" viewportClassName="p-4 flex flex-col">
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2">
             <Globe className="w-4 h-4 text-t-accent" />
@@ -273,16 +274,17 @@ export function RightWebPanel({
             })}
           </div>
         )}
-      </div>
+      </OverlayScrollArea>
     );
   }
 
   // 新标签页（独立页面内居中胶囊输入 URL + 打开快捷卡片 + 推荐网站）
   if (!activeTab.url) {
     return (
-      <div
-        className="flex flex-col h-full bg-t-subtle overflow-y-auto"
-        data-right-new-tab="true"
+      <OverlayScrollArea
+        className="h-full bg-t-subtle"
+        viewportClassName="flex flex-col"
+        viewportProps={{ 'data-right-new-tab': 'true' }}
       >
         <div className="max-w-[540px] w-full mx-auto px-6 pt-16 pb-10 space-y-8 animate-panel-enter">
           <form onSubmit={handleSubmitNewTab} className="space-y-2">
@@ -380,7 +382,7 @@ export function RightWebPanel({
             )}
           </div>
         </div>
-      </div>
+      </OverlayScrollArea>
     );
   }
 

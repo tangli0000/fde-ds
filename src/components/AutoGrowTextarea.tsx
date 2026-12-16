@@ -39,7 +39,7 @@ export function AutoGrowTextarea({
       rows={minRows}
       value={value}
       style={{ maxHeight }}
-      className={`resize-none ${overflowing ? 'overflow-y-auto' : 'overflow-hidden'} ${className}`}
+      className={`resize-none scrollbar-light ${overflowing ? 'overflow-y-auto' : 'overflow-hidden'} ${className}`}
       {...rest}
     />
   );

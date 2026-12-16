@@ -11,6 +11,7 @@ import {
   toneSoftStyle,
   wan,
 } from "./cockpitPrimitives";
+import { OverlayScrollArea } from "../OverlayScrollArea";
 
 export function DecisionDrawer({
   contract,
@@ -110,7 +111,7 @@ export function DecisionDrawer({
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
+        <OverlayScrollArea className="flex-1" viewportClassName="px-4 py-3.5 space-y-4">
           <section>
             <dl className="grid grid-cols-3 gap-x-3 gap-y-3">
               {field("本金", `${wan(contract.principal)} 万`)}
@@ -237,7 +238,7 @@ export function DecisionDrawer({
               ) : null}
             </section>
           ) : null}
-        </div>
+        </OverlayScrollArea>
 
         <footer className="border-t border-t-border px-4 py-3 space-y-2 bg-t-surface shrink-0">
           {error ? <div className="text-[11px] text-t-danger">{error}</div> : null}

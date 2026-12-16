@@ -14,6 +14,7 @@ import {
 import type { WorkbenchRole, WorkflowItem } from '../types/workflow';
 import { AgentBotAvatar } from './AgentBotAvatar';
 import { CustomSelect } from './CustomSelect';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 interface H5TaskGuideProps {
   workflow: WorkflowItem;
@@ -145,7 +146,10 @@ export function H5TaskGuide({
         </div>
 
         {/* WeChat Chat Canvas */}
-        <div className="p-3.5 space-y-3.5 bg-[#EDEDED] flex-1 max-h-[760px] overflow-y-auto">
+        <OverlayScrollArea
+          className="flex-1 bg-[#EDEDED]"
+          viewportClassName="p-3.5 space-y-3.5 max-h-[760px]"
+        >
           <div className="text-center">
             <span className="inline-block px-2 py-0.5 text-[11px] text-[#595959] bg-[#E2E2E2]/80 rounded font-mono tabular-nums">
               {workflow.updatedAt || '今天 09:42'}
@@ -432,7 +436,7 @@ export function H5TaskGuide({
               </div>
             </div>
           )}
-        </div>
+        </OverlayScrollArea>
 
         {/* Authentic WeChat Bottom Input Bar */}
         <div className="px-3 py-2.5 bg-[#F7F7F7] border-t border-[#DCDCDC] flex items-center gap-2 text-[#5C5C5C]">

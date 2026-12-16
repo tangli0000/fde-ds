@@ -41,6 +41,7 @@ import type {
 import { AgentBotAvatar } from './AgentBotAvatar';
 import { AvatarWithFallback } from './AvatarWithFallback';
 import { IsometricElevatorEmpty } from './IsometricElevatorEmpty';
+import { OverlayScrollArea } from './OverlayScrollArea';
 import { useVirtualWindow } from '../hooks/useVirtualWindow';
 
 export type BatchActionType =
@@ -1209,8 +1210,10 @@ function TopAnalyticsSection({
                           setHoveredId((prev) => (prev === item.id ? null : prev));
                           setRowMouseX(null);
                         }}
-                        className={`group/plot w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-3 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:bg-t-accent-soft/60 ${
-                          isRowHovered ? 'bg-t-surface shadow-2xs' : 'hover:bg-t-surface/85'
+                        className={`silky-hover-card group/plot w-full text-left px-2.5 py-2 rounded-lg flex items-center gap-3 cursor-pointer focus:outline-none focus-visible:bg-t-accent-soft/60 ${
+                          isRowHovered
+                            ? 'bg-t-surface shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] ring-1 ring-t-border-strong/80 z-10'
+                            : 'hover:bg-t-surface/90'
                         }`}
                       >
                       {/* Left Entity Identity */}
@@ -1766,7 +1769,7 @@ function KanbanCard({
           onSelectWorkflow(wf.id);
         }
       }}
-      className={`group/card relative overflow-hidden p-3.5 rounded-xl bg-t-surface border transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xs cursor-pointer text-left flex flex-col justify-between gap-2.5 ${
+      className={`silky-hover-card group/card relative overflow-hidden p-3.5 rounded-xl bg-t-surface border cursor-pointer text-left flex flex-col justify-between gap-2.5 ${
         fullHeight ? 'h-full' : ''
       } ${isCompleted ? 'opacity-[0.88] hover:opacity-100' : ''} ${
         isSelected
@@ -2120,15 +2123,16 @@ function VirtualizedKanbanColumn({
           onInspectDwell={onInspectDwell}
         />
       ) : isSingleStage ? (
-        <div
-          ref={(node) => {
+        <OverlayScrollArea
+          autoHeight
+          viewportRef={(node) => {
             gridMeasureRef.current = node;
             if (useRowVirtual) {
               virtual.containerRef(node);
             }
           }}
-          onScroll={useRowVirtual ? virtual.onScroll : undefined}
-          className="min-h-[320px] max-h-[620px] overflow-y-auto px-0.5 py-0.5"
+          onViewportScroll={useRowVirtual ? virtual.onScroll : undefined}
+          viewportClassName="min-h-[320px] max-h-[620px] px-0.5 py-0.5"
         >
           <div
             data-testid="single-stage-card-grid"
@@ -2161,12 +2165,13 @@ function VirtualizedKanbanColumn({
               />
             ))}
           </div>
-        </div>
+        </OverlayScrollArea>
       ) : (
-        <div
-          ref={virtual.containerRef}
-          onScroll={virtual.onScroll}
-          className="h-[580px] overflow-y-auto px-0.5 py-0.5 pr-1"
+        <OverlayScrollArea
+          className="h-[580px]"
+          viewportRef={virtual.containerRef}
+          onViewportScroll={virtual.onScroll}
+          viewportClassName="px-0.5 py-0.5 pr-2.5"
         >
           <div
             className="space-y-2.5"
@@ -2188,7 +2193,7 @@ function VirtualizedKanbanColumn({
               />
             ))}
           </div>
-        </div>
+        </OverlayScrollArea>
       )}
     </div>
   );
@@ -2668,12 +2673,15 @@ export function KanbanView({
             <span>正在加载队列数据...</span>
           </div>
         ) : displayMode === 'table' ? (
-          <div
+          <OverlayScrollArea
             key="table"
-            ref={tableVirtual.containerRef}
-            onScroll={tableVirtual.onScroll}
-            className="animate-panel-enter mx-4 sm:mx-6 mt-1 mb-4 rounded-xl bg-t-surface border border-t-border max-h-[580px] overflow-y-auto overflow-x-auto"
+            autoHeight
+            className="animate-panel-enter mx-4 sm:mx-6 mt-1 mb-4 rounded-xl bg-t-surface border border-t-border overflow-hidden"
+            viewportRef={tableVirtual.containerRef}
+            onViewportScroll={tableVirtual.onScroll}
+            viewportClassName="max-h-[580px]"
           >
+            <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead className="sticky top-0 z-10 bg-t-shell border-b border-t-border">
                 <tr className="border-b border-t-border bg-t-shell text-[11px] font-semibold text-t-muted">
@@ -2889,7 +2897,8 @@ export function KanbanView({
                 )}
               </tbody>
             </table>
-          </div>
+            </div>
+          </OverlayScrollArea>
         ) : (
           <div
             data-testid="kanban-board-grid"

@@ -907,6 +907,282 @@
   animation: card-action-ring 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Tactile SVG icon hover micro-interactions (OpenBot-inspired spring feel) */
+@keyframes icon-tile-pop {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  45% { transform: translate3d(0, -1px, 0) scale(1.12); }
+  100% { transform: translate3d(0, 0, 0) scale(1.04); }
+}
+
+@keyframes icon-kanban-wave {
+  0% { transform: scaleY(1); }
+  40% { transform: scaleY(1.22); }
+  75% { transform: scaleY(0.92); }
+  100% { transform: scaleY(1); }
+}
+
+@keyframes icon-scale-balance {
+  0% { transform: rotate(0deg); }
+  28% { transform: rotate(-10deg); }
+  62% { transform: rotate(7deg); }
+  84% { transform: rotate(-3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes icon-chat-pop {
+  0% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.15) rotate(-8deg); }
+  70% { transform: scale(0.96) rotate(4deg); }
+  100% { transform: scale(1.04) rotate(0deg); }
+}
+
+@keyframes icon-megaphone-announce {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  35% { transform: translate3d(1px, -1px, 0) rotate(-13deg) scale(1.1); }
+  72% { transform: translate3d(0, 0, 0) rotate(3deg) scale(1.04); }
+  100% { transform: translate3d(0, 0, 0) rotate(-4deg) scale(1.05); }
+}
+
+@keyframes icon-more-hop {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  42% { transform: translate3d(0, -2.4px, 0) scale(1.18); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.icon-anim-btn svg {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
+}
+
+.icon-anim-dashboard:hover svg rect,
+.icon-anim-dashboard:focus-visible svg rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: icon-tile-pop 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.icon-anim-dashboard:hover svg rect:nth-of-type(2),
+.icon-anim-dashboard:focus-visible svg rect:nth-of-type(2) {
+  animation-delay: 45ms;
+}
+.icon-anim-dashboard:hover svg rect:nth-of-type(3),
+.icon-anim-dashboard:focus-visible svg rect:nth-of-type(3) {
+  animation-delay: 90ms;
+}
+.icon-anim-dashboard:hover svg rect:nth-of-type(4),
+.icon-anim-dashboard:focus-visible svg rect:nth-of-type(4) {
+  animation-delay: 135ms;
+}
+
+.icon-anim-kanban:hover svg path,
+.icon-anim-kanban:focus-visible svg path {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: icon-kanban-wave 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.icon-anim-kanban:hover svg path:nth-of-type(2),
+.icon-anim-kanban:focus-visible svg path:nth-of-type(2) {
+  animation-delay: 55ms;
+}
+.icon-anim-kanban:hover svg path:nth-of-type(3),
+.icon-anim-kanban:focus-visible svg path:nth-of-type(3) {
+  animation-delay: 110ms;
+}
+
+.icon-anim-scale:hover svg,
+.icon-anim-scale:focus-visible svg {
+  animation: icon-scale-balance 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.icon-anim-chat:hover svg,
+.icon-anim-chat:focus-visible svg {
+  animation: icon-chat-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.icon-anim-megaphone:hover svg,
+.icon-anim-megaphone:focus-visible svg {
+  animation: icon-megaphone-announce 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.icon-anim-palette:hover svg,
+.icon-anim-palette:focus-visible svg {
+  transform: rotate(-14deg) scale(1.1);
+}
+
+.icon-anim-theme:hover svg,
+.icon-anim-theme:focus-visible svg {
+  transform: rotate(-18deg) scale(1.1);
+}
+
+.icon-anim-reset:hover svg,
+.icon-anim-reset:focus-visible svg {
+  transform: rotate(-48deg) scale(1.06);
+}
+
+.icon-anim-panel-left-close:hover svg,
+.icon-anim-panel-left-close:focus-visible svg {
+  transform: translate3d(-2px, 0, 0);
+}
+
+.icon-anim-panel-left-open:hover svg,
+.icon-anim-panel-left-open:focus-visible svg {
+  transform: translate3d(2px, 0, 0);
+}
+
+.icon-anim-panel-right-close:hover svg,
+.icon-anim-panel-right-close:focus-visible svg {
+  transform: translate3d(2px, 0, 0);
+}
+
+.icon-anim-panel-right-open:hover svg,
+.icon-anim-panel-right-open:focus-visible svg {
+  transform: translate3d(-2px, 0, 0);
+}
+
+.icon-anim-plus:hover svg,
+.icon-anim-plus:focus-visible svg {
+  transform: rotate(90deg) scale(1.12);
+}
+
+.icon-anim-more:hover svg circle,
+.icon-anim-more:focus-visible svg circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: icon-more-hop 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.icon-anim-more:hover svg circle:nth-of-type(2),
+.icon-anim-more:focus-visible svg circle:nth-of-type(2) {
+  animation-delay: 55ms;
+}
+.icon-anim-more:hover svg circle:nth-of-type(3),
+.icon-anim-more:focus-visible svg circle:nth-of-type(3) {
+  animation-delay: 110ms;
+}
+
+.icon-anim-maximize:hover svg,
+.icon-anim-maximize:focus-visible svg {
+  transform: scale(1.15);
+}
+
+.icon-anim-minimize:hover svg,
+.icon-anim-minimize:focus-visible svg {
+  transform: scale(0.86);
+}
+
+/* Cohesive member avatar stack wave (zero horizontal scatter, gentle staggered vertical ripple) */
+@keyframes member-stack-ripple {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  45% { transform: translate3d(0, -2px, 0) scale(1.035); }
+  100% { transform: translate3d(0, -0.5px, 0) scale(1.015); }
+}
+
+.avatar-stack-slot {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-stack-hovered="true"] .avatar-stack-slot {
+  animation: member-stack-ripple 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--avatar-delay, 0ms);
+}
+
+[data-stack-hovered="true"] .avatar-stack-slot:hover {
+  animation: none;
+  transform: translate3d(0, -2.5px, 0) scale(1.05);
+}
+
+/* Silky Left-2 workflow queue hover feel (deeper tint + fluid spring glide) */
+.sidebar-queue-item {
+  transition:
+    background-color 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, background-color;
+}
+
+.sidebar-queue-item-inner {
+  transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-queue-item:not(.sidebar-queue-item-selected):hover {
+  background-color: color-mix(in srgb, var(--t-elevated) 72%, transparent);
+  box-shadow: 0 1px 5px -2px rgba(15, 23, 42, 0.055);
+  transform: translate3d(0, -0.5px, 0);
+}
+
+.sidebar-queue-item.sidebar-queue-item-selected:hover {
+  background-color: color-mix(in srgb, var(--t-elevated) 92%, var(--t-accent) 8%);
+}
+
+.sidebar-queue-item:hover .sidebar-queue-item-inner {
+  transform: translate3d(2px, 0, 0);
+}
+
+.sidebar-queue-item:active {
+  transform: translate3d(0, 0, 0) scale(0.988);
+  transition-duration: 110ms;
+}
+
+.sidebar-agent-header {
+  transition:
+    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-agent-header:hover {
+  background-color: color-mix(in srgb, var(--t-elevated) 65%, transparent);
+}
+
+/* Global reusable silky card & list row hover effect */
+.silky-hover-card {
+  transition:
+    background-color 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, background-color;
+}
+
+.silky-hover-card-inner {
+  transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.silky-hover-card:hover {
+  background-color: color-mix(in srgb, var(--t-elevated) 72%, transparent);
+  box-shadow: 0 1px 5px -2px rgba(15, 23, 42, 0.055);
+  transform: translate3d(0, -0.5px, 0);
+}
+
+.silky-hover-card:hover .silky-hover-card-inner {
+  transform: translate3d(2px, 0, 0);
+}
+
+.silky-hover-card:active {
+  transform: translate3d(0, 0, 0) scale(0.988);
+  transition-duration: 110ms;
+}
+
+/* Lightweight pill scrollbar fallback for native textarea / contentEditable / fixed portals */
+.scrollbar-light::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.scrollbar-light::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-light::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--t-text) 16%, transparent);
+  border-radius: 9999px;
+}
+.scrollbar-light:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--t-text) 28%, transparent);
+}
+@supports (-moz-appearance: none) {
+  .scrollbar-light {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--t-text) 18%, transparent) transparent;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

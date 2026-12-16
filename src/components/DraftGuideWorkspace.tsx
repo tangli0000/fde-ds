@@ -37,6 +37,7 @@ import { ChatComposer } from './ChatComposer';
 import { CustomSelect } from './CustomSelect';
 import { FileTypeIcon } from './FileTypeIcon';
 import { FormattedText } from './FormattedText';
+import { OverlayScrollArea } from './OverlayScrollArea';
 
 interface DraftGuideWorkspaceProps {
   draft: WorkflowDraftSession;
@@ -705,12 +706,9 @@ export function DraftGuideWorkspace({
       </div>
 
       {/* Conversational Feed + Guided Launch Card */}
-      <div
-        className={
-          composerExpanded
-            ? 'hidden'
-            : 'flex-1 overflow-y-auto px-5 py-4 bg-t-subtle'
-        }
+      <OverlayScrollArea
+        className={composerExpanded ? 'hidden' : 'flex-1'}
+        viewportClassName="px-5 py-4 bg-t-subtle"
       >
         <div className="mx-auto w-full max-w-[1080px] space-y-4">
         {draft.messages.map((msg) => {
@@ -1291,8 +1289,9 @@ export function DraftGuideWorkspace({
               {(draft.attachments.length > 0 || uploadingCardFiles.length > 0) && (() => {
                 const totalCardFiles = draft.attachments.length + uploadingCardFiles.length;
                 return (
-                  <div
-                    className={`grid gap-1.5 max-h-[172px] overflow-y-auto pr-0.5 ${
+                  <OverlayScrollArea
+                    autoHeight
+                    viewportClassName={`grid gap-1.5 max-h-[172px] pr-0.5 ${
                       totalCardFiles > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
                     }`}
                   >
@@ -1387,7 +1386,7 @@ export function DraftGuideWorkspace({
                       </div>
                     );
                   })}
-                  </div>
+                  </OverlayScrollArea>
                 );
               })()}
             </div>
@@ -1538,7 +1537,7 @@ export function DraftGuideWorkspace({
 
         <div ref={messagesEndRef} />
         </div>
-      </div>
+      </OverlayScrollArea>
 
       {/* Bottom Conversational Composer */}
       <ChatComposer

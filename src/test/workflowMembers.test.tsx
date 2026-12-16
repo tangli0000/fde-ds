@@ -69,9 +69,29 @@ it('opens Group Settings tab in Right-1 when clicking avatar group, supports cus
     '[data-testid="workflow-members-trigger"]'
   ) as HTMLButtonElement | null;
   expect(trigger).not.toBeNull();
-  expect(trigger?.textContent).toContain('6人');
+  expect(trigger?.textContent).not.toContain('6人');
+  expect(trigger?.getAttribute('aria-label')).toContain('共 6 人');
   expect(trigger?.textContent).not.toContain('Agent');
   expect(trigger?.querySelector('[data-group-agent-id]')).not.toBeNull();
+
+  // Hovering the avatar stack triggers cohesive staggered wave across all visible avatar slots without scattering
+  const avatarSlots = Array.from(
+    trigger?.querySelectorAll('[data-member-avatar-slot]') ?? []
+  ) as HTMLElement[];
+  expect(avatarSlots.length).toBeGreaterThanOrEqual(4);
+  expect(trigger?.getAttribute('data-stack-hovered')).toBe('false');
+  await act(async () => {
+    trigger?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  });
+  expect(trigger?.getAttribute('data-stack-hovered')).toBe('true');
+  avatarSlots.forEach((slot, idx) => {
+    expect(slot.className).toContain('avatar-stack-slot');
+    expect(slot.style.getPropertyValue('--avatar-delay')).toBe(`${idx * 45}ms`);
+  });
+  await act(async () => {
+    trigger?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+  });
+  expect(trigger?.getAttribute('data-stack-hovered')).toBe('false');
 
   // Switch to wf-1203 (小铺 Agent + 李昶 = 2人 total)
   const targetWfBtn = container.querySelector(
@@ -86,14 +106,18 @@ it('opens Group Settings tab in Right-1 when clicking avatar group, supports cus
     i < 40 &&
     !container
       .querySelector('[data-testid="workflow-members-trigger"]')
-      ?.textContent?.includes('2人');
+      ?.getAttribute('aria-label')
+      ?.includes('共 2 人');
     i += 1
   ) {
     await flushTicks(25);
   }
   expect(
+    container.querySelector('[data-testid="workflow-members-trigger"]')?.getAttribute('aria-label')
+  ).toContain('共 2 人');
+  expect(
     container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
-  ).toContain('2人');
+  ).not.toContain('2人');
 
   // Before clicking avatar group, the Group Settings tab does not exist in Right-1
   expect(
@@ -218,8 +242,8 @@ it('opens Group Settings tab in Right-1 when clicking avatar group, supports cus
 
   expect(panel?.querySelector('[data-member-id="emp-shen"]')).not.toBeNull();
   expect(
-    container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
-  ).toContain('3人');
+    container.querySelector('[data-testid="workflow-members-trigger"]')?.getAttribute('aria-label')
+  ).toContain('共 3 人');
 
   // Clicking 移除 opens secondary confirmation (取消 keeps member, 确认移除 deletes)
   const removeShenBtn = panel?.querySelector(
@@ -256,8 +280,8 @@ it('opens Group Settings tab in Right-1 when clicking avatar group, supports cus
   }
   expect(panel?.querySelector('[data-member-id="emp-shen"]')).toBeNull();
   expect(
-    container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
-  ).toContain('2人');
+    container.querySelector('[data-testid="workflow-members-trigger"]')?.getAttribute('aria-label')
+  ).toContain('共 2 人');
 
   // Two-step remove Agent member (小铺)
   await act(async () => {
@@ -275,8 +299,8 @@ it('opens Group Settings tab in Right-1 when clicking avatar group, supports cus
   }
   expect(panel?.querySelector('[data-member-id="agent-store"]')).toBeNull();
   expect(
-    container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
-  ).toContain('1人');
+    container.querySelector('[data-testid="workflow-members-trigger"]')?.getAttribute('aria-label')
+  ).toContain('共 1 人');
 
   // Two-step remove step-derived human member (李昶)
   await act(async () => {
@@ -294,8 +318,26 @@ it('opens Group Settings tab in Right-1 when clicking avatar group, supports cus
   }
   expect(panel?.querySelector('[data-member-kind="human"]')).toBeNull();
   expect(
-    container.querySelector('[data-testid="workflow-members-trigger"]')?.textContent
-  ).toContain('0人');
+    container.querySelector('[data-testid="workflow-members-trigger"]')?.getAttribute('aria-label')
+  ).toContain('共 0 人');
+
+  // Verify collapsed Left-2 expand icon left-aligns with Left-3 card & boxed icons carry micro-interaction classes
+  const collapseLeftBtn = container.querySelector(
+    'button[aria-label="收起流程实例栏"]'
+  ) as HTMLButtonElement | null;
+  expect(collapseLeftBtn?.className).toContain('icon-anim-panel-left-close');
+  await act(async () => {
+    collapseLeftBtn?.click();
+  });
+  const expandLeftBtn = container.querySelector(
+    'button[aria-label="展开流程实例栏"]'
+  ) as HTMLButtonElement | null;
+  expect(expandLeftBtn?.className).toContain('icon-anim-panel-left-open');
+  expect(expandLeftBtn?.parentElement?.parentElement?.className).toContain('pl-0');
+
+  expect(container.querySelector('[data-nav="workspace"]')?.className).toContain('icon-anim-dashboard');
+  expect(container.querySelector('[data-palette-toggle]')?.className).toContain('icon-anim-palette');
+  expect(container.querySelector('button[aria-label="添加网址"]')?.className).toContain('icon-anim-plus');
 
   // Closing the Group Settings tab returns Right-1 back to 流程地铁图
   const closeGroupTabBtn = groupTab?.querySelector(
