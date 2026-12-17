@@ -48,8 +48,31 @@ function fullChainCase(superAgent: SuperAgentMeta): WorkflowItem {
     updatedAt: '今天 16:05',
     litigationEntry: 'entry_1_manual',
     litigationTrack: 'legal',
+    linkedContracts: [
+      {
+        contractCode: 'HT-2024-0620',
+        contractName: '智能产线设备采购合同',
+        signedDate: '2024-03-10',
+        lastExitSignedDate: '2024-07-06',
+        salesAmount: 3800000,
+        preDeductionArrears: 3420000,
+        deductedArrears: 3200000,
+        jurisdiction: '苏州工业园区人民法院',
+      },
+      {
+        contractCode: 'HT-2024-0811',
+        contractName: '智能产线增补配件合同',
+        signedDate: '2024-06-18',
+        lastExitSignedDate: '2024-07-12',
+        salesAmount: 2150000,
+        preDeductionArrears: 2040000,
+        deductedArrears: 1920000,
+        jurisdiction: '苏州工业园区人民法院',
+      },
+    ],
     deductedArrearsAmount,
     triageDecision,
+    supplementCount: 1,
     instanceSummary:
       '本案由业务经理因自行催收无果在手机擎天【起诉】独立入口发起（001 合并原 049/050），经 002 门店店长审批后按「减免后欠款合计 ¥5,120,000 ≥ 6,000」直连 003 自动分配律所。现停靠「009 微信群提用印/借阅需求」，用印完成后起算 60 天立案 SLA。',
     superAgent,
@@ -931,7 +954,263 @@ function storeLitigationCase(superAgent: SuperAgentMeta): WorkflowItem {
   };
 }
 
+/** 入口二（279/280 910 自然日到期）≥6000 示范案：跳过 001/002/法务加签，直连 003 自动派所并推手机备料告知。 */
+function autoTriggerOver6000Case(superAgent: SuperAgentMeta): WorkflowItem {
+  const linkedContracts = [
+    {
+      contractCode: 'HT-2024-0315',
+      contractName: '高空作业车年度租赁合同',
+      signedDate: '2024-01-10',
+      lastExitSignedDate: '2024-05-15',
+      salesAmount: 92000,
+      preDeductionArrears: 24500,
+      deductedArrears: 18200,
+      jurisdiction: '杭州市拱墅区人民法院',
+    },
+  ];
+  const deductedArrearsAmount = 18200;
+  const triageDecision = evaluateLitigationTriage({
+    entry: 'entry_2_auto_910d',
+    deductedArrearsAmount,
+  });
+
+  return {
+    id: 'wf-1210',
+    code: 'CASE-2026-1210',
+    title: '宏远机电 18,200 元 910 天到期自动派所案（279 ≥6000）',
+    category: '诉讼追偿',
+    stage: 'pending_action',
+    engineState: 'running',
+    priority: '高优',
+    slaRemainingText: '280 满 910 天触发 · 待律所接案',
+    slaState: 'warning',
+    currentStageDwellHours: 14,
+    avgExpectedStageHours: 12,
+    updatedAt: '今天 15:10',
+    litigationEntry: 'entry_2_auto_910d',
+    litigationTrack: 'legal',
+    triggerSource: '280_910d_expiry',
+    linkedContracts,
+    deductedArrearsAmount,
+    triageDecision,
+    supplementCount: 0,
+    instanceSummary:
+      '本案命中入口二（280 最后一笔退场单签署日 + 910 自然日，发函/催收不重算），减免后欠款 ¥18,200 ≥ ¥6,000，已跳过 001/002/加签直连 003 派所并向业务经理与店长发送手机备料告知（误触发须及时撤案避免定金自担）。',
+    superAgent,
+    steps: stations([
+      {
+        id: 'tb10-s1',
+        title: '系统自动发起（910 自然日到期）',
+        stageTag: '279 · 280 强制触发 · ≥6000 直连 003',
+        nodeType: 'AI',
+        assigneeName: '小钟 AI 引擎',
+        assigneeRole: 'Agent 监测建案',
+        status: 'completed',
+        completedAt: '今天 08:00',
+        durationLabel: '自动耗时 1 分钟',
+        dwellHours: 0.1,
+        expectedHours: 0.2,
+        aiRoleTask:
+          '按最后一笔退场单签署日（2024-05-15）+ 910 自然日触发建案，律师函/催收不刷新倒计时；同步手机告知业务经理与店长备料（非审批）',
+        aiOutput:
+          '减免后系统欠款 ¥18,200 ≥ ¥6,000，跳过 001/002/加签直连 003 派所；手机告知卡已送达（附误触发撤案定金规则）。',
+      },
+      {
+        id: 'tb10-s2',
+        title: '自动分配律所',
+        stageTag: '003 · 区域四维评分第一志愿',
+        nodeType: 'AI',
+        assigneeName: '小律 AI 引擎',
+        assigneeRole: '四维评分 + 第一志愿派单',
+        status: 'completed',
+        completedAt: '今天 08:02',
+        durationLabel: '自动耗时 2 分钟',
+        dwellHours: 0.1,
+        expectedHours: 0.2,
+        aiRoleTask: '按合同→管辖法院→城市→合作律所清单自动派单，分配即告知',
+        aiOutput: '已派至浙江区域第一志愿「之江律师事务所」，合同履行地与门店一致免专员复核。',
+      },
+      {
+        id: 'tb10-s3',
+        title: '微信告知案件需求',
+        stageTag: '004 · 合同编号 + 被告名称',
+        nodeType: 'AI_HUMAN',
+        assigneeName: '小律 AI + 林知远',
+        ownerUserId: 'emp-lin',
+        assigneeRole: '总部诉讼专员',
+        status: 'completed',
+        completedAt: '今天 08:30',
+        durationLabel: '耗时 0.5 小时',
+        dwellHours: 0.5,
+        expectedHours: 2,
+        aiRoleTask: '微信群发送「合同编号 HT-2024-0315 + 被告 宏远机电」（群被封改推图片）',
+        outputSummary: '群消息已送达，律所可凭两字段进擎天受限页下载证据',
+      },
+      {
+        id: 'tb10-s4',
+        title: '确认案件需求',
+        stageTag: '005 · 当前站 · 律所接案与利冲',
+        nodeType: 'HUMAN',
+        assigneeName: '林知远',
+        ownerUserId: 'emp-lin',
+        assigneeRole: '总部诉讼专员跟进律所接案',
+        status: 'active',
+        durationLabel: '等待律所确认',
+        dwellHours: 14,
+        expectedHours: 12,
+        rollbackToStepId: 'tb10-s2',
+        rollbackLabel: '明确拒接/利益冲突按 R7 顺延下一志愿（超时仅提醒不自动改派）',
+        humanTask: '跟进律所确认接案及利益冲突核查；明确拒接/冲突按 R7 回 003 自动顺延，超时只提醒专员不自动改派',
+      },
+      {
+        id: 'tb10-s5',
+        title: '查看整理案件资料与用印立案',
+        stageTag: '006–010 · 擎天取证与 G03/G04 门禁',
+        nodeType: 'HUMAN',
+        assigneeName: '周衡',
+        assigneeRole: '律所-主办律师',
+        expectedHours: 48,
+        humanTask: '擎天受限页取证整理，缺项走 007/008 R1 补件回路；用印完成寄出后起算 60 天立案 SLA',
+      },
+    ]),
+    edges: [
+      {
+        id: 'tb10-e-rb-4-2',
+        fromStepId: 'tb10-s4',
+        toStepId: 'tb10-s2',
+        kind: 'rollback',
+        label: 'R7 拒接/冲突顺延重派',
+      },
+    ],
+    metrics: [
+      { label: '减免后欠款合计', value: '¥18,200', highlight: 'normal' },
+      { label: '触发来源', value: '280 · 满 910 自然日', highlight: 'warning' },
+      { label: '279 分流结果', value: '≥6000 跳过审批直派 003', highlight: 'normal' },
+      { label: '误触发规则', value: '事后撤案（延迟自担定金）', highlight: 'warning' },
+    ],
+    anomaly: null,
+    h5Fields: [],
+    autoReminderLog: [
+      '今天 08:00 · [279 自动发起] 退场单签署日 2024-05-15 已满 910 自然日，减免后欠款 ¥18,200 ≥ ¥6,000，直连 003 自动派所。',
+      '今天 08:01 · [手机告知] 已向业务经理与店长推送备料告知卡（非审批，无叫停窗口）。',
+    ],
+  };
+}
+
+/** 入口二（279/280 910 自然日到期）<6000 示范案：不走法务加签，转门店自诉并推 002 店长审批 → 026 门店快轨。 */
+function autoTriggerUnder6000Case(superAgent: SuperAgentMeta): WorkflowItem {
+  const linkedContracts = [
+    {
+      contractCode: 'HT-2024-0412',
+      contractName: '剪叉车短租合同',
+      signedDate: '2024-02-18',
+      lastExitSignedDate: '2024-05-20',
+      salesAmount: 15800,
+      preDeductionArrears: 5200,
+      deductedArrears: 4200,
+      jurisdiction: '杭州市萧山区人民法院',
+    },
+  ];
+  const deductedArrearsAmount = 4200;
+  const triageDecision = evaluateLitigationTriage({
+    entry: 'entry_2_auto_910d',
+    deductedArrearsAmount,
+  });
+
+  return {
+    id: 'wf-1211',
+    code: 'CASE-2026-1211',
+    title: '聚力装潢 4,200 元 910 天到期转门店自诉案（279 <6000）',
+    category: '诉讼追偿',
+    stage: 'awaiting_approval',
+    engineState: 'running',
+    priority: '常规',
+    slaRemainingText: '279 <6000 转门店 · 待 002 店长审批',
+    slaState: 'normal',
+    currentStageDwellHours: 4,
+    avgExpectedStageHours: 8,
+    updatedAt: '今天 14:40',
+    litigationEntry: 'entry_2_auto_910d',
+    litigationTrack: 'store',
+    triggerSource: '280_910d_expiry',
+    linkedContracts,
+    deductedArrearsAmount,
+    triageDecision,
+    supplementCount: 0,
+    instanceSummary:
+      '本案命中入口二（280 满 910 自然日），因减免后欠款 ¥4,200 < ¥6,000，按最新口径不再一律派所也不走总部法务加签，直接转门店自诉并推 002 门店店长审批（通过→026 门店快轨；不通过→作废退回发起前）。',
+    superAgent,
+    steps: stations([
+      {
+        id: 'tb11-s1',
+        title: '系统自动发起（910 天 <6000 分流门店）',
+        stageTag: '279 · 280 强制触发 · <6000 转门店',
+        nodeType: 'AI',
+        assigneeName: '小铺 AI 引擎',
+        assigneeRole: 'Agent 监测与分流',
+        status: 'completed',
+        completedAt: '今天 09:00',
+        durationLabel: '自动耗时 1 分钟',
+        dwellHours: 0.1,
+        expectedHours: 0.2,
+        aiRoleTask: '按最后一笔退场单 + 910 自然日建案，判定 <6000 转门店自诉并推手机备料告知（旧口径「一律派所」已废止）',
+        aiOutput: '减免后系统欠款 ¥4,200 < ¥6,000，已生成门店自诉单并推送 002 店长审批。',
+      },
+      {
+        id: 'tb11-s2',
+        title: '门店店长审批诉讼申请',
+        stageTag: '002 · 当前站 · 店长极简审批',
+        nodeType: 'HUMAN',
+        assigneeName: '陈岚',
+        ownerUserId: 'emp-chen',
+        assigneeRole: '门店店长（城市经理）',
+        assigneeAvatar: DIRECTOR_AVATAR,
+        status: 'awaiting_approval',
+        durationLabel: '待店长审批（不设时效）',
+        dwellHours: 4,
+        expectedHours: 8,
+        onRejectBehavior: 'void_application',
+        humanTask:
+          '审批页不展示评分与金额门槛；只审通过/不通过（通过不写意见、不通过必填原因并作废退回发起前）；通过后直接进入 026 门店快轨',
+      },
+      {
+        id: 'tb11-s3',
+        title: '通过【起诉助手】维护案件基本信息',
+        stageTag: '026 · 门店商务快轨',
+        nodeType: 'HUMAN',
+        assigneeName: '李昶',
+        assigneeRole: '门店商务',
+        expectedHours: 8,
+        humanTask: '起诉助手自动抓取合同/进退场单/定损单，生成起诉书与授权书草稿（AI 不代签不代提交）',
+      },
+      {
+        id: 'tb11-s4',
+        title: '门店证据目录、用印与立案',
+        stageTag: '027–029 · 汇入 011 法院审核',
+        nodeType: 'HUMAN',
+        assigneeName: '李昶',
+        assigneeRole: '门店商务',
+        expectedHours: 24,
+        humanTask: '整理证据目录并完成 028 用印后提交 029 门店立案，与法务主轨 010 一同汇入 011 法院审核',
+      },
+    ]),
+    edges: [],
+    metrics: [
+      { label: '减免后欠款合计', value: '¥4,200', highlight: 'warning' },
+      { label: '触发来源', value: '280 · 满 910 自然日', highlight: 'warning' },
+      { label: '279 分流结果', value: '<6000 门店自诉 + 002 审批', highlight: 'normal' },
+      { label: '法务加签', value: '免加签（直走门店快轨）', highlight: 'normal' },
+    ],
+    anomaly: null,
+    h5Fields: [],
+    autoReminderLog: [
+      '今天 09:00 · [279 自动发起] 退场单满 910 自然日，减免后欠款 ¥4,200 < ¥6,000，已转门店自诉并推送 002 店长审批。',
+    ],
+  };
+}
+
 export function createTobeWorkflows(agents: {
+  clockAgent?: SuperAgentMeta;
   counselAgent: SuperAgentMeta;
   sealAgent: SuperAgentMeta;
   progressAgent: SuperAgentMeta;
@@ -942,5 +1221,7 @@ export function createTobeWorkflows(agents: {
     smallClaimAddSignCase(agents.counselAgent),
     enforcementCase(agents.progressAgent),
     storeLitigationCase(agents.storeAgent),
+    autoTriggerOver6000Case(agents.clockAgent ?? agents.counselAgent),
+    autoTriggerUnder6000Case(agents.storeAgent),
   ];
 }

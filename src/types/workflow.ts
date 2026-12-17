@@ -116,6 +116,210 @@ export interface VoidedApplicationMeta {
   canReinitiate: boolean;
 }
 
+/** 入口二（279）四类触发源：280/281 可自动触发，282/283 暂留接口。 */
+export type LitigationTriggerSource =
+  | '280_910d_expiry'
+  | '281_collection_pool'
+  | '282_major_accident'
+  | '283_commercial_bill_dishonor';
+
+/** 一单多合同明细：001 合并发起、6000 分诊加总、020 老合同优先拆分均以此为源。 */
+export interface LinkedContractDebt {
+  contractCode: string;
+  contractName?: string;
+  /** 合同签署日（YYYY-MM-DD），020 回款按老合同优先排序依据。 */
+  signedDate: string;
+  /** 同一合同最后一笔退场单签署日（YYYY-MM-DD），910 天与三年时效起算点。 */
+  lastExitSignedDate?: string;
+  salesAmount: number;
+  /** 减免前金额（出自律师侧自动生成的「无减免结算单」）。 */
+  preDeductionArrears: number;
+  /** 减免后系统欠款（元），所有 6000 分诊与欠款判定一律取此口径。 */
+  deductedArrears: number;
+  jurisdiction?: string;
+}
+
+/** 007/008 缺项类型（R1 补件回路结构化建模）。 */
+export type SupplementMissingType =
+  | 'id_card'
+  | 'contract_seal'
+  | 'exit_sheet_unsigned'
+  | 'damage_sheet_unsigned'
+  | 'other';
+
+export interface SupplementRequestItem {
+  id: string;
+  missingType: SupplementMissingType;
+  /** 须写清缺哪份文件、哪一页、哪个章，不能只写「资料不全」。 */
+  detail: string;
+  requiredMaterial: string;
+  ownerChain: string;
+  resolved: boolean;
+  reportedAt: string;
+  resolvedAt?: string;
+}
+
+/** 010 立案门禁校验结果（G03 材料齐备 + G04 金额一致）。 */
+export interface FilingGateCheckResult {
+  passed: boolean;
+  g03Passed: boolean;
+  g04Passed: boolean;
+  missingMandatoryDocs: string[];
+  amountMismatchReason?: string;
+}
+
+/** 011 法院审核结果：资料不符原案重提，管辖不符关原案新建。 */
+export type CourtReviewOutcome =
+  | 'accepted_pending_notice'
+  | 'accepted'
+  | 'rejected_material'
+  | 'rejected_jurisdiction';
+
+/** 014 审理判决分流（判决与调解系统均记 014，事后计时与债权重算分开）。 */
+export type JudgmentOutcomeKind = 'full_win' | 'partial_win' | 'mediation' | 'loss';
+
+export interface JudgmentOutcomeMeta {
+  kind: JudgmentOutcomeKind;
+  /** 文书载明日期（非系统阶段更新时间）。 */
+  docDate: string;
+  /** 调解书约定还款日。 */
+  repaymentDueDate?: string;
+  supportedAmount: number;
+  /** 部分胜诉中裁判未支持的金额：保留债权并标「裁判未支持」，不得直接结清。 */
+  unsupportedClaimAmount?: number;
+  unsupportedTag?: '裁判未支持';
+  /** 121 败诉仅推送 500 减免 / 502 分摊单据与金额，不做比例计算、一律人工审批。 */
+  lossReliefPush?: {
+    relief500Amount: number;
+    allocation502Note: string;
+    manualApprovalRequired: true;
+  };
+}
+
+/** 017–019 法院回款池原始流水（唯一键防重、原始流水不可改）。 */
+export interface CourtPoolReceipt {
+  /** 唯一键 = 流水号|金额|到账日 */
+  uniqueKey: string;
+  serialNo: string;
+  amount: number;
+  receivedDate: string;
+  caseCode?: string;
+  source: 'defendant_company' | 'court_pool' | 'court_refund_mixed';
+  locked: true;
+  financeConfirmed: boolean;
+}
+
+export interface ContractAllocationLine {
+  contractCode: string;
+  signedDate: string;
+  arrearsBefore: number;
+  allocatedAmount: number;
+  arrearsAfter: number;
+}
+
+/** 020 领款核销拆分结果（老合同优先、金额守恒、差额挂待认领）。 */
+export interface PaymentAllocationPlan {
+  receiptUniqueKey: string;
+  totalReceived: number;
+  lines: ContractAllocationLine[];
+  suspenseUnclaimedAmount: number;
+  amountConserved: boolean;
+  financeConfirmed: boolean;
+}
+
+/** 024 结案状态标签（说怎么结的）与账务分支（说账怎么调）严格解耦。 */
+export type CaseClosureLabel =
+  | 'closed_settled'
+  | 'closed_unsettled'
+  | 'terminated_reward_pool';
+
+export type ClosureAccountingBranch =
+  | 'negative_to_penalty_zero'
+  | 'positive_keep_balance';
+
+/** 025 Agent 后台自动调账留痕（监测到系统欠款为负直接转违约金，支持按案回滚）。 */
+export interface RevenueAdjustmentRecord {
+  id: string;
+  caseCode: string;
+  triggeredCondition: 'system_arrears_negative';
+  originalArrears: number;
+  transferredPenalty: number;
+  adjustedArrears: number;
+  adjustedAt: string;
+  agentVersion: string;
+  rolledBack: boolean;
+  rolledBackAt?: string;
+}
+
+/** 全局例外（随时可插入，不是主干分支）。 */
+export type GlobalExceptionKind =
+  | 'withdraw_suit'
+  | 'ad_hoc_repayment'
+  | 'expense_or_refund_111'
+  | 'multi_scene_seal_009';
+
+export interface GlobalExceptionRecord {
+  id: string;
+  kind: GlobalExceptionKind;
+  triggeredAtStepId?: string;
+  summary: string;
+  detail: string;
+  actorName: string;
+  at: string;
+  /** 撤诉：已开庭需律师同意且涉律师费。 */
+  lawyerConsentRequired?: boolean;
+  attorneyFeeAtRisk?: boolean;
+  /** 退费：多余诉讼费退回＝退费，不是回款。 */
+  refundNotRepayment?: boolean;
+}
+
+/** 6 项法定/内部时效规则与梯度提醒（剩 15 天提醒 → 剩 7 天通知责任人 → 到期升级）。 */
+export type LitigationSlaRuleKey =
+  | 'exit_sheet_timer'
+  | 'force_910d'
+  | 'seal_to_filing_60d'
+  | 'filing_to_judgment_180d'
+  | 'judgment_to_exec_20d'
+  | 'mediation_to_exec_3d';
+
+export type SlaReminderTier =
+  | 'normal'
+  | 'warn_15d'
+  | 'escalate_7d'
+  | 'overdue_escalate';
+
+export interface LitigationSlaEvaluation {
+  key: LitigationSlaRuleKey;
+  label: string;
+  startDate: string;
+  limitDays: number;
+  elapsedDays: number;
+  remainingDays: number;
+  tier: SlaReminderTier;
+  truncated?: boolean;
+  note: string;
+}
+
+/** 8 项「待确认事项」隔离配置：不得写死成已定规则，支持评审后通过配置切换。 */
+export interface PendingLitigationRuleConfig {
+  /** 001 四个诉讼原因选项文案（按钮已定，文案待确认）。 */
+  reasonOptions001: { status: '待确认'; options: string[] };
+  /** 279/281 催收池流入逾期阈值（天，待定）。 */
+  collectionPoolOverdueThresholdDays281: { status: '待确认'; defaultDays: number };
+  /** 279/282 重大设备事故（暂留接口，未定是否审批后触发）。 */
+  majorAccidentInterface282: { status: '待确认'; enabled: false; note: string };
+  /** 279/283 财务商票跳票（暂留接口）。 */
+  billDishonorInterface283: { status: '待确认'; enabled: false; note: string };
+  /** 121 败诉 500/502 分摊比例（责任方在销管，只推单据不算比例）。 */
+  lossAllocationRule121: { status: '待确认'; autoCalculateRatio: false; note: string };
+  /** 030 门店轨垫付人冲突（法务轨律所垫付 vs 门店轨门店/业务经理垫付）。 */
+  storeAdvancePayer030: { status: '待确认'; currentLabel: string; conflictNote: string };
+  /** 024 回款撤诉能否直接结案结清（T04 未合并）。 */
+  withdrawalClosureMergeT04: { status: '待确认'; mergeToClosedSettled: false; note: string };
+  /** 279 <6000 门店自诉单据是否另需业务经理确认。 */
+  autoStoreRequireBizConfirm279: { status: '待确认'; requireBizManagerConfirm: false; note: string };
+}
+
 export interface WorkflowStep {
   id: string;
   index: number;
@@ -235,10 +439,31 @@ export interface WorkflowItem {
   groupSettings?: WorkflowGroupSettings;
   litigationEntry?: LitigationEntry;
   litigationTrack?: LitigationTrack;
+  /** 入口二（279）四类触发源（280/281/282/283）。 */
+  triggerSource?: LitigationTriggerSource;
+  /** 一单多合同并案明细（含签署日、退场单签署日、减免前/后欠款）。 */
+  linkedContracts?: LinkedContractDebt[];
   /** 同一案件下所有合同「减免后系统欠款」合计（元），用于 6000 分诊。 */
   deductedArrearsAmount?: number;
   triageDecision?: LitigationTriageResult;
   voidedApplication?: VoidedApplicationMeta;
+  /** 007/008 R1 补件计数（进复盘指标）与结构化缺项清单。 */
+  supplementCount?: number;
+  supplementItems?: SupplementRequestItem[];
+  /** 017–019 法院回款池原始流水与 020 老合同优先拆分核销计划。 */
+  courtReceipts?: CourtPoolReceipt[];
+  paymentAllocations?: PaymentAllocationPlan[];
+  /** 014 审理判决/调解结果（含 121 败诉 500/502 推送与部分胜诉未支持债权标记）。 */
+  judgmentOutcome?: JudgmentOutcomeMeta;
+  /** 024 结案状态标签（与账务分支解耦）及律师反馈触发标志。 */
+  closureLabel?: CaseClosureLabel;
+  closureTriggeredByLawyer?: boolean;
+  /** 025 Agent 后台自动调账记录（支持按案回滚）。 */
+  revenueAdjustments?: RevenueAdjustmentRecord[];
+  /** 全局例外留痕（撤诉/随时回款/111 报销退费/多场景 009 用印）。 */
+  globalExceptions?: GlobalExceptionRecord[];
+  /** 6 项法定/内部时效实时评估结果。 */
+  slaEvaluations?: LitigationSlaEvaluation[];
 }
 
 export type ChatCardKind = 'executor_task' | 'approver_decision' | 'manager_dispatch';
@@ -437,7 +662,67 @@ export interface WorkflowDraftSession {
   attachments: WorkflowAttachment[];
   messages: AgentMessage[];
   templateWorkflow: WorkflowItem;
+  /** 001 独立双入口：'legal'（发起法务诉讼）或 'store'（发起门店自诉），不在同一页切换。 */
+  litigationEntry?: LitigationEntry;
+  litigationTrack?: LitigationTrack;
+  /** 001 可勾选合并的同客户欠款合同池（含系统自动带出的只读字段）。 */
+  candidateContracts?: LinkedContractDebt[];
+  /** 001 已勾选合并进本案的合同编号列表。 */
+  selectedContractCodes?: string[];
+  /** 001 发起原因（文案待确认配置项）。 */
+  reason001?: string;
+  /** 001 自动带出的只读客户与地域信息。 */
+  autoIntakeMeta?: {
+    debtorName: string;
+    fulfillmentCity: string;
+    storeCity: string;
+    storeName: string;
+  };
 }
+
+export type LitigationNodeActionPayload =
+  | {
+      action: 'dispatch_005_event';
+      event: 'confirm_accept' | 'explicit_reject' | 'conflict_found' | 'timeout_no_reply';
+      fulfillmentCity?: string;
+      storeCity?: string;
+      solePrimaryOnly?: boolean;
+    }
+  | {
+      action: 'supplement_007_request';
+      missingType: SupplementMissingType;
+      detail: string;
+    }
+  | {
+      action: 'supplement_008_resolve';
+      itemId: string;
+    }
+  | {
+      action: 'seal_009_ship';
+      requestKind: 'seal' | 'borrow';
+      docName: string;
+      copies?: number;
+      contractCode?: string;
+      defendantName?: string;
+      shippedDate: string;
+    }
+  | {
+      action: 'filing_010_check';
+      submittedDocs: string[];
+      filingClaimAmount: number;
+      contractSettlementAmount: number;
+    }
+  | {
+      action: 'court_review_011';
+      outcome: CourtReviewOutcome;
+      screenshotName?: string;
+      newCourtName?: string;
+    }
+  | {
+      action: 'subpoena_013_upload';
+      attachmentName: string;
+      sizeLabel?: string;
+    };
 
 export type AttachmentGroupCategory = '合同' | '发票' | '证明' | '其他';
 

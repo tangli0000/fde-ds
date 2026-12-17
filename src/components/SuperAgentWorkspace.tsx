@@ -35,6 +35,7 @@ import type {
   ChatCardKind,
   EngineTransitionAction,
   ConversationParticipant,
+  LitigationNodeActionPayload,
   WorkbenchRole,
   WorkflowItem,
   WorkflowStep,
@@ -65,8 +66,48 @@ import { ChatComposer } from './ChatComposer';
 import { CustomSelect } from './CustomSelect';
 import { FileTypeIcon } from './FileTypeIcon';
 import { FormattedText, type TextAnchorTarget } from './FormattedText';
+import { LitigationNodeGatePanel } from './LitigationNodeGatePanel';
 import { OverlayScrollArea } from './OverlayScrollArea';
 import { usePopoverPresence } from '../hooks/usePopoverPresence';
+
+function isStoreManager002Step(step: WorkflowStep | null | undefined): boolean {
+  if (!step) return false;
+  return Boolean(
+    step.stageTag?.startsWith('002') ||
+      step.title.includes('门店店长审批') ||
+      step.triageGate === '6000_threshold'
+  );
+}
+
+function isHiddenMetricOn002(label: string, value: string | number): boolean {
+  const combined = `${label} ${String(value)}`;
+  return /6000|分诊|评分|AI\s*评分|阈值/i.test(combined);
+}
+
+function hasLitigationGateStep(steps: WorkflowStep[]): boolean {
+  return steps.some((step) => {
+    const tag = step.stageTag || '';
+    const title = step.title || '';
+    return (
+      tag.startsWith('005') ||
+      tag.startsWith('007') ||
+      tag.startsWith('008') ||
+      tag.startsWith('009') ||
+      tag.startsWith('010') ||
+      tag.startsWith('011') ||
+      tag.startsWith('013') ||
+      tag.startsWith('028') ||
+      tag.startsWith('029') ||
+      title.includes('确认案件需求') ||
+      title.includes('补充资料') ||
+      title.includes('补充对应资料') ||
+      title.includes('用印') ||
+      title.includes('发起立案申请') ||
+      title.includes('审核案件申请') ||
+      title.includes('传票')
+    );
+  });
+}
 
 interface AttachmentDraft {
   id?: string;
@@ -146,6 +187,10 @@ interface SuperAgentWorkspaceProps {
   } | null;
   onClearGuidedAnchor?: () => void;
   onStopThinking?: () => void;
+  onExecuteLitigationAction?: (
+    workflowId: string,
+    payload: LitigationNodeActionPayload
+  ) => Promise<{ ok?: boolean; message?: string } | void>;
 }
 
 function ProgressiveAgentText({
@@ -232,6 +277,7 @@ export function SuperAgentWorkspace({
   guidedAnchor,
   onClearGuidedAnchor,
   onStopThinking,
+  onExecuteLitigationAction,
 }: SuperAgentWorkspaceProps) {
   const [input, setInput] = useState('');
   const [showLogs, setShowLogs] = useState(false);
@@ -277,6 +323,7 @@ export function SuperAgentWorkspace({
   const [approverPanelMode, setApproverPanelMode] = useState<
     null | 'rollback' | 'pre_sign' | 'post_sign' | 'reject'
   >(null);
+  const [rejectReasonError, setRejectReasonError] = useState<string | null>(null);
   const [rollbackTargetId, setRollbackTargetId] = useState<string>('');
   const [signerName, setSignerName] = useState('');
   const [busyCardAction, setBusyCardAction] = useState<string | null>(null);
@@ -1435,9 +1482,14 @@ export function SuperAgentWorkspace({
     }
 
     const isCompleted = approvalTargetStep.status === 'completed';
+    const isStore002 = isStoreManager002Step(approvalTargetStep);
+    const visibleMetrics = isStore002
+      ? compactMetrics.filter((metric) => !isHiddenMetricOn002(metric.label, metric.value))
+      : compactMetrics;
 
     return (
       <div
+        data-testid={isStore002 ? 'approver-002-minimal-card' : undefined}
         className={`w-full animate-panel-enter ${
           standalone
             ? `overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)] transition-all duration-300 ${
@@ -1473,6 +1525,10 @@ export function SuperAgentWorkspace({
                   · <Check className="w-3 h-3 shrink-0" />
                   <span>已处理</span>
                 </span>
+              ) : isStore002 ? (
+                <span className="inline-flex items-center text-t-warn text-[11px] font-medium shrink-0 whitespace-nowrap">
+                  · 店长极简审批 · 无审批时效约束
+                </span>
               ) : (
                 <span className="inline-flex items-center text-t-warn text-[11px] font-medium shrink-0 whitespace-nowrap">
                   · 待确认审批
@@ -1493,10 +1549,18 @@ export function SuperAgentWorkspace({
         </div>
 
         <div className={standalone ? 'p-4 bg-t-surface space-y-3' : 'space-y-2.5'}>
-          {/* Compact 3 Key Metrics (standalone only so embedded card stays uncrowded) */}
-          {standalone && (
-            <div className="grid grid-cols-3 pb-2.5 border-b border-t-border divide-x divide-t-border">
-              {compactMetrics.map((metric, idx) => (
+          {/* Compact Key Metrics (standalone only so embedded card stays uncrowded) */}
+          {standalone && visibleMetrics.length > 0 && (
+            <div
+              className={`grid pb-2.5 border-b border-t-border divide-x divide-t-border ${
+                visibleMetrics.length === 1
+                  ? 'grid-cols-1'
+                  : visibleMetrics.length === 2
+                  ? 'grid-cols-2'
+                  : 'grid-cols-3'
+              }`}
+            >
+              {visibleMetrics.map((metric, idx) => (
                 <div key={metric.label} className={`min-w-0 ${idx > 0 ? 'pl-2.5' : ''} pr-2.5`}>
                   <div className="text-[11px] text-t-muted truncate">{metric.label}</div>
                   <div
@@ -1548,7 +1612,7 @@ export function SuperAgentWorkspace({
             </div>
           )}
 
-          {/* Upstream Outputs + AI Brief */}
+          {/* Upstream Outputs + AI Brief (002 hides AI review / score / triage threshold) */}
           <div className="space-y-1 text-[11px]">
             {upstreamEvidenceSteps.map((s) => (
               <div key={s.id} className="flex items-start gap-1.5 text-t-text-2">
@@ -1561,214 +1625,321 @@ export function SuperAgentWorkspace({
                 </span>
               </div>
             ))}
-            <div className="pt-1 text-t-accent">
-              <span className="font-semibold">AI 审查：</span>
-              <span>
-                {workflow.anomaly?.active
-                  ? `${workflow.anomaly.title}——${workflow.anomaly.suggestedAction}`
-                  : workflow.instanceSummary}
-              </span>
-            </div>
+            {isStore002 ? (
+              <div className="pt-1 text-t-muted">
+                请核对申请原因与合并合同清单；通过免填意见，不通过须填写原因并作废退回。
+              </div>
+            ) : (
+              <div className="pt-1 text-t-accent">
+                <span className="font-semibold">AI 审查：</span>
+                <span>
+                  {workflow.anomaly?.active
+                    ? `${workflow.anomaly.title}——${workflow.anomaly.suggestedAction}`
+                    : workflow.instanceSummary}
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Comment + 5 Core Approval Operations */}
-          <div className="pt-3 border-t border-t-border/70 space-y-2.5">
-            <AutoGrowTextarea
-              minRows={1}
-              maxHeight={120}
-              aria-label="审批意见"
-              value={approvalComment}
-              onChange={(e) => setApprovalComment(e.target.value)}
-              placeholder="填写审批意见（支持多行展开）..."
-              className="w-full px-3 py-2 text-xs leading-relaxed bg-t-surface text-t-text placeholder:text-t-muted/80 border border-t-border hover:border-t-border-strong/80 rounded-lg focus:outline-none focus:border-t-accent focus:ring-2 focus:ring-t-accent/12 transition-all"
-            />
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={busyCardAction !== null || isCompleted}
-                onClick={() =>
-                  handleEngineCardAction('approve', {
-                    reason: approvalComment.trim() || undefined,
-                  })
-                }
-                className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover dark:ring-1 dark:ring-white/[0.12] rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                {busyCardAction === 'approve' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Check className="w-3.5 h-3.5" />
-                )}
-                <span>通过</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busyCardAction !== null || isCompleted}
-                onClick={() =>
-                  setApproverPanelMode((p) => (p === 'reject' ? null : 'reject'))
-                }
-                className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
-                  approverPanelMode === 'reject'
-                    ? 'bg-t-danger-soft border-t-danger text-t-danger'
-                    : 'bg-t-surface border-t-border-strong/70 text-t-danger hover:bg-t-danger-soft/70'
-                }`}
-              >
-                <XCircle className="w-3.5 h-3.5" />
-                <span>不通过</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busyCardAction !== null || rollbackCandidates.length === 0}
-                onClick={() =>
-                  setApproverPanelMode((p) => (p === 'rollback' ? null : 'rollback'))
-                }
-                className={`icon-anim-btn icon-anim-reset inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
-                  approverPanelMode === 'rollback'
-                    ? 'bg-t-accent-soft border-t-accent text-t-accent'
-                    : 'bg-t-surface border-t-border-strong/70 text-t-text-2 hover:text-t-text hover:bg-t-elevated'
-                }`}
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-t-muted" />
-                <span>驳回</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busyCardAction !== null || isCompleted}
-                onClick={() =>
-                  setApproverPanelMode((p) => (p === 'pre_sign' ? null : 'pre_sign'))
-                }
-                className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
-                  approverPanelMode === 'pre_sign'
-                    ? 'bg-t-accent-soft border-t-accent text-t-accent'
-                    : 'bg-t-surface border-t-border-strong/70 text-t-text-2 hover:text-t-text hover:bg-t-elevated'
-                }`}
-              >
-                <UserPlus className="w-3.5 h-3.5 text-t-muted" />
-                <span>前加签</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busyCardAction !== null || isCompleted}
-                onClick={() =>
-                  setApproverPanelMode((p) => (p === 'post_sign' ? null : 'post_sign'))
-                }
-                className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
-                  approverPanelMode === 'post_sign'
-                    ? 'bg-t-accent-soft border-t-accent text-t-accent'
-                    : 'bg-t-surface border-t-border-strong/70 text-t-text-2 hover:text-t-text hover:bg-t-elevated'
-                }`}
-              >
-                <UserCheck className="w-3.5 h-3.5 text-t-muted" />
-                <span>后加签</span>
-              </button>
-            </div>
-
-            {approverPanelMode === 'reject' && (
-              <div className="p-2.5 rounded-lg bg-t-danger-soft border border-t-danger-border flex flex-wrap items-center justify-between gap-2 animate-panel-enter">
-                <span className="text-[11px] text-t-danger">
-                  标记「{approvalTargetStep.title}」为不通过并阻塞
-                </span>
+          {isStore002 ? (
+            <div className="pt-3 border-t border-t-border/70 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={busyCardAction !== null}
-                  onClick={() =>
-                    handleEngineCardAction('reject', {
-                      reason: approvalComment.trim() || undefined,
-                    })
-                  }
-                  className="px-3 py-1.5 text-[11.5px] font-semibold text-white bg-t-danger hover:opacity-90 rounded-lg cursor-pointer whitespace-nowrap"
+                  data-testid="approver-002-pass"
+                  disabled={busyCardAction !== null || isCompleted}
+                  onClick={() => {
+                    setRejectReasonError(null);
+                    setApproverPanelMode(null);
+                    void handleEngineCardAction('approve', { reason: undefined });
+                  }}
+                  className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover dark:ring-1 dark:ring-white/[0.12] rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  确认不通过
+                  {busyCardAction === 'approve' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  <span>通过（免填意见）</span>
                 </button>
-              </div>
-            )}
 
-            {approverPanelMode === 'rollback' && (
-              <div className="p-2.5 rounded-lg bg-t-accent-soft border border-t-accent-border flex flex-wrap items-center justify-between gap-2 animate-panel-enter">
-                <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-                  <span className="text-[11px] font-medium text-t-accent shrink-0">
-                    驳回至
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <CustomSelect
-                      ariaLabel="驳回目标站点"
-                      size="sm"
-                      value={rollbackTargetId}
-                      options={rollbackCandidates.map((cand) => ({
-                        value: cand.id,
-                        label: `第 ${cand.index} 站 · ${cand.title}（${cand.assigneeName}）`,
-                      }))}
-                      onChange={setRollbackTargetId}
-                    />
-                  </div>
-                </div>
                 <button
                   type="button"
-                  disabled={busyCardAction !== null || !rollbackTargetId}
-                  onClick={() =>
-                    handleEngineCardAction('rollback', {
-                      targetStepId: rollbackTargetId,
-                      reason: approvalComment.trim() || undefined,
-                    })
-                  }
-                  className="px-3 py-1.5 text-[11.5px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg cursor-pointer whitespace-nowrap"
+                  data-testid="approver-002-reject-toggle"
+                  disabled={busyCardAction !== null || isCompleted}
+                  onClick={() => {
+                    setRejectReasonError(null);
+                    setApproverPanelMode((p) => (p === 'reject' ? null : 'reject'));
+                  }}
+                  className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                    approverPanelMode === 'reject'
+                      ? 'bg-t-danger-soft border-t-danger text-t-danger'
+                      : 'bg-t-surface border-t-border-strong/70 text-t-danger hover:bg-t-danger-soft/70'
+                  }`}
                 >
-                  确认驳回
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>不通过（作废退回）</span>
                 </button>
               </div>
-            )}
 
-            {(approverPanelMode === 'pre_sign' || approverPanelMode === 'post_sign') && (
-              <div className="p-2.5 rounded-lg bg-t-accent-soft border border-t-accent-border space-y-2 animate-panel-enter">
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="text-[11px] font-medium text-t-accent">
-                    {approverPanelMode === 'pre_sign' ? '前加签' : '后加签'}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {['王法务总监', '顾明远', '风控合规委'].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setSignerName(preset)}
-                        className="text-[11px] text-t-accent hover:underline cursor-pointer whitespace-nowrap"
-                      >
-                        {preset}
-                      </button>
-                    ))}
+              {approverPanelMode === 'reject' && (
+                <div className="p-2.5 rounded-lg bg-t-danger-soft border border-t-danger-border space-y-2 animate-panel-enter">
+                  <div className="text-[11px] font-medium text-t-danger">
+                    不通过将直接作废本申请并退回发起人，必须填写原因：
                   </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    aria-label="加签人姓名"
-                    value={signerName}
-                    onChange={(e) => setSignerName(e.target.value)}
-                    placeholder="加签人姓名"
-                    className="flex-1 px-2.5 py-1 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-lg focus:outline-none focus:border-t-accent"
+                  <AutoGrowTextarea
+                    minRows={2}
+                    maxHeight={120}
+                    aria-label="002 不通过原因"
+                    data-testid="approver-002-reject-reason"
+                    value={approvalComment}
+                    onChange={(e) => {
+                      setApprovalComment(e.target.value);
+                      if (rejectReasonError) setRejectReasonError(null);
+                    }}
+                    placeholder="请填写不通过原因（必填）..."
+                    className="w-full px-3 py-2 text-xs leading-relaxed bg-t-surface text-t-text placeholder:text-t-muted/80 border border-t-danger-border rounded-lg focus:outline-none focus:border-t-danger transition-all"
                   />
+                  {rejectReasonError && (
+                    <div
+                      data-testid="approver-002-reject-error"
+                      className="text-[11px] font-medium text-t-danger"
+                    >
+                      {rejectReasonError}
+                    </div>
+                  )}
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setApproverPanelMode(null);
+                        setRejectReasonError(null);
+                      }}
+                      className="px-2.5 py-1 text-[11.5px] font-medium text-t-text-2 hover:text-t-text cursor-pointer"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="approver-002-reject-confirm"
+                      disabled={busyCardAction !== null}
+                      onClick={() => {
+                        const trimmed = approvalComment.trim();
+                        if (!trimmed) {
+                          setRejectReasonError('002 审批不通过必须填写原因');
+                          return;
+                        }
+                        setRejectReasonError(null);
+                        void handleEngineCardAction('reject', { reason: trimmed });
+                      }}
+                      className="px-3 py-1.5 text-[11.5px] font-semibold text-white bg-t-danger hover:opacity-90 rounded-lg cursor-pointer whitespace-nowrap disabled:opacity-50"
+                    >
+                      确认不通过并作废
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Comment + 5 Core Approval Operations */
+            <div className="pt-3 border-t border-t-border/70 space-y-2.5">
+              <AutoGrowTextarea
+                minRows={1}
+                maxHeight={120}
+                aria-label="审批意见"
+                value={approvalComment}
+                onChange={(e) => setApprovalComment(e.target.value)}
+                placeholder="填写审批意见（支持多行展开）..."
+                className="w-full px-3 py-2 text-xs leading-relaxed bg-t-surface text-t-text placeholder:text-t-muted/80 border border-t-border hover:border-t-border-strong/80 rounded-lg focus:outline-none focus:border-t-accent focus:ring-2 focus:ring-t-accent/12 transition-all"
+              />
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busyCardAction !== null || isCompleted}
+                  onClick={() =>
+                    handleEngineCardAction('approve', {
+                      reason: approvalComment.trim() || undefined,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover dark:ring-1 dark:ring-white/[0.12] rounded-lg shadow-[0_1px_3px_color-mix(in_srgb,var(--t-cta)_24%,transparent)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {busyCardAction === 'approve' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  <span>通过</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busyCardAction !== null || isCompleted}
+                  onClick={() =>
+                    setApproverPanelMode((p) => (p === 'reject' ? null : 'reject'))
+                  }
+                  className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                    approverPanelMode === 'reject'
+                      ? 'bg-t-danger-soft border-t-danger text-t-danger'
+                      : 'bg-t-surface border-t-border-strong/70 text-t-danger hover:bg-t-danger-soft/70'
+                  }`}
+                >
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>不通过</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busyCardAction !== null || rollbackCandidates.length === 0}
+                  onClick={() =>
+                    setApproverPanelMode((p) => (p === 'rollback' ? null : 'rollback'))
+                  }
+                  className={`icon-anim-btn icon-anim-reset inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                    approverPanelMode === 'rollback'
+                      ? 'bg-t-accent-soft border-t-accent text-t-accent'
+                      : 'bg-t-surface border-t-border-strong/70 text-t-text-2 hover:text-t-text hover:bg-t-elevated'
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-t-muted" />
+                  <span>驳回</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busyCardAction !== null || isCompleted}
+                  onClick={() =>
+                    setApproverPanelMode((p) => (p === 'pre_sign' ? null : 'pre_sign'))
+                  }
+                  className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                    approverPanelMode === 'pre_sign'
+                      ? 'bg-t-accent-soft border-t-accent text-t-accent'
+                      : 'bg-t-surface border-t-border-strong/70 text-t-text-2 hover:text-t-text hover:bg-t-elevated'
+                  }`}
+                >
+                  <UserPlus className="w-3.5 h-3.5 text-t-muted" />
+                  <span>前加签</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busyCardAction !== null || isCompleted}
+                  onClick={() =>
+                    setApproverPanelMode((p) => (p === 'post_sign' ? null : 'post_sign'))
+                  }
+                  className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium rounded-lg border active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                    approverPanelMode === 'post_sign'
+                      ? 'bg-t-accent-soft border-t-accent text-t-accent'
+                      : 'bg-t-surface border-t-border-strong/70 text-t-text-2 hover:text-t-text hover:bg-t-elevated'
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5 text-t-muted" />
+                  <span>后加签</span>
+                </button>
+              </div>
+
+              {approverPanelMode === 'reject' && (
+                <div className="p-2.5 rounded-lg bg-t-danger-soft border border-t-danger-border flex flex-wrap items-center justify-between gap-2 animate-panel-enter">
+                  <span className="text-[11px] text-t-danger">
+                    标记「{approvalTargetStep.title}」为不通过并阻塞
+                  </span>
                   <button
                     type="button"
                     disabled={busyCardAction !== null}
                     onClick={() =>
-                      handleEngineCardAction(approverPanelMode, {
+                      handleEngineCardAction('reject', {
                         reason: approvalComment.trim() || undefined,
-                        signPersonName:
-                          signerName.trim() ||
-                          (approverPanelMode === 'pre_sign' ? '王法务总监' : '顾明远'),
+                      })
+                    }
+                    className="px-3 py-1.5 text-[11.5px] font-semibold text-white bg-t-danger hover:opacity-90 rounded-lg cursor-pointer whitespace-nowrap"
+                  >
+                    确认不通过
+                  </button>
+                </div>
+              )}
+
+              {approverPanelMode === 'rollback' && (
+                <div className="p-2.5 rounded-lg bg-t-accent-soft border border-t-accent-border flex flex-wrap items-center justify-between gap-2 animate-panel-enter">
+                  <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                    <span className="text-[11px] font-medium text-t-accent shrink-0">
+                      驳回至
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <CustomSelect
+                        ariaLabel="驳回目标站点"
+                        size="sm"
+                        value={rollbackTargetId}
+                        options={rollbackCandidates.map((cand) => ({
+                          value: cand.id,
+                          label: `第 ${cand.index} 站 · ${cand.title}（${cand.assigneeName}）`,
+                        }))}
+                        onChange={setRollbackTargetId}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyCardAction !== null || !rollbackTargetId}
+                    onClick={() =>
+                      handleEngineCardAction('rollback', {
+                        targetStepId: rollbackTargetId,
+                        reason: approvalComment.trim() || undefined,
                       })
                     }
                     className="px-3 py-1.5 text-[11.5px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg cursor-pointer whitespace-nowrap"
                   >
-                    {approverPanelMode === 'pre_sign' ? '确认前加签' : '确认后加签'}
+                    确认驳回
                   </button>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+
+              {(approverPanelMode === 'pre_sign' || approverPanelMode === 'post_sign') && (
+                <div className="p-2.5 rounded-lg bg-t-accent-soft border border-t-accent-border space-y-2 animate-panel-enter">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-[11px] font-medium text-t-accent">
+                      {approverPanelMode === 'pre_sign' ? '前加签' : '后加签'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {['王法务总监', '顾明远', '风控合规委'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setSignerName(preset)}
+                          className="text-[11px] text-t-accent hover:underline cursor-pointer whitespace-nowrap"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      aria-label="加签人姓名"
+                      value={signerName}
+                      onChange={(e) => setSignerName(e.target.value)}
+                      placeholder="加签人姓名"
+                      className="flex-1 px-2.5 py-1 text-xs bg-t-input text-t-text placeholder:text-t-muted/80 border border-t-border-strong rounded-lg focus:outline-none focus:border-t-accent"
+                    />
+                    <button
+                      type="button"
+                      disabled={busyCardAction !== null}
+                      onClick={() =>
+                        handleEngineCardAction(approverPanelMode, {
+                          reason: approvalComment.trim() || undefined,
+                          signPersonName:
+                            signerName.trim() ||
+                            (approverPanelMode === 'pre_sign' ? '王法务总监' : '顾明远'),
+                        })
+                      }
+                      className="px-3 py-1.5 text-[11.5px] font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg cursor-pointer whitespace-nowrap"
+                    >
+                      {approverPanelMode === 'pre_sign' ? '确认前加签' : '确认后加签'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -3028,6 +3199,16 @@ export function SuperAgentWorkspace({
         {visibleMessages.length > 0 && showTrailingCard && (
           <div data-slot="turn-action-card" className="pl-[42px] animate-message-enter">
             {renderCardByKind(activeCardKind, true, 'trailing')}
+          </div>
+        )}
+
+        {onExecuteLitigationAction && hasLitigationGateStep(workflow.steps) && (
+          <div className="pl-[42px] animate-message-enter">
+            <LitigationNodeGatePanel
+              workflow={workflow}
+              focusedStep={guidedStep ?? currentStation}
+              onExecuteLitigationAction={onExecuteLitigationAction}
+            />
           </div>
         )}
 

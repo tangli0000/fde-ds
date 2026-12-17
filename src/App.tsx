@@ -49,6 +49,9 @@ import type {
   ChatAttachment,
   EngineTransitionAction,
   GroupBrowserScope,
+  LinkedContractDebt,
+  LitigationNodeActionPayload,
+  LitigationTrack,
   PausedThinkingTrace,
   SupervisionCardMessage,
   WorkbenchOverviewPayload,
@@ -60,6 +63,7 @@ import type {
   WorkflowStep,
   WorkflowSummaryItem,
 } from './types/workflow';
+import { LITIGATION_PENDING_CONFIG } from './mock/litigationRules';
 import { AgentBotAvatar } from './components/AgentBotAvatar';
 import { AvatarWithFallback } from './components/AvatarWithFallback';
 import { BrandLockup } from './components/BrandLockup';
@@ -644,9 +648,22 @@ export default function App() {
     switchView('kanban');
   };
 
-  const handleStartDraftSession = async (agent: AgentBriefStat) => {
+  const handleStartDraftSession = async (
+    agent: AgentBriefStat,
+    trackOverride?: LitigationTrack
+  ) => {
     if (creatingAgentId) return;
-    if (draftSession?.agentId === agent.agentId) {
+    const isLitigationManualEntry =
+      Boolean(trackOverride) ||
+      agent.agentId === 'agent-clock' ||
+      agent.agentId === 'agent-store';
+    const resolvedTrack: LitigationTrack =
+      trackOverride ?? (agent.agentId === 'agent-store' ? 'store' : 'legal');
+
+    if (
+      draftSession?.agentId === agent.agentId &&
+      (!isLitigationManualEntry || draftSession.litigationTrack === resolvedTrack)
+    ) {
       switchView('workspace');
       return;
     }
@@ -696,25 +713,112 @@ export default function App() {
           ? templateBlueprint.h5Fields.map((f) => `「${f.label}」`).join('、')
           : '基本事项说明';
 
+      const candidateContracts: LinkedContractDebt[] =
+        resolvedTrack === 'store'
+          ? [
+              {
+                contractCode: 'MD-2025-0612',
+                signedDate: '2025-06-12',
+                salesAmount: 14800,
+                preDeductionArrears: 3200,
+                deductedArrears: 2800,
+                lastExitSignedDate: '2025-09-18',
+              },
+              {
+                contractCode: 'MD-2025-1024',
+                signedDate: '2025-10-24',
+                salesAmount: 11200,
+                preDeductionArrears: 2700,
+                deductedArrears: 2400,
+                lastExitSignedDate: '2026-01-10',
+              },
+              {
+                contractCode: 'MD-2026-0215',
+                signedDate: '2026-02-15',
+                salesAmount: 16500,
+                preDeductionArrears: 3900,
+                deductedArrears: 3600,
+              },
+            ]
+          : [
+              {
+                contractCode: 'HT-2025-0318',
+                signedDate: '2025-03-18',
+                salesAmount: 68000,
+                preDeductionArrears: 14500,
+                deductedArrears: 12800,
+                lastExitSignedDate: '2025-08-20',
+              },
+              {
+                contractCode: 'HT-2025-0742',
+                signedDate: '2025-07-12',
+                salesAmount: 42000,
+                preDeductionArrears: 9200,
+                deductedArrears: 8400,
+                lastExitSignedDate: '2025-11-05',
+              },
+              {
+                contractCode: 'HT-2026-0109',
+                signedDate: '2026-01-09',
+                salesAmount: 21000,
+                preDeductionArrears: 4600,
+                deductedArrears: 4200,
+              },
+            ];
+
+      const defaultSelectedCodes = candidateContracts.slice(0, 2).map((c) => c.contractCode);
+      const autoIntakeMeta =
+        resolvedTrack === 'store'
+          ? {
+              debtorName: '常州凯旋机械有限公司',
+              fulfillmentCity: '江苏省常州市新北区',
+              storeCity: '常州',
+              storeName: '常州新北一店',
+            }
+          : {
+              debtorName: '苏州智造精密部件有限公司',
+              fulfillmentCity: '江苏省苏州市工业园区',
+              storeCity: '苏州',
+              storeName: '苏州园区一店',
+            };
+
       const welcomeMsg: AgentMessage = {
         id: `draft-welcome-${Date.now()}`,
         role: 'agent',
         ownerRole: 'executor',
         timestamp: nowStr,
-        content: `你好，我是${agent.name}（${agent.processType}）。已为你开启临时发起对话，本会话暂不写入正式队列。\n\n你可以直接用自然语言描述要发起的业务诉求，或上传合同、账单等附件，我将自动梳理并预填 ${fieldSummary}；核对右侧 0/${templateBlueprint.steps.length} 全链路路线与下方引导卡无误后，点击「确认发起」即可生成正式实例并启动推进。`,
+        content: isLitigationManualEntry
+          ? `你好，我是${agent.name}。已打开「${
+              resolvedTrack === 'store' ? '发起门店自诉' : '发起法务诉讼'
+            }」独立 001 入口：客户、履行地、归属门店与欠款明细已自动带出，仅需选择「发起原因」并勾选同欠款人需合并的合同即可送 002 门店店长审批（001 阶段无需上传附件）。`
+          : `你好，我是${agent.name}（${agent.processType}）。已为你开启临时发起对话，本会话暂不写入正式队列。\n\n你可以直接用自然语言描述要发起的业务诉求，或上传合同、账单等附件，我将自动梳理并预填 ${fieldSummary}；核对右侧 0/${templateBlueprint.steps.length} 全链路路线与下方引导卡无误后，点击「确认发起」即可生成正式实例并启动推进。`,
       };
 
       setDraftSession({
-        draftId: `draft-${agent.agentId}-${Date.now()}`,
+        draftId: `draft-${agent.agentId}-${resolvedTrack}-${Date.now()}`,
         agentId: agent.agentId,
         agentName: agent.name,
         templateWorkflowId: agent.templateWorkflowId,
-        title: `新建${templateBlueprint.category}流程`,
+        title: isLitigationManualEntry
+          ? resolvedTrack === 'store'
+            ? `${autoIntakeMeta.debtorName}门店自诉申请`
+            : `${autoIntakeMeta.debtorName}欠款法务诉讼申请`
+          : `新建${templateBlueprint.category}流程`,
         priority: '高优',
         formData: initialFormData,
         attachments: [],
         messages: [welcomeMsg],
         templateWorkflow: templateBlueprint,
+        ...(isLitigationManualEntry
+          ? {
+              litigationEntry: 'entry_1_manual' as const,
+              litigationTrack: resolvedTrack,
+              candidateContracts,
+              selectedContractCodes: defaultSelectedCodes,
+              reason001: LITIGATION_PENDING_CONFIG.reasonOptions001.options[0],
+              autoIntakeMeta,
+            }
+          : {}),
       });
       setDraftRightPane({
         ...DEFAULT_RIGHT_PANE_STATE,
@@ -736,6 +840,12 @@ export default function App() {
     setLaunchingDraft(true);
     setDraftError(null);
     try {
+      const isLitigation001 = target.litigationEntry === 'entry_1_manual';
+      const selectedSet = new Set(target.selectedContractCodes ?? []);
+      const linkedContracts = (target.candidateContracts ?? []).filter((c) =>
+        selectedSet.has(c.contractCode)
+      );
+
       const data = await apiFetchJson<{
         createdId: string;
         overview: WorkbenchOverviewPayload;
@@ -750,8 +860,16 @@ export default function App() {
             title: target.title.trim() || undefined,
             priority: target.priority,
             formData: target.formData,
-            attachments: target.attachments,
+            attachments: isLitigation001 ? [] : target.attachments,
             draftMessages: target.messages,
+            ...(isLitigation001
+              ? {
+                  litigationEntry: target.litigationEntry,
+                  litigationTrack: target.litigationTrack,
+                  linkedContracts,
+                  reason001: target.reason001,
+                }
+              : {}),
           }),
         },
         '确认发起正式流程失败'
@@ -1425,6 +1543,28 @@ export default function App() {
       '流程引擎状态变更失败'
     );
     await refreshAfterMutation(data.overview, data.detail);
+  };
+
+  const handleExecuteLitigationAction = async (
+    workflowId: string,
+    payload: LitigationNodeActionPayload
+  ): Promise<{ ok?: boolean; message?: string }> => {
+    const data = await apiFetchJson<{
+      ok: boolean;
+      message: string;
+      overview: WorkbenchOverviewPayload;
+      detail: WorkflowDetailResponse;
+    }>(
+      `/api/workflows/${encodeURIComponent(workflowId)}/litigation-action`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      '诉讼节点规则动作执行失败'
+    );
+    await refreshAfterMutation(data.overview, data.detail);
+    return { ok: data.ok, message: data.message };
   };
 
   const handleSimulateStep = async (
@@ -2756,6 +2896,41 @@ export default function App() {
                         )}
                       </button>
                     </div>
+
+                    {/* 001 Dual Independent Entry Buttons (never a track switch on the same form) */}
+                    {(() => {
+                      const agents = overview.agents ?? [];
+                      const legalAgent =
+                        agents.find((a) => a.agentId === 'agent-clock') ?? agents[0];
+                      const storeAgent =
+                        agents.find((a) => a.agentId === 'agent-store') ??
+                        agents[agents.length - 1];
+                      if (!legalAgent || !storeAgent) return null;
+                      return (
+                        <div className="grid grid-cols-2 gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            data-testid="entry-001-legal"
+                            disabled={creatingAgentId !== null}
+                            onClick={() => void handleStartDraftSession(legalAgent, 'legal')}
+                            className="inline-flex items-center justify-center gap-1 h-7 px-2 text-[11px] font-medium rounded-md border border-t-border-strong/70 bg-t-surface text-t-text hover:border-t-accent hover:text-t-accent transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                          >
+                            <Plus className="w-3 h-3 shrink-0" />
+                            <span>发起法务诉讼</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="entry-001-store"
+                            disabled={creatingAgentId !== null}
+                            onClick={() => void handleStartDraftSession(storeAgent, 'store')}
+                            className="inline-flex items-center justify-center gap-1 h-7 px-2 text-[11px] font-medium rounded-md border border-t-border-strong/70 bg-t-surface text-t-text hover:border-t-accent hover:text-t-accent transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                          >
+                            <Plus className="w-3 h-3 shrink-0" />
+                            <span>发起门店自诉</span>
+                          </button>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Instance List: Grouped by Agent in "全部", Urgency-sorted flat list in "阻塞"/Search */}
@@ -3369,6 +3544,7 @@ export default function App() {
                         guidedAnchor={guidedAnchor}
                         onClearGuidedAnchor={() => setGuidedAnchor(null)}
                         onStopThinking={handleStopChat}
+                        onExecuteLitigationAction={handleExecuteLitigationAction}
                       />
                     )}
                     </Suspense>
@@ -4019,6 +4195,13 @@ export default function App() {
                   role={role}
                   onCompleteStep={handleCompleteStepH5}
                   onApproveNext={handleApproveNext}
+                  onRejectStep={(workflowId, stepId, reason) =>
+                    handleEngineTransition(workflowId, {
+                      action: 'reject',
+                      stepId,
+                      reason,
+                    })
+                  }
                   onBackToKanban={() => switchView('workspace')}
                 />
                 </Suspense>

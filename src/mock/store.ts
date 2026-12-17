@@ -16,8 +16,12 @@ import type {
   WorkflowStep,
   WorkflowSummaryItem,
   LegalContract,
+  LinkedContractDebt,
+  LitigationEntry,
+  LitigationTrack,
 } from '../types/workflow.ts';
-import { deriveEngineState } from './engine.ts';
+import { deriveEngineState, evaluateLitigationTriage } from './engine.ts';
+import { sumMergedDeductedArrears } from './litigationRules';
 import { isStepVisibleForRole } from '../utils/roleScope';
 import { createTobeWorkflows } from './litigationTobe';
 import { buildIntakeBlueprint, wan } from './legal';
@@ -1532,6 +1536,7 @@ function createInitialWorkflows(): WorkflowItem[] {
     },
     // Modelled on 法务诉讼流程重塑图（To-Be）: see src/mock/litigationTobe.ts.
     ...createTobeWorkflows({
+      clockAgent: CLOCK_AGENT_META,
       counselAgent: COUNSEL_AGENT_META,
       sealAgent: SEAL_AGENT_META,
       progressAgent: PROGRESS_AGENT_META,
@@ -2422,6 +2427,10 @@ export interface CreateInstanceOptions {
   formData?: Record<string, string>;
   attachments?: Array<{ name: string; sizeLabel: string }>;
   draftMessages?: AgentMessage[];
+  litigationEntry?: LitigationEntry;
+  litigationTrack?: LitigationTrack;
+  linkedContracts?: LinkedContractDebt[];
+  reason001?: string;
 }
 
 export function createNewInstanceForAgent(
@@ -2442,18 +2451,51 @@ export function createNewInstanceForAgent(
   const newCode = `${prefix}-2026-${suffix}`;
   const newId = `wf-${suffix}`;
 
+  const isManual001 = opts.litigationEntry === 'entry_1_manual';
+  const effectiveTrack: LitigationTrack | undefined =
+    opts.litigationTrack ?? (isManual001 ? (template.superAgent.agentId === 'agent-store' ? 'store' : 'legal') : template.litigationTrack);
+  const linkedContracts =
+    Array.isArray(opts.linkedContracts) && opts.linkedContracts.length > 0
+      ? opts.linkedContracts
+      : undefined;
+  const mergedArrears = linkedContracts
+    ? sumMergedDeductedArrears(linkedContracts)
+    : template.deductedArrearsAmount;
+  const triageDecision =
+    isManual001 && typeof mergedArrears === 'number'
+      ? evaluateLitigationTriage({
+          entry: 'entry_1_manual',
+          track: effectiveTrack ?? 'legal',
+          deductedArrearsAmount: mergedArrears,
+        })
+      : template.triageDecision;
+
   const hasIntakePayload =
+    isManual001 ||
     Boolean(opts.formData && Object.values(opts.formData).some((v) => String(v).trim().length > 0)) ||
     Boolean(opts.attachments && opts.attachments.length > 0);
 
-  const normalizedAttachments = (opts.attachments || []).map((f) => ({
-    name: f.name,
-    sizeLabel: f.sizeLabel || '附件',
-    stepTitle: template.steps[0]?.title || '发起立项',
-    uploadedAt: nowStr,
-  }));
+  // 001 阶段隐藏并禁止上传附件（避免业务误传，材料由律所 006 自取或 007/008 补件）
+  const normalizedAttachments = isManual001
+    ? []
+    : (opts.attachments || []).map((f) => ({
+        name: f.name,
+        sizeLabel: f.sizeLabel || '附件',
+        stepTitle: template.steps[0]?.title || '发起立项',
+        uploadedAt: nowStr,
+      }));
 
-  const intakeNote = opts.formData
+  const intakeNote = isManual001
+    ? [
+        effectiveTrack === 'store' ? '001 独立入口·发起门店自诉' : '001 独立入口·发起法务诉讼',
+        opts.reason001?.trim() ? `原因：${opts.reason001.trim()}` : undefined,
+        linkedContracts
+          ? `合并 ${linkedContracts.length} 份合同（${linkedContracts.map((c) => c.contractCode).join('、')}），减免后欠款合计 ¥${(mergedArrears ?? 0).toLocaleString()}`
+          : undefined,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : opts.formData
     ? Object.values(opts.formData)
         .map((v) => String(v).trim())
         .filter(Boolean)
@@ -2462,7 +2504,44 @@ export function createNewInstanceForAgent(
     : '';
 
   const clonedSteps = template.steps.map((s, idx) => {
-    if (hasIntakePayload && template.steps.length > 1) {
+    if (isManual001 && template.steps.length > 1) {
+      if (idx === 0) {
+        return {
+          ...s,
+          id: `${newId}-s1`,
+          stageTag:
+            effectiveTrack === 'store'
+              ? '001 · 入口一·门店自诉独立入口'
+              : '001 · 入口一·法务诉讼独立入口',
+          title: effectiveTrack === 'store' ? '发起门店自诉申请' : '发起法务诉讼申请',
+          status: 'completed' as const,
+          completedAt: `今天 ${nowStr}`,
+          outputSummary: intakeNote || `${getCurrentUser().name} 通过 001 独立入口完成发起`,
+          attachments: undefined,
+        };
+      }
+      if (idx === 1) {
+        return {
+          ...s,
+          id: `${newId}-s2`,
+          stageTag: '002 · 店长极简审批·无SLA',
+          title: '门店店长审批诉讼申请',
+          nodeType: 'HUMAN' as const,
+          assigneeName: '陈岚',
+          ownerUserId: 'emp-chen',
+          assigneeRole: '门店店长（002 审批）',
+          status: 'awaiting_approval' as const,
+          completedAt: undefined,
+          outputSummary: undefined,
+          aiOutput: undefined,
+          isMyStep: false,
+          onRejectBehavior: 'void_application' as const,
+          triageGate: '6000_threshold' as const,
+          humanTask:
+            '仅审业务必要性：不展示案件评分与 6000 门槛，通过免填意见，不通过须填原因（本次申请作废并退回发起前）。',
+        };
+      }
+    } else if (hasIntakePayload && template.steps.length > 1) {
       if (idx === 0) {
         return {
           ...s,
@@ -2501,6 +2580,25 @@ export function createNewInstanceForAgent(
     clonedSteps.find((s) => s.status === 'active' || s.status === 'awaiting_approval') ||
     clonedSteps[0];
 
+  const newMetrics =
+    isManual001 && linkedContracts
+      ? [
+          {
+            label: '减免后欠款合计',
+            value: `¥${(mergedArrears ?? 0).toLocaleString()}`,
+            highlight: (mergedArrears ?? 0) >= 6000 ? ('warning' as const) : undefined,
+          },
+          {
+            label: '合并合同数',
+            value: `${linkedContracts.length} 份`,
+          },
+          {
+            label: '发起入口',
+            value: effectiveTrack === 'store' ? '门店自诉（001）' : '法务诉讼（001）',
+          },
+        ]
+      : template.metrics;
+
   const newInstance: WorkflowItem = {
     ...template,
     id: newId,
@@ -2508,22 +2606,34 @@ export function createNewInstanceForAgent(
     title: opts.title?.trim() || `${template.superAgent.processType}新实例 (${newCode})`,
     stage: activeFrontier?.status === 'awaiting_approval' ? 'awaiting_approval' : 'pending_action',
     priority: opts.priority || '高优',
-    slaRemainingText: hasIntakePayload
+    slaRemainingText: isManual001
+      ? '002 店长审批中（无审批 SLA）'
+      : hasIntakePayload
       ? `第 ${activeFrontier.index} 站推进中 · 剩余 24 小时`
       : '刚刚发起 · 剩余 24 小时',
     slaState: 'normal',
     currentStageDwellHours: 0.2,
     avgExpectedStageHours: 12,
     updatedAt: `今天 ${nowStr}`,
-    instanceSummary: hasIntakePayload
+    instanceSummary: isManual001
+      ? `${intakeNote}。现停靠第 2 站「门店店长审批诉讼申请」（无审批时效约束，不展示评分与 6000 门槛，通过免填意见，不通过作废退回）。`
+      : hasIntakePayload
       ? `由「${template.superAgent.name}」引导发起的新流程实例（${newCode}），已完成第 1 站「${clonedSteps[0]?.title}」，当前停靠第 ${activeFrontier.index} 站「${activeFrontier.title}」。`
       : `由「${template.superAgent.name}」新开启的独立流程实例会话（${newCode}），当前停靠第 1 站，待发起核验并推进后续 AI 与人工节点。`,
     steps: clonedSteps,
+    metrics: newMetrics,
     anomaly: null,
     h5SubmittedData: opts.formData,
     uploadedFiles: normalizedAttachments,
+    litigationEntry: opts.litigationEntry ?? template.litigationEntry,
+    litigationTrack: effectiveTrack,
+    triggerSource: isManual001 ? undefined : template.triggerSource,
+    linkedContracts: linkedContracts ?? template.linkedContracts,
+    deductedArrearsAmount: mergedArrears,
+    triageDecision,
+    supplementCount: isManual001 ? 0 : template.supplementCount,
     autoReminderLog: [
-      `${nowStr} · 由 ${getCurrentUser().name} 通过临时引导对话正式发起「${template.superAgent.name}」实例 ${newCode}。`,
+      `${nowStr} · 由 ${getCurrentUser().name} ${isManual001 ? `经 001 独立入口（${effectiveTrack === 'store' ? '门店自诉' : '法务诉讼'}）` : '通过临时引导对话'}正式发起「${template.superAgent.name}」实例 ${newCode}。`,
     ],
   };
 

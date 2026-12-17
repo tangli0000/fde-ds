@@ -10,6 +10,7 @@ import {
   PlusCircle,
   Smile,
   UserCheck,
+  XCircle,
 } from 'lucide-react';
 import type { WorkbenchRole, WorkflowItem } from '../types/workflow';
 import { AgentBotAvatar } from './AgentBotAvatar';
@@ -21,7 +22,13 @@ interface H5TaskGuideProps {
   role: WorkbenchRole;
   onCompleteStep: (workflowId: string, formData: Record<string, string>) => Promise<void>;
   onApproveNext: (workflowId: string, comment: string) => Promise<void>;
+  onRejectStep?: (workflowId: string, stepId: string, reason: string) => Promise<void>;
   onBackToKanban: () => void;
+}
+
+function isHiddenMetricOn002(label: string, value: string | number): boolean {
+  const combined = `${label} ${String(value)}`;
+  return /6000|分诊|评分|AI\s*评分|阈值/i.test(combined);
 }
 
 export function H5TaskGuide({
@@ -29,6 +36,7 @@ export function H5TaskGuide({
   role,
   onCompleteStep,
   onApproveNext,
+  onRejectStep,
   onBackToKanban,
 }: H5TaskGuideProps) {
   const perspective: 'executor' | 'approver' = role === 'approver' ? 'approver' : 'executor';
@@ -36,6 +44,8 @@ export function H5TaskGuide({
   const [approverComment, setApproverComment] = useState(
     '已核验交付件与风险说明，同意按标准推进下一站。'
   );
+  const [rejectMode002, setRejectMode002] = useState(false);
+  const [rejectReason002, setRejectReason002] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedSuccess, setSubmittedSuccess] = useState<string | null>(null);
@@ -46,6 +56,17 @@ export function H5TaskGuide({
   const nextStep =
     myIndex >= 0 && myIndex + 1 < workflow.steps.length ? workflow.steps[myIndex + 1] : null;
   const awaitingStep = workflow.steps.find((s) => s.status === 'awaiting_approval');
+  const isStore002 = Boolean(
+    awaitingStep &&
+      (awaitingStep.stageTag?.startsWith('002') ||
+        awaitingStep.title.includes('门店店长审批') ||
+        awaitingStep.triageGate === '6000_threshold')
+  );
+  const visibleMetrics =
+    isStore002 && perspective === 'approver'
+      ? workflow.metrics.filter((m) => !isHiddenMetricOn002(m.label, m.value))
+      : workflow.metrics;
+
   const activeOrBlockedStep =
     workflow.steps.find(
       (s) => s.status === 'active' || s.status === 'blocked' || s.status === 'awaiting_approval'
@@ -63,6 +84,8 @@ export function H5TaskGuide({
       initial[field.key] = workflow.h5SubmittedData?.[field.key] ?? field.defaultValue;
     }
     setFormValues(initial);
+    setRejectMode002(false);
+    setRejectReason002('');
     setSubmitError(null);
     setSubmittedSuccess(null);
     setSubmittedUserMsg(null);
@@ -103,6 +126,43 @@ export function H5TaskGuide({
       );
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : '审批推进失败，请重试');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStore002Pass = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await onApproveNext(workflow.id, '');
+      setSubmittedUserMsg(`已确认通过「${awaitingStep?.title}」（免填意见）。`);
+      setSubmittedSuccess('审批已通过，申请已进入后续诉讼流转节点。');
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : '审批通过失败，请重试');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStore002Reject = async () => {
+    if (submitting || !awaitingStep) return;
+    const trimmed = rejectReason002.trim();
+    if (!trimmed) {
+      setSubmitError('002 审批不通过必须填写原因');
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      if (onRejectStep) {
+        await onRejectStep(workflow.id, awaitingStep.id, trimmed);
+      }
+      setSubmittedUserMsg(`已不通过「${awaitingStep.title}」（作废退回）：${trimmed}`);
+      setSubmittedSuccess('本诉讼申请已作废退回，如需再次提起请重新发起申请。');
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : '审批不通过提交失败，请重试');
     } finally {
       setSubmitting(false);
     }
@@ -189,7 +249,9 @@ export function H5TaskGuide({
                         : 'text-[#07C160]'
                     }`}
                   >
-                    {workflow.slaRemainingText}
+                    {isStore002 && perspective === 'approver'
+                      ? '无审批时效约束'
+                      : workflow.slaRemainingText}
                   </span>
                 </div>
 
@@ -220,7 +282,7 @@ export function H5TaskGuide({
 
                   {/* Key Metrics Snapshot (flat hairline grid, no nested bordered box) */}
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2 py-2.5 border-y border-[#F0F0F0]">
-                    {workflow.metrics.map((m) => (
+                    {visibleMetrics.map((m) => (
                       <div key={m.label}>
                         <div className="text-[11px] text-[#595959]">{m.label}</div>
                         <div className="text-xs font-semibold font-mono text-[#1E1E1E] mt-0.5">
@@ -229,7 +291,7 @@ export function H5TaskGuide({
                       </div>
                     ))}
                   </div>
-                  {workflow.anomaly?.active && (
+                  {workflow.anomaly?.active && !(isStore002 && perspective === 'approver') && (
                     <div className="p-2 rounded bg-[#FFF5F5] border border-[#FED7D7] text-[11px] text-[#C53030] flex items-start gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 text-[#FA5151] shrink-0 mt-0.5" />
                       <span>{workflow.anomaly.title}</span>
@@ -339,6 +401,88 @@ export function H5TaskGuide({
                         </span>
                       </button>
                     </form>
+                  ) : awaitingStep && isStore002 ? (
+                    <div
+                      data-testid="h5-002-minimal-approval"
+                      className="space-y-2.5 pt-2 border-t border-[#F0F0F0]"
+                    >
+                      <div className="space-y-1 pb-2 border-b border-[#F0F0F0]">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#9A5B00]">
+                          <UserCheck className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                          <span>@{awaitingStep.assigneeName} · {awaitingStep.title}</span>
+                        </div>
+                        <div className="text-[11px] text-[#5C5C5C] leading-snug">
+                          通过免填意见；不通过须填写原因，申请将直接作废退回。
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          data-testid="h5-002-pass"
+                          disabled={submitting}
+                          onClick={() => void handleStore002Pass()}
+                          className="min-h-[38px] px-2.5 py-2 text-xs font-semibold text-white bg-[#07C160] hover:bg-[#06AD56] rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          {submitting ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          )}
+                          <span>通过（免填意见）</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="h5-002-reject-toggle"
+                          disabled={submitting}
+                          onClick={() => {
+                            setSubmitError(null);
+                            setRejectMode002((prev) => !prev);
+                          }}
+                          className={`min-h-[38px] px-2.5 py-2 text-xs font-semibold rounded-lg border transition-colors flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 ${
+                            rejectMode002
+                              ? 'bg-[#FFF5F5] border-[#FA5151] text-[#FA5151]'
+                              : 'bg-white border-[#DCDCDC] text-[#FA5151] hover:bg-[#FFF5F5]'
+                          }`}
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>不通过（作废退回）</span>
+                        </button>
+                      </div>
+
+                      {rejectMode002 && (
+                        <div className="p-2.5 rounded-lg bg-[#FFF5F5] border border-[#FED7D7] space-y-2">
+                          <label
+                            htmlFor={`h5-002-reject-${workflow.id}`}
+                            className="block text-[11px] font-medium text-[#C53030]"
+                          >
+                            不通过原因（必填）
+                          </label>
+                          <textarea
+                            id={`h5-002-reject-${workflow.id}`}
+                            aria-label="002 不通过原因"
+                            data-testid="h5-002-reject-reason"
+                            rows={2}
+                            value={rejectReason002}
+                            onChange={(e) => {
+                              setRejectReason002(e.target.value);
+                              if (submitError) setSubmitError(null);
+                            }}
+                            placeholder="请填写不通过原因..."
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#FEB2B2] rounded-md focus:outline-none focus:border-[#FA5151]"
+                          />
+                          <button
+                            type="button"
+                            data-testid="h5-002-reject-confirm"
+                            disabled={submitting}
+                            onClick={() => void handleStore002Reject()}
+                            className="w-full min-h-[34px] px-3 py-1.5 text-xs font-semibold text-white bg-[#FA5151] hover:bg-[#E04343] rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            确认不通过并作废
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   ) : awaitingStep ? (
                     <form onSubmit={handleApproverSubmit} className="space-y-2.5 pt-2 border-t border-[#F0F0F0]">
                       <div className="space-y-1 pb-2 border-b border-[#F0F0F0]">

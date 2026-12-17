@@ -45,16 +45,30 @@ import {
   runSuperAgentTurn,
   type AttachmentClassifyInput,
 } from './agent';
+import {
+  evaluateCourtReview011,
+  evaluateFilingGates010,
+  evaluateFirmDispatchR7,
+  evaluateLitigationSla,
+  getSupplementGuidance008,
+  validateSupplementFeedback007,
+  type FirmCandidateChoice,
+} from './litigationRules';
 import type {
   AgentMessage,
   ChannelType,
   ChatActionReceipt,
   ChatAttachment,
+  CourtReviewOutcome,
   EngineTransitionAction,
   GroupBrowserScope,
   KanbanStage,
   LegalDecisionAction,
+  LinkedContractDebt,
+  LitigationEntry,
+  LitigationTrack,
   SupervisionCardMessage,
+  SupplementMissingType,
   WorkbenchRole,
   WorkflowItem,
 } from '../types/workflow';
@@ -543,6 +557,27 @@ async function dispatchMockRequest<T>(input: RequestInfo | URL, init: RequestIni
     const draftMessages = Array.isArray(body.draftMessages)
       ? (body.draftMessages as AgentMessage[])
       : undefined;
+    const litigationEntry: LitigationEntry | undefined =
+      body.litigationEntry === 'entry_1_manual' || body.litigationEntry === 'entry_2_auto_910d'
+        ? body.litigationEntry
+        : undefined;
+    const litigationTrack: LitigationTrack | undefined =
+      body.litigationTrack === 'legal' || body.litigationTrack === 'store'
+        ? body.litigationTrack
+        : undefined;
+    const linkedContracts = Array.isArray(body.linkedContracts)
+      ? (body.linkedContracts as LinkedContractDebt[])
+      : undefined;
+    const reason001 = typeof body.reason001 === 'string' ? body.reason001.trim() : undefined;
+
+    if (litigationEntry === 'entry_1_manual') {
+      if (!reason001) {
+        return badRequest('001 发起申请必须选择或填写发起原因。');
+      }
+      if (!linkedContracts || linkedContracts.length === 0) {
+        return badRequest('001 发起申请请至少勾选 1 份关联欠款合同。');
+      }
+    }
 
     const created = createNewInstanceForAgent(templateWorkflowId, {
       title: customTitle,
@@ -550,6 +585,10 @@ async function dispatchMockRequest<T>(input: RequestInfo | URL, init: RequestIni
       formData,
       attachments,
       draftMessages,
+      litigationEntry,
+      litigationTrack,
+      linkedContracts,
+      reason001,
     });
     if (!created) return badRequest('未找到对应的流程模板或 SuperAgent。');
     return json({
@@ -1089,6 +1128,18 @@ async function dispatchMockRequest<T>(input: RequestInfo | URL, init: RequestIni
       return badRequest(`当前演示身份无权执行「${actionRaw}」操作，请切换为${allowedRoles.map((r) => ROLE_LABEL[r]).join('或')}。`);
     }
 
+    const targetStepForGuard =
+      (typeof body.stepId === 'string'
+        ? workflow.steps.find((s) => s.id === body.stepId)
+        : undefined) || workflow.steps.find((s) => s.status === 'awaiting_approval');
+    if (
+      actionRaw === 'reject' &&
+      targetStepForGuard?.onRejectBehavior === 'void_application' &&
+      !(typeof body.reason === 'string' && body.reason.trim().length > 0)
+    ) {
+      return badRequest('002 审批不通过必须填写不通过原因（作废退回发起前需留痕）。');
+    }
+
     const nowStr = formatNowTime();
     const result = executeEngineTransition(workflow, {
       action: actionRaw as EngineTransitionAction,
@@ -1265,6 +1316,542 @@ async function dispatchMockRequest<T>(input: RequestInfo | URL, init: RequestIni
       detail: getWorkflowDetail(updated.id),
       overview: getWorkbenchOverview(),
     } as T);
+  }
+
+  // P1 Litigation node rule gates (005 / 007-008 / 009 / 010 / 011 / 013)
+  const litActionMatch = path.match(/^\/api\/workflows\/([^/]+)\/litigation-action$/);
+  if (method === 'POST' && litActionMatch) {
+    const workflow = getWorkflowById(litActionMatch[1]);
+    if (!workflow) return badRequest('未找到指定流程。');
+
+    const action = typeof body.action === 'string' ? body.action : '';
+    const nowStr = formatNowTime();
+    const actorName = getCurrentUser().name;
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    if (action === 'dispatch_005_event') {
+      const event = body.event;
+      if (
+        event !== 'confirm_accept' &&
+        event !== 'explicit_reject' &&
+        event !== 'conflict_found' &&
+        event !== 'timeout_no_reply'
+      ) {
+        return badRequest('不支持的 005 派单确认事件。');
+      }
+      const step005 =
+        workflow.steps.find(
+          (s) => s.stageTag?.startsWith('005') || s.title.includes('确认案件需求')
+        ) || workflow.steps[0];
+      const fulfillmentCity =
+        typeof body.fulfillmentCity === 'string' && body.fulfillmentCity.trim()
+          ? body.fulfillmentCity.trim()
+          : '苏州';
+      const storeCity =
+        typeof body.storeCity === 'string' && body.storeCity.trim()
+          ? body.storeCity.trim()
+          : '苏州';
+      const solePrimaryOnly = body.solePrimaryOnly === true;
+
+      if (event === 'confirm_accept') {
+        if (step005) {
+          step005.status = 'completed';
+          step005.completedAt = `今天 ${nowStr}`;
+          step005.outputSummary = `律所已确认接案且完成利益冲突排查（履行地：${fulfillmentCity}），可进入 006 擎天取证。`;
+          const idx005 = workflow.steps.indexOf(step005);
+          const nextStep = idx005 >= 0 ? workflow.steps[idx005 + 1] : undefined;
+          if (nextStep && nextStep.status === 'pending') {
+            nextStep.status = 'active';
+          }
+        }
+        workflow.stage = 'pending_action';
+        workflow.updatedAt = `今天 ${nowStr}`;
+        workflow.autoReminderLog.push(
+          `${nowStr} · [005 确认接案] ${actorName} 确认律所无利益冲突并已接案，流转至 006 擎天取证。`
+        );
+        appendChatMessage(workflow.id, {
+          id: `a-005-${Date.now()}`,
+          role: 'agent',
+          ownerRole: getCurrentRole(),
+          timestamp: nowStr,
+          content: `【005 确认接案】律所已完成利益冲突排查并确认接案，已流转至 006 擎天取证阶段。`,
+        });
+        return json({
+          ok: true,
+          message: '律所已确认接案并完成利冲排查，已流转至 006 擎天取证。',
+          overview: getWorkbenchOverview(),
+          detail: getWorkflowDetail(workflow.id),
+        } as T);
+      }
+
+      const defaultPool: FirmCandidateChoice[] = solePrimaryOnly
+        ? [
+            {
+              firmName: '国浩律师（华东）事务所',
+              region: fulfillmentCity,
+              firstChoiceOrder: 1,
+              effectScore: 88,
+              quadrant: 'core_main',
+            },
+          ]
+        : [
+            {
+              firmName: '国浩律师（华东）事务所',
+              region: fulfillmentCity,
+              firstChoiceOrder: 1,
+              effectScore: 88,
+              quadrant: 'core_main',
+            },
+            {
+              firmName: '锦天城律师事务所',
+              region: fulfillmentCity,
+              firstChoiceOrder: 2,
+              effectScore: 82,
+              quadrant: 'efficient_idle',
+            },
+            {
+              firmName: '君合律师事务所',
+              region: fulfillmentCity,
+              firstChoiceOrder: 3,
+              effectScore: 79,
+              quadrant: 'core_main',
+            },
+          ];
+
+      const prevCascadeCount = workflow.autoReminderLog.filter((l) =>
+        l.includes('[005 R7 顺延]')
+      ).length;
+      const r7Result = evaluateFirmDispatchR7({
+        fulfillmentCity,
+        storeCity,
+        candidatesInRegion: defaultPool,
+        currentChoiceIndex: Math.min(prevCascadeCount, defaultPool.length - 1),
+        event,
+      });
+
+      if (step005) {
+        step005.outputSummary = r7Result.reason;
+      }
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(
+        `${nowStr} · [${event === 'timeout_no_reply' ? '005 超时催办' : '005 R7 顺延'}] ${r7Result.reason}`
+      );
+      if (event === 'timeout_no_reply') {
+        appendGroupMessage({
+          id: `g-005-${Date.now()}`,
+          channel: 'wechat',
+          groupName: '总部诉讼专员跟进群',
+          workflowId: workflow.id,
+          workflowCode: workflow.code,
+          workflowTitle: workflow.title,
+          senderAgentName: `${workflow.superAgent.name} · 005 规则提醒`,
+          cardType: 'supervision',
+          headline: `005 律所超时未回复 · 仅提醒专员催办（不自动改派）`,
+          summary: r7Result.reason,
+          currentStepTitle: step005?.title || '005 确认案件需求',
+          assigneeMention: '@总部诉讼专员',
+          slaText: '超时不自动改派',
+          severity: 'warning',
+          h5ActionLabel: '查看派单详情',
+          timestamp: nowStr,
+        });
+      }
+      appendChatMessage(workflow.id, {
+        id: `a-005-${Date.now()}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `【${r7Result.routeTag}】${r7Result.reason}`,
+      });
+      return json({
+        ok: true,
+        r7Result,
+        message: r7Result.reason,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'supplement_007_request') {
+      const missingType = body.missingType as SupplementMissingType;
+      const validTypes: SupplementMissingType[] = [
+        'id_card',
+        'contract_seal',
+        'exit_sheet_unsigned',
+        'damage_sheet_unsigned',
+        'other',
+      ];
+      if (!validTypes.includes(missingType)) {
+        return badRequest('请选择具体的缺项类型。');
+      }
+      const detail = typeof body.detail === 'string' ? body.detail.trim() : '';
+      const validation = validateSupplementFeedback007(detail);
+      if (!validation.ok) {
+        return badRequest(validation.error || '请具体写明缺哪份文件、哪页或哪个章。');
+      }
+      const guidance = getSupplementGuidance008(missingType);
+      const item = {
+        id: `sup-${Date.now()}`,
+        missingType,
+        detail,
+        requiredMaterial: guidance.requiredMaterial,
+        ownerChain: guidance.ownerChain,
+        resolved: false,
+        reportedAt: `今天 ${nowStr}`,
+      };
+      workflow.supplementItems = [item, ...(workflow.supplementItems ?? [])];
+      workflow.supplementCount = (workflow.supplementCount ?? 0) + 1;
+      const step008 = workflow.steps.find(
+        (s) => s.stageTag?.startsWith('008') || s.title.includes('补充对应资料')
+      );
+      if (step008) {
+        step008.outputSummary = `累计补件 ${workflow.supplementCount} 次 · 最新缺项：${guidance.label}（${detail}）→ 责任链：${guidance.ownerChain}`;
+      }
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(
+        `${nowStr} · [007/008 补件登记 #${workflow.supplementCount}] ${guidance.label}：${detail}（需补：${guidance.requiredMaterial}；责任链：${guidance.ownerChain}）。`
+      );
+      appendChatMessage(workflow.id, {
+        id: `a-007-${Date.now()}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `【007/008 补件工单 #${workflow.supplementCount}】已登记「${guidance.label}」：${detail}。\n建议补齐：${guidance.requiredMaterial}\n责任链：${guidance.ownerChain}`,
+      });
+      return json({
+        ok: true,
+        item,
+        supplementCount: workflow.supplementCount,
+        message: `已登记第 ${workflow.supplementCount} 次补件需求，并路由至「${guidance.ownerChain}」。`,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'supplement_008_resolve') {
+      const itemId = typeof body.itemId === 'string' ? body.itemId : '';
+      const target = (workflow.supplementItems ?? []).find((x) => x.id === itemId);
+      if (!target) return badRequest('未找到指定的补件工单项。');
+      target.resolved = true;
+      target.resolvedAt = `今天 ${nowStr}`;
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(
+        `${nowStr} · [008 补件闭环] ${actorName} 已补齐「${target.detail}」，补件次数保留记录（${workflow.supplementCount ?? 1} 次）供复盘统计。`
+      );
+      return json({
+        ok: true,
+        message: `已完成补件「${target.detail}」，历史补件次数继续计入复盘统计。`,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'seal_009_ship') {
+      const requestKind = body.requestKind === 'borrow' ? 'borrow' : 'seal';
+      const docName = typeof body.docName === 'string' ? body.docName.trim() : '';
+      const copies = typeof body.copies === 'number' ? body.copies : Number(body.copies);
+      const contractCode = typeof body.contractCode === 'string' ? body.contractCode.trim() : '';
+      const defendantName = typeof body.defendantName === 'string' ? body.defendantName.trim() : '';
+      const shippedDate = typeof body.shippedDate === 'string' ? body.shippedDate.trim() : '';
+
+      if (requestKind === 'seal') {
+        if (!docName || !Number.isFinite(copies) || copies < 1) {
+          return badRequest('009 用印申请必须写明「文件名称」与「盖章份数（≥1）」。');
+        }
+      } else {
+        if (!contractCode && !defendantName) {
+          return badRequest('009 原件借阅必须写明「合同编号」或「被告名称」。');
+        }
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(shippedDate)) {
+        return badRequest('请填写有效的用印完成寄出日（YYYY-MM-DD），60 天立案 SLA 严格自寄出日起算。');
+      }
+
+      const slaEval = evaluateLitigationSla({
+        key: 'seal_to_filing_60d',
+        startDate: shippedDate,
+        referenceDate: todayIso,
+      });
+      const existingEvals = (workflow.slaEvaluations ?? []).filter(
+        (ev) => ev.key !== 'seal_to_filing_60d'
+      );
+      workflow.slaEvaluations = [slaEval, ...existingEvals];
+      workflow.slaState =
+        slaEval.tier === 'overdue_escalate'
+          ? 'overdue'
+          : slaEval.tier === 'escalate_7d' || slaEval.tier === 'warn_15d'
+          ? 'warning'
+          : 'normal';
+      workflow.slaRemainingText =
+        slaEval.remainingDays <= 0
+          ? `60天立案SLA已超期 ${Math.abs(slaEval.remainingDays)} 天（自寄出日 ${shippedDate} 起算）`
+          : `用印寄出起算已 ${slaEval.elapsedDays} 天 · 距60天立案剩 ${slaEval.remainingDays} 天`;
+
+      const step009 = workflow.steps.find(
+        (s) => s.stageTag?.startsWith('009') || s.title.includes('用印')
+      );
+      const reqSummary =
+        requestKind === 'seal'
+          ? `用印：${docName}（${copies} 份）`
+          : `借阅原件：${[contractCode, defendantName].filter(Boolean).join(' / ')}`;
+      if (step009) {
+        step009.outputSummary = `${reqSummary} · 寄出日 ${shippedDate}（60天 SLA 起点，不含排队时间；已过 ${slaEval.elapsedDays} 天，剩 ${slaEval.remainingDays} 天）。`;
+      }
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(
+        `${nowStr} · [009 用印寄出计时] ${reqSummary}，寄出日 ${shippedDate} 正式起算 60 天立案 SLA（已 ${slaEval.elapsedDays} 天，剩 ${slaEval.remainingDays} 天）。`
+      );
+      appendChatMessage(workflow.id, {
+        id: `a-009-${Date.now()}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `【009 用印/借阅确认】${reqSummary}。\n60 天立案 SLA 已按用印完成寄出日（${shippedDate}）正式起算，不含申请到盖章的排队时间：已过 ${slaEval.elapsedDays} 天，剩余 ${slaEval.remainingDays} 天。`,
+      });
+      return json({
+        ok: true,
+        slaEval,
+        message: `已登记寄出日 ${shippedDate} 并启动 60 天立案 SLA（剩余 ${slaEval.remainingDays} 天）。`,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'filing_010_check') {
+      const submittedDocs = Array.isArray(body.submittedDocs)
+        ? body.submittedDocs.filter((x): x is string => typeof x === 'string')
+        : [];
+      const filingClaimAmount = Number(body.filingClaimAmount);
+      const contractSettlementAmount = Number(body.contractSettlementAmount);
+      if (!Number.isFinite(filingClaimAmount) || !Number.isFinite(contractSettlementAmount)) {
+        return badRequest('请输入有效的起诉金额与合同/无减免结算单金额。');
+      }
+      const gateResult = evaluateFilingGates010({
+        submittedDocs,
+        filingClaimAmount,
+        contractSettlementAmount,
+      });
+      const step010 = workflow.steps.find(
+        (s) => s.stageTag?.startsWith('010') || s.title.includes('发起立案申请')
+      );
+      workflow.updatedAt = `今天 ${nowStr}`;
+      if (!gateResult.passed) {
+        const reasons: string[] = [];
+        if (!gateResult.g03Passed) {
+          reasons.push(`G03 缺必备文书：${gateResult.missingMandatoryDocs.join('、')}`);
+        }
+        if (!gateResult.g04Passed && gateResult.amountMismatchReason) {
+          reasons.push(gateResult.amountMismatchReason);
+        }
+        const summary = reasons.join('；');
+        workflow.anomaly = {
+          active: true,
+          severity: 'warning',
+          title: '010 立案门禁 G03/G04 拦截',
+          detail: summary,
+          detectedAt: nowStr,
+          suggestedAction: '请补齐 5 类必备立案文书并核对起诉金额与合同/无减免结算单一致后再提交。',
+        };
+        if (step010) {
+          step010.outputSummary = `门禁拦截：${summary}`;
+        }
+        workflow.autoReminderLog.push(`${nowStr} · [010 G03/G04 拦截] ${summary}`);
+        return json({
+          ok: false,
+          gateResult,
+          message: summary,
+          overview: getWorkbenchOverview(),
+          detail: getWorkflowDetail(workflow.id),
+        } as T);
+      }
+
+      if (workflow.anomaly?.title.includes('G03/G04')) {
+        workflow.anomaly.active = false;
+      }
+      if (step010) {
+        step010.status = 'completed';
+        step010.completedAt = `今天 ${nowStr}`;
+        step010.outputSummary = `G03 五项必备文书齐全，G04 金额核对一致（¥${filingClaimAmount.toLocaleString()}），已提交法院立案。`;
+        const idx010 = workflow.steps.indexOf(step010);
+        const step011 = idx010 >= 0 ? workflow.steps[idx010 + 1] : undefined;
+        if (step011 && step011.status === 'pending') {
+          step011.status = 'active';
+        }
+      }
+      workflow.autoReminderLog.push(
+        `${nowStr} · [010 门禁放行] G03 五项文书齐全、G04 金额一致（¥${filingClaimAmount.toLocaleString()}），已流转至 011 法院审核。`
+      );
+      appendChatMessage(workflow.id, {
+        id: `a-010-${Date.now()}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `【010 立案门禁通过】G03（起诉状/委托合同/授权委托书/证据目录/主体材料）与 G04（起诉金额 ¥${filingClaimAmount.toLocaleString()} 与无减免结算单一致）校验均通过，已提交法院立案审核。`,
+      });
+      return json({
+        ok: true,
+        gateResult,
+        message: 'G03/G04 立案门禁全部通过，已流转至 011 法院审核。',
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'court_review_011') {
+      const outcome = body.outcome as CourtReviewOutcome;
+      if (
+        outcome !== 'accepted_pending_notice' &&
+        outcome !== 'accepted' &&
+        outcome !== 'rejected_material' &&
+        outcome !== 'rejected_jurisdiction'
+      ) {
+        return badRequest('不支持的 011 法院审核结果。');
+      }
+      const screenshotName =
+        typeof body.screenshotName === 'string' && body.screenshotName.trim()
+          ? body.screenshotName.trim()
+          : undefined;
+      const newCourtName =
+        typeof body.newCourtName === 'string' && body.newCourtName.trim()
+          ? body.newCourtName.trim()
+          : undefined;
+
+      const reviewResult = evaluateCourtReview011({
+        outcome,
+        track: workflow.litigationTrack ?? 'legal',
+      });
+      const step011 = workflow.steps.find(
+        (s) => s.stageTag?.startsWith('011') || s.title.includes('审核案件申请')
+      );
+
+      if (screenshotName) {
+        const archived = {
+          name: screenshotName,
+          sizeLabel: '246 KB',
+          stepTitle: step011?.title || '011 法院立案审查',
+          uploadedAt: nowStr,
+        };
+        workflow.uploadedFiles = [...(workflow.uploadedFiles ?? []), archived];
+        if (step011) {
+          step011.attachments = [...(step011.attachments ?? []), archived];
+        }
+      }
+
+      if (outcome === 'accepted_pending_notice') {
+        if (step011) {
+          step011.status = 'active';
+          step011.outputSummary = `${reviewResult.caseStatusLabel}${screenshotName ? `（截图：${screenshotName}）` : ''} · 约 10 天后后补正式受理通知书（不另设节点）。`;
+        }
+        workflow.slaRemainingText = '已建案待受理 · 待后补受理通知书';
+      } else if (outcome === 'accepted') {
+        if (step011) {
+          step011.status = 'completed';
+          step011.completedAt = `今天 ${nowStr}`;
+          step011.outputSummary = reviewResult.summary;
+          const idx011 = workflow.steps.indexOf(step011);
+          const nextStep = idx011 >= 0 ? workflow.steps[idx011 + 1] : undefined;
+          if (nextStep && nextStep.status === 'pending') {
+            nextStep.status = 'active';
+          }
+        }
+        workflow.slaRemainingText = `法院已受理 · 推进至 ${reviewResult.nextNodeCode}`;
+      } else if (outcome === 'rejected_material') {
+        const step008 = workflow.steps.find(
+          (s) => s.stageTag?.startsWith('008') || s.title.includes('补充对应资料')
+        );
+        if (step011) {
+          step011.status = 'rolled_back';
+          step011.outputSummary = reviewResult.summary;
+        }
+        if (step008) {
+          step008.status = 'active';
+        }
+        workflow.stage = 'pending_action';
+        workflow.slaRemainingText = '资料不符退回 · 原案重提（延续案号）';
+      } else {
+        if (step011) {
+          step011.status = 'blocked';
+          step011.outputSummary = `${reviewResult.summary}${newCourtName ? `（新管辖法院：${newCourtName}）` : ''}`;
+        }
+        workflow.stage = 'blocked';
+        workflow.slaState = 'overdue';
+        workflow.slaRemainingText = '管辖不符 · 原案关闭需新建案';
+        workflow.anomaly = {
+          active: true,
+          severity: 'critical',
+          title: '011 法院退回：不在管辖内（095）· 原案关闭',
+          detail: `${reviewResult.summary}${newCourtName ? ` 请按新管辖法院「${newCourtName}」新建案件重走。` : ''}`,
+          detectedAt: nowStr,
+          suggestedAction: '关闭原案，按新管辖法院新建案件重新走立案流程。',
+        };
+      }
+
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(
+        `${nowStr} · [011 法院审核·${reviewResult.caseStatusLabel}] ${reviewResult.summary}`
+      );
+      appendChatMessage(workflow.id, {
+        id: `a-011-${Date.now()}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `【011 法院审核 · ${reviewResult.caseStatusLabel}】${reviewResult.summary}`,
+      });
+      return json({
+        ok: true,
+        reviewResult,
+        message: reviewResult.summary,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'subpoena_013_upload') {
+      const attachmentName =
+        typeof body.attachmentName === 'string' ? body.attachmentName.trim() : '';
+      if (!attachmentName) {
+        return badRequest('请上传或选择传票附件（013 仅以附件留存，系统不手填开庭时间）。');
+      }
+      const sizeLabel =
+        typeof body.sizeLabel === 'string' && body.sizeLabel.trim()
+          ? body.sizeLabel.trim()
+          : '312 KB';
+      const step013 = workflow.steps.find(
+        (s) => s.stageTag?.startsWith('013') || s.title.includes('传票')
+      );
+      const archived = {
+        name: attachmentName,
+        sizeLabel,
+        stepTitle: step013?.title || '013 接收传票（附件留存）',
+        uploadedAt: nowStr,
+      };
+      workflow.uploadedFiles = [...(workflow.uploadedFiles ?? []), archived];
+      if (step013) {
+        step013.attachments = [...(step013.attachments ?? []), archived];
+        step013.status = 'completed';
+        step013.completedAt = `今天 ${nowStr}`;
+        step013.outputSummary = `已归档传票附件「${attachmentName}」（按 013 规则不手填开庭时间，由律师或跟进人查阅）。`;
+      }
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(
+        `${nowStr} · [013 传票附件] ${actorName} 上传传票附件「${attachmentName}」（仅附件留存，不手填开庭时间）。`
+      );
+      appendChatMessage(workflow.id, {
+        id: `a-013-${Date.now()}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `【013 传票附件已留存】已归档「${attachmentName}」。按 013 已定规则，系统不手填开庭时间，律师与跟进人可直接查阅传票原件。`,
+      });
+      return json({
+        ok: true,
+        message: `传票附件「${attachmentName}」已留存（不手填开庭时间）。`,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    return badRequest(`不支持的诉讼规则动作: ${action}`);
   }
 
   return badRequest(`API 接口不存在: ${method} ${path}`);

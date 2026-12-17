@@ -38,6 +38,11 @@ import { CustomSelect } from './CustomSelect';
 import { FileTypeIcon } from './FileTypeIcon';
 import { FormattedText, type TextAnchorTarget } from './FormattedText';
 import { OverlayScrollArea } from './OverlayScrollArea';
+import { evaluateLitigationTriage } from '../mock/engine';
+import {
+  LITIGATION_PENDING_CONFIG,
+  sumMergedDeductedArrears,
+} from '../mock/litigationRules';
 
 interface DraftGuideWorkspaceProps {
   draft: WorkflowDraftSession;
@@ -275,6 +280,27 @@ export function DraftGuideWorkspace({
   }, [draft.messages.length, sending, draft.draftId]);
 
   const firstStep = draft.templateWorkflow.steps[0];
+  const isManual001 = draft.litigationEntry === 'entry_1_manual';
+  const entryTrackLabel =
+    draft.litigationTrack === 'store' ? '发起门店自诉' : '发起法务诉讼';
+  const selectedContracts = useMemo(() => {
+    const pool = draft.candidateContracts ?? [];
+    const chosen = new Set(draft.selectedContractCodes ?? []);
+    return pool.filter((c) => chosen.has(c.contractCode));
+  }, [draft.candidateContracts, draft.selectedContractCodes]);
+  const mergedDeductedArrears = useMemo(
+    () => sumMergedDeductedArrears(selectedContracts),
+    [selectedContracts]
+  );
+  const previewTriage = useMemo(() => {
+    if (!isManual001) return null;
+    return evaluateLitigationTriage({
+      entry: 'entry_1_manual',
+      track: draft.litigationTrack ?? 'legal',
+      deductedArrearsAmount: mergedDeductedArrears,
+    });
+  }, [isManual001, draft.litigationTrack, mergedDeductedArrears]);
+
   const starterPrompts = useMemo(
     () =>
       STARTER_PROMPTS_BY_AGENT[draft.agentId] || [
@@ -1258,7 +1284,9 @@ export function DraftGuideWorkspace({
         <div className="w-full max-w-[600px] @[720px]/chat:max-w-[880px] rounded-lg border border-t-border-strong bg-t-surface overflow-hidden animate-panel-enter">
           <div className="px-3.5 py-2.5 bg-t-subtle border-b border-t-border flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-t-text truncate">
-              发起引导卡 · {firstStep ? `第 1 站 ${firstStep.title}` : draft.templateWorkflow.category}
+              {isManual001
+                ? `001 独立入口 · ${entryTrackLabel}（不在本页切换轨别）`
+                : `发起引导卡 · ${firstStep ? `第 1 站 ${firstStep.title}` : draft.templateWorkflow.category}`}
             </span>
             <div className="flex items-center gap-2.5 shrink-0">
               {firstStep?.externalAction && onOpenExternalStep && (
@@ -1285,6 +1313,147 @@ export function DraftGuideWorkspace({
           </div>
 
           <form onSubmit={handleCardLaunchSubmit} className="p-3.5 space-y-3">
+            {isManual001 ? (
+              <div data-testid="intake-001-panel" className="space-y-3.5">
+                {/* Auto-populated read-only system fields */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-3 border-b border-t-border/70">
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-t-muted">被诉客户（自动带出）</div>
+                    <div className="mt-0.5 text-xs font-semibold text-t-text truncate">
+                      {draft.autoIntakeMeta?.debtorName || '苏州华泰机电有限公司'}
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-t-muted">合同履行地（只读）</div>
+                    <div className="mt-0.5 text-xs font-medium text-t-text truncate">
+                      {draft.autoIntakeMeta?.fulfillmentCity || '苏州'}
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-t-muted">归属门店（只读）</div>
+                    <div className="mt-0.5 text-xs font-medium text-t-text truncate">
+                      {draft.autoIntakeMeta?.storeName || '华东苏州高新店'}
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-t-muted">减免后欠款合计（自动汇总）</div>
+                    <div className="mt-0.5 text-xs font-semibold font-mono tabular-nums text-t-accent">
+                      ¥{mergedDeductedArrears.toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Manual input 1: 发起原因 */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="intake-001-reason"
+                      className="text-[11px] font-medium text-t-text-2"
+                    >
+                      手填项 1 · 发起原因 <span className="text-t-danger">*</span>
+                    </label>
+                    <span className="text-[11px] text-t-muted">
+                      状态：{LITIGATION_PENDING_CONFIG.reasonOptions001.status}
+                    </span>
+                  </div>
+                  <CustomSelect
+                    id="intake-001-reason"
+                    ariaLabel="001 发起原因"
+                    value={
+                      draft.reason001 || LITIGATION_PENDING_CONFIG.reasonOptions001.options[0]
+                    }
+                    options={LITIGATION_PENDING_CONFIG.reasonOptions001.options}
+                    onChange={(val) =>
+                      onUpdateDraft((prev) => ({
+                        ...prev,
+                        reason001: val,
+                        formData: { ...prev.formData, reason001: val },
+                      }))
+                    }
+                  />
+                </div>
+
+                {/* Manual input 2: 合并欠款合同 */}
+                <div className="space-y-2 pt-2.5 border-t border-t-border/70">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-t-text-2">
+                      手填项 2 · 勾选合并欠款合同（一单多合同） <span className="text-t-danger">*</span>
+                    </span>
+                    <span className="text-[11px] font-mono tabular-nums text-t-muted">
+                      已选 {selectedContracts.length}/{(draft.candidateContracts ?? []).length} 份
+                    </span>
+                  </div>
+                  <div className="divide-y divide-t-border/70 border border-t-border rounded-lg overflow-hidden bg-t-subtle/40">
+                    {(draft.candidateContracts ?? []).map((contract) => {
+                      const checked = (draft.selectedContractCodes ?? []).includes(
+                        contract.contractCode
+                      );
+                      return (
+                        <label
+                          key={contract.contractCode}
+                          className="flex items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-t-elevated/60 transition-colors cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              data-testid={`contract-merge-${contract.contractCode}`}
+                              checked={checked}
+                              onChange={() => {
+                                onUpdateDraft((prev) => {
+                                  const current = new Set(prev.selectedContractCodes ?? []);
+                                  if (current.has(contract.contractCode)) {
+                                    current.delete(contract.contractCode);
+                                  } else {
+                                    current.add(contract.contractCode);
+                                  }
+                                  const nextCodes = Array.from(current);
+                                  return {
+                                    ...prev,
+                                    selectedContractCodes: nextCodes,
+                                    formData: {
+                                      ...prev.formData,
+                                      contractCodes: nextCodes.join('、'),
+                                    },
+                                  };
+                                });
+                              }}
+                              className="w-3.5 h-3.5 accent-t-accent cursor-pointer shrink-0"
+                            />
+                            <span className="font-mono text-t-text font-medium shrink-0">
+                              {contract.contractCode}
+                            </span>
+                            <span className="text-[11px] text-t-muted truncate">
+                              签署 {contract.signedDate}
+                              {contract.lastExitSignedDate
+                                ? ` · 退场 ${contract.lastExitSignedDate}`
+                                : ''}
+                            </span>
+                          </span>
+                          <span className="font-mono tabular-nums font-semibold text-t-text shrink-0">
+                            ¥{contract.deductedArrears.toLocaleString()}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {previewTriage && (
+                    <div className="text-[11px] text-t-text-2 leading-relaxed">
+                      <span className="font-medium text-t-text">下游分流预检：</span>
+                      <span>{previewTriage.reason}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* 001 rule: hide file upload inputs */}
+                <div
+                  data-testid="intake-001-no-upload-note"
+                  className="pt-2 border-t border-t-border/70 text-[11px] text-t-muted"
+                >
+                  001 发起页已隐藏附件上传入口（避免业务误传）；证据材料由律所在 006 自取或经 007/008 结构化补件。
+                </div>
+              </div>
+            ) : (
+              <>
             {/* Title & Priority */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="sm:col-span-2 space-y-1">
@@ -1546,6 +1715,10 @@ export function DraftGuideWorkspace({
               );
             })()}
 
+            {/* Close non-001 wrapper */}
+            </>
+            )}
+
             <div className="pt-3 border-t border-t-border/70 flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -1557,7 +1730,12 @@ export function DraftGuideWorkspace({
               </button>
               <button
                 type="submit"
-                disabled={launching || sending || uploadingCardFiles.length > 0}
+                disabled={
+                  launching ||
+                  sending ||
+                  uploadingCardFiles.length > 0 ||
+                  (isManual001 && selectedContracts.length === 0)
+                }
                 className="px-3.5 py-1.5 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-md transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
               >
                 {launching || uploadingCardFiles.length > 0 ? (
@@ -1566,7 +1744,11 @@ export function DraftGuideWorkspace({
                   <Check className="w-3.5 h-3.5" />
                 )}
                 <span>
-                  {uploadingCardFiles.length > 0 ? '上传材料中...' : '确认发起正式流程'}
+                  {uploadingCardFiles.length > 0
+                    ? '上传材料中...'
+                    : isManual001
+                    ? `${entryTrackLabel}并送 002 审批`
+                    : '确认发起正式流程'}
                 </span>
               </button>
             </div>
