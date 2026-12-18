@@ -12,6 +12,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  FileWarning,
   Info,
   Loader2,
   MessageSquareShare,
@@ -66,6 +67,7 @@ import { ChatComposer } from './ChatComposer';
 import { CustomSelect } from './CustomSelect';
 import { FileTypeIcon } from './FileTypeIcon';
 import { FormattedText, type TextAnchorTarget } from './FormattedText';
+import { GlobalExceptionDrawer } from './GlobalExceptionDrawer';
 import { LitigationNodeGatePanel } from './LitigationNodeGatePanel';
 import { OverlayScrollArea } from './OverlayScrollArea';
 import { usePopoverPresence } from '../hooks/usePopoverPresence';
@@ -95,16 +97,41 @@ function hasLitigationGateStep(steps: WorkflowStep[]): boolean {
       tag.startsWith('009') ||
       tag.startsWith('010') ||
       tag.startsWith('011') ||
+      tag.startsWith('012') ||
       tag.startsWith('013') ||
+      tag.startsWith('014') ||
+      tag.startsWith('015') ||
+      tag.startsWith('016') ||
+      tag.startsWith('017') ||
+      tag.startsWith('018') ||
+      tag.startsWith('019') ||
+      tag.startsWith('020') ||
+      tag.startsWith('023') ||
+      tag.startsWith('024') ||
+      tag.startsWith('025') ||
       tag.startsWith('028') ||
       tag.startsWith('029') ||
+      tag.startsWith('030') ||
+      tag.startsWith('032') ||
       title.includes('确认案件需求') ||
       title.includes('补充资料') ||
       title.includes('补充对应资料') ||
       title.includes('用印') ||
       title.includes('发起立案申请') ||
       title.includes('审核案件申请') ||
-      title.includes('传票')
+      title.includes('缴费') ||
+      title.includes('垫缴') ||
+      title.includes('传票') ||
+      title.includes('判决') ||
+      title.includes('调解') ||
+      title.includes('开庭') ||
+      title.includes('回款') ||
+      title.includes('领款') ||
+      title.includes('核销') ||
+      title.includes('终本') ||
+      title.includes('结案') ||
+      title.includes('营收') ||
+      title.includes('调账')
     );
   });
 }
@@ -220,17 +247,21 @@ function ProgressiveAgentText({
     setVisibleCount(0);
     const stepSize = Math.max(3, Math.ceil(text.length / 26));
     const timer = typeof window !== 'undefined' ? window.setInterval(() => {
+      if (typeof window === 'undefined') {
+        clearInterval(timer);
+        return;
+      }
       setVisibleCount((prev) => {
         const next = prev + stepSize;
         if (next >= text.length) {
-          if (typeof window !== 'undefined') window.clearInterval(timer);
+          clearInterval(timer);
           return text.length;
         }
         return next;
       });
     }, 18) : undefined;
     return () => {
-      if (timer && typeof window !== 'undefined') window.clearInterval(timer);
+      if (timer !== undefined) clearInterval(timer);
     };
   }, [text, animate]);
 
@@ -282,12 +313,16 @@ export function SuperAgentWorkspace({
   const [input, setInput] = useState('');
   const [showLogs, setShowLogs] = useState(false);
   const logsPopover = usePopoverPresence(showLogs);
+  const [showExceptionDrawer, setShowExceptionDrawer] = useState(false);
+  const exceptionPopover = usePopoverPresence(showExceptionDrawer);
   const [logQuery, setLogQuery] = useState('');
   const [showSimulationBar, setShowSimulationBar] = useState(false);
   const [animatedMsgIds, setAnimatedMsgIds] = useState<Set<string>>(new Set());
   const [anchorPulseActive, setAnchorPulseActive] = useState(false);
   const [autoSimulating, setAutoSimulating] = useState(false);
   const [hoveredSpeakerRole, setHoveredSpeakerRole] = useState<WorkbenchRole | null>(null);
+  const [dismissedAnomalyKeys, setDismissedAnomalyKeys] = useState<Record<string, boolean>>({});
+  const [dismissedExceptionKeys, setDismissedExceptionKeys] = useState<Record<string, boolean>>({});
   const logsPopoverRef = useRef<HTMLDivElement>(null);
 
   // Inline Executor Card state
@@ -389,18 +424,23 @@ export function SuperAgentWorkspace({
     setApproverPanelMode(null);
     setSignerName('');
     setShowLogs(false);
+    setShowExceptionDrawer(false);
     setLogQuery('');
   }, [workflow.id, workflow.h5Fields, workflow.h5SubmittedData]);
 
   useEffect(() => {
-    if (!showLogs) return;
+    if (!showLogs && !showExceptionDrawer) return;
     const handlePointerDown = (e: MouseEvent) => {
       if (logsPopoverRef.current && !logsPopoverRef.current.contains(e.target as Node)) {
         setShowLogs(false);
+        setShowExceptionDrawer(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowLogs(false);
+      if (e.key === 'Escape') {
+        setShowLogs(false);
+        setShowExceptionDrawer(false);
+      }
     };
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
@@ -408,7 +448,7 @@ export function SuperAgentWorkspace({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showLogs]);
+  }, [showLogs, showExceptionDrawer]);
 
   useEffect(() => {
     if (lastWorkflowIdRef.current !== workflow.id) {
@@ -1133,7 +1173,7 @@ export function SuperAgentWorkspace({
       <div
         className={`w-full animate-panel-enter ${
           standalone
-            ? `overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)] transition-all duration-300 ${
+            ? `overflow-hidden max-w-[min(96%,660px)] @[720px]/chat:max-w-[min(92%,880px)] rounded-2xl border bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)] transition-all duration-300 ${
                 anchorPulseActive && guidedAnchor?.mode !== 'ask'
                   ? 'border-t-accent ring-2 ring-t-accent/35'
                   : 'border-t-border-strong/70'
@@ -1492,7 +1532,7 @@ export function SuperAgentWorkspace({
         data-testid={isStore002 ? 'approver-002-minimal-card' : undefined}
         className={`w-full animate-panel-enter ${
           standalone
-            ? `overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)] transition-all duration-300 ${
+            ? `overflow-hidden max-w-[min(96%,660px)] @[720px]/chat:max-w-[min(92%,880px)] rounded-2xl border bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)] transition-all duration-300 ${
                 anchorPulseActive && guidedAnchor?.mode !== 'ask'
                   ? 'border-t-accent ring-2 ring-t-accent/35'
                   : 'border-t-border-strong/70'
@@ -1955,7 +1995,7 @@ export function SuperAgentWorkspace({
       <div
         className={`w-full animate-panel-enter ${
           standalone
-            ? `overflow-hidden max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)] transition-all duration-300 ${
+            ? `overflow-hidden max-w-[min(96%,660px)] @[720px]/chat:max-w-[min(92%,880px)] rounded-2xl border bg-t-surface shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.32)] transition-all duration-300 ${
                 anchorPulseActive && guidedAnchor?.mode !== 'ask'
                   ? 'border-t-accent ring-2 ring-t-accent/35'
                   : 'border-t-border-strong/70'
@@ -2235,7 +2275,10 @@ export function SuperAgentWorkspace({
                     type="button"
                     aria-expanded={showLogs}
                     aria-haspopup="dialog"
-                    onClick={() => setShowLogs((prev) => !prev)}
+                    onClick={() => {
+                      setShowExceptionDrawer(false);
+                      setShowLogs((prev) => !prev);
+                    }}
                     className={`icon-anim-btn icon-anim-logs inline-flex items-center gap-1.5 h-full px-2 text-[11px] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       showLogs
                         ? 'bg-t-elevated text-t-text font-semibold'
@@ -2299,48 +2342,146 @@ export function SuperAgentWorkspace({
                   <span className="leading-none">AI 研判</span>
                 </button>
               )}
+              {onExecuteLitigationAction && (
+                <button
+                  type="button"
+                  data-testid="open-global-exception-drawer"
+                  aria-expanded={showExceptionDrawer}
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setShowLogs(false);
+                    setShowExceptionDrawer((prev) => !prev);
+                  }}
+                  title="撤诉 / 随时回款 / 111 报销退费 / 009 多场景用印（任意节点随时触发）"
+                  className={`inline-flex items-center gap-1 h-7 px-2 text-[11px] rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    showExceptionDrawer
+                      ? 'bg-t-warn-soft border-t-warn text-t-warn font-semibold'
+                      : 'bg-t-surface border-t-border-strong/75 text-t-text-2 hover:text-t-text hover:bg-t-subtle/85 font-medium'
+                  }`}
+                >
+                  <FileWarning className="w-3.5 h-3.5 shrink-0 text-t-warn" />
+                  <span>全局例外</span>
+                  {(workflow.globalExceptions?.length ?? 0) > 0 && (
+                    <span className="font-mono text-[10.5px] tabular-nums text-t-warn">
+                      {workflow.globalExceptions?.length}
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
           </div>
 
           {workflow.anomaly?.active &&
             (role === 'manager' || isStepVisibleForRole(currentStation, role, workflow)) && (() => {
+              const anomalyKey = `${workflow.id}:${workflow.anomaly.title}`;
+              if (dismissedAnomalyKeys[anomalyKey]) return null;
               const isCritical = workflow.anomaly.severity === 'critical';
               const alertTone = isCritical ? 'var(--t-danger)' : 'var(--t-warn)';
               return (
-                <button
-                  type="button"
-                  onClick={() => onFocusStep?.(currentStation.id)}
+                <div
+                  data-testid="workspace-anomaly-banner"
                   style={{
                     backgroundColor: `color-mix(in srgb, ${alertTone} 6.5%, var(--t-surface))`,
                     borderColor: `color-mix(in srgb, ${alertTone} 26%, var(--t-border))`,
                   }}
-                  className="group/alert w-full text-left px-2.5 py-1 rounded-md border flex items-center justify-between gap-2.5 text-xs transition-all hover:brightness-[0.985] dark:hover:brightness-110 cursor-pointer"
+                  className="w-full px-2.5 py-1 rounded-md border flex items-center gap-2 text-xs transition-all"
                 >
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <AlertTriangle
-                      className="w-3.5 h-3.5 shrink-0"
-                      style={{ color: alertTone }}
-                    />
-                    <span className="min-w-0 truncate text-[11px] leading-tight">
-                      <span
-                        className="font-semibold"
+                  <button
+                    type="button"
+                    onClick={() => onFocusStep?.(currentStation.id)}
+                    className="group/alert flex-1 min-w-0 text-left flex items-center justify-between gap-2.5 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <AlertTriangle
+                        className="w-3.5 h-3.5 shrink-0"
                         style={{ color: alertTone }}
-                      >
-                        {isCritical ? '阻断告警：' : '风险提示：'}
-                      </span>
-                      <span className="font-medium text-t-text">
-                        {workflow.anomaly.title}
+                      />
+                      <span className="min-w-0 truncate text-[11px] leading-tight">
+                        <span
+                          className="font-semibold"
+                          style={{ color: alertTone }}
+                        >
+                          {isCritical ? '阻断告警：' : '风险提示：'}
+                        </span>
+                        <span className="font-medium text-t-text">
+                          {workflow.anomaly.title}
+                        </span>
                       </span>
                     </span>
-                  </span>
+                    <span
+                      className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold opacity-80 group-hover/alert:opacity-100 transition-opacity shrink-0 whitespace-nowrap"
+                      style={{ color: alertTone }}
+                    >
+                      <span>定位节点</span>
+                      <ArrowUpRight className="w-3 h-3 shrink-0 transition-transform duration-150 group-hover/alert:translate-x-0.5 group-hover/alert:-translate-y-0.5" />
+                    </span>
+                  </button>
                   <span
-                    className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold opacity-80 group-hover/alert:opacity-100 transition-opacity shrink-0 whitespace-nowrap"
-                    style={{ color: alertTone }}
+                    aria-hidden="true"
+                    className="w-px h-3 shrink-0 opacity-25"
+                    style={{ backgroundColor: alertTone }}
+                  />
+                  <button
+                    type="button"
+                    data-testid="dismiss-anomaly-banner"
+                    aria-label="关闭风险提示"
+                    title="关闭提示"
+                    onClick={() =>
+                      setDismissedAnomalyKeys((prev) => ({ ...prev, [anomalyKey]: true }))
+                    }
+                    className="icon-anim-btn icon-anim-close w-5 h-5 -mr-1 rounded inline-flex items-center justify-center text-t-muted hover:text-t-text hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors shrink-0 cursor-pointer"
                   >
-                    <span>定位节点</span>
-                    <ArrowUpRight className="w-3 h-3 shrink-0 transition-transform duration-150 group-hover/alert:translate-x-0.5 group-hover/alert:-translate-y-0.5" />
-                  </span>
-                </button>
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })()}
+
+          {onExecuteLitigationAction &&
+            (workflow.globalExceptions?.length ?? 0) > 0 &&
+            (() => {
+              const latest = workflow.globalExceptions![0];
+              const exceptionKey = `${workflow.id}:${latest.id}:${workflow.globalExceptions!.length}`;
+              if (dismissedExceptionKeys[exceptionKey]) return null;
+              return (
+                <div className="w-full px-2.5 py-1 rounded-md border border-t-warn/30 bg-t-warn-soft/55 hover:bg-t-warn-soft/75 flex items-center gap-2 text-[11px] transition-colors">
+                  <button
+                    type="button"
+                    data-testid="workspace-global-exception-banner"
+                    onClick={() => {
+                      setShowLogs(false);
+                      setShowExceptionDrawer(true);
+                    }}
+                    className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0 truncate">
+                      <FileWarning className="w-3.5 h-3.5 text-t-warn shrink-0" />
+                      <span className="font-semibold text-t-warn shrink-0">
+                        {latest.actorName} 本人已提交：
+                      </span>
+                      <span className="font-medium text-t-text truncate">{latest.summary}</span>
+                      <span className="text-t-muted shrink-0 hidden sm:inline">
+                        · Agent 已校验留痕（共 {workflow.globalExceptions!.length} 条）
+                      </span>
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-t-warn shrink-0 whitespace-nowrap">
+                      查看详情 →
+                    </span>
+                  </button>
+                  <span aria-hidden="true" className="w-px h-3 bg-t-warn/25 shrink-0" />
+                  <button
+                    type="button"
+                    data-testid="dismiss-global-exception-banner"
+                    aria-label="关闭全局例外提示"
+                    title="关闭提示"
+                    onClick={() =>
+                      setDismissedExceptionKeys((prev) => ({ ...prev, [exceptionKey]: true }))
+                    }
+                    className="icon-anim-btn icon-anim-close w-5 h-5 -mr-1 rounded inline-flex items-center justify-center text-t-muted hover:text-t-text hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors shrink-0 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
               );
             })()}
         </div>
@@ -2448,6 +2589,18 @@ export function SuperAgentWorkspace({
               </div>
             );
           })()}
+
+        {/* Anchored Global Exception Drawer (any stage insert: withdraw / ad-hoc repayment / 111 refund / 009 seal) */}
+        {exceptionPopover.shouldRender && onExecuteLitigationAction && (
+          <GlobalExceptionDrawer
+            workflow={workflow}
+            currentStep={currentStation}
+            stateAttr={exceptionPopover.stateAttr}
+            animClass={exceptionPopover.animClass}
+            onClose={() => setShowExceptionDrawer(false)}
+            onExecuteLitigationAction={onExecuteLitigationAction}
+          />
+        )}
       </div>
 
       {/* Collapsible 0 → N Step Simulation Strip (opened from header toggle or while running) */}
@@ -3216,7 +3369,7 @@ export function SuperAgentWorkspace({
         {isGuidedHistoricalOrPending && guidedStep && (
           <div className="pl-[42px] flex flex-col items-start animate-message-enter">
             <div
-              className={`max-w-[min(95%,600px)] @[720px]/chat:max-w-[880px] w-full rounded-lg px-3.5 py-2.5 bg-t-surface border transition-all duration-300 space-y-2 ${
+              className={`max-w-[min(96%,660px)] @[720px]/chat:max-w-[min(92%,880px)] w-full rounded-lg px-3.5 py-2.5 bg-t-surface border transition-all duration-300 space-y-2 ${
                 anchorPulseActive
                   ? 'border-t-accent ring-2 ring-t-accent/25'
                   : 'border-t-border-strong'

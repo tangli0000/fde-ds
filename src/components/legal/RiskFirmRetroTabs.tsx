@@ -195,220 +195,154 @@ function FirmQuadrantSvg({
 }) {
   const scored = firms.filter((f) => Boolean(f.scoring));
   const maxAmount = Math.max(1, ...scored.map((f) => f.amount));
-  const padL = 34;
-  const padR = 16;
-  const padT = 16;
-  const padB = 26;
-  const w = 440;
-  const h = 276;
-  const plotW = w - padL - padR;
-  const plotH = h - padT - padB;
-  const toX = (load: number) => padL + (Math.max(0, Math.min(100, load)) / 100) * plotW;
-  const toY = (eff: number) => padT + (1 - Math.max(0, Math.min(100, eff)) / 100) * plotH;
-  const midX = toX(50);
-  const midY = toY(50);
 
   return (
-    <div className="w-full select-none">
-      <svg
-        viewBox={`0 0 ${w} ${h}`}
-        className="w-full h-auto overflow-visible"
-        aria-label="律所负荷与效果四象限图"
-      >
-        {/* Crisp surface frame */}
-        <rect
-          x={padL}
-          y={padT}
-          width={plotW}
-          height={plotH}
-          fill="var(--t-subtle)"
-          fillOpacity="0.35"
-          stroke="var(--t-border)"
-          strokeWidth="1"
-          rx="6"
-        />
+    <div className="w-full select-none" aria-label="律所负荷与效果四象限图">
+      <div className="flex items-stretch gap-2">
+        {/* Y-axis ticks (true 10px DOM pixels, never scaled by viewport) */}
+        <div className="w-6 shrink-0 flex flex-col justify-between py-0.5 text-right text-[10px] font-mono tabular-nums text-t-muted leading-none">
+          <span>100</span>
+          <span>50</span>
+          <span>0</span>
+        </div>
 
-        {/* Ultra-light focal quadrant washes (top-right core & bottom-right alert only) */}
-        <rect
-          x={midX}
-          y={padT}
-          width={padL + plotW - midX}
-          height={midY - padT}
-          fill="var(--t-ok)"
-          fillOpacity="0.038"
-        />
-        <rect
-          x={midX}
-          y={midY}
-          width={padL + plotW - midX}
-          height={padT + plotH - midY}
-          fill="var(--t-danger)"
-          fillOpacity="0.038"
-        />
+        {/* Responsive Quadrant Plot */}
+        <div className="relative flex-1 h-[244px] rounded-md border border-t-border bg-t-subtle/35 overflow-hidden">
+          {/* Non-text SVG layer for quadrant washes & crisp 1px gridlines */}
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+          >
+            <rect x="50" y="0" width="50" height="50" fill="var(--t-ok)" fillOpacity="0.045" />
+            <rect x="50" y="50" width="50" height="50" fill="var(--t-danger)" fillOpacity="0.045" />
 
-        {/* Minor 25 / 75 hairline reference grid */}
-        {[25, 75].map((tick) => (
-          <g key={tick} opacity="0.45">
+            {[25, 75].map((tick) => (
+              <g key={tick} opacity="0.45">
+                <line
+                  x1={tick}
+                  y1={0}
+                  x2={tick}
+                  y2={100}
+                  stroke="var(--t-border)"
+                  strokeDasharray="2 3"
+                  strokeWidth="1"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <line
+                  x1={0}
+                  y1={tick}
+                  x2={100}
+                  y2={tick}
+                  stroke="var(--t-border)"
+                  strokeDasharray="2 3"
+                  strokeWidth="1"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </g>
+            ))}
+
+            {/* 50/50 Threshold Crosshairs */}
             <line
-              x1={toX(tick)}
-              y1={padT}
-              x2={toX(tick)}
-              y2={padT + plotH}
-              stroke="var(--t-border)"
-              strokeDasharray="2 3"
-              strokeWidth="0.75"
+              x1="50"
+              y1="0"
+              x2="50"
+              y2="100"
+              stroke="var(--t-border-strong)"
+              strokeDasharray="3 3"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
             />
             <line
-              x1={padL}
-              y1={toY(tick)}
-              x2={padL + plotW}
-              y2={toY(tick)}
-              stroke="var(--t-border)"
-              strokeDasharray="2 3"
-              strokeWidth="0.75"
+              x1="0"
+              y1="50"
+              x2="100"
+              y2="50"
+              stroke="var(--t-border-strong)"
+              strokeDasharray="3 3"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
             />
-          </g>
-        ))}
+          </svg>
 
-        {/* 50/50 Threshold crosshairs */}
-        <line
-          x1={midX}
-          y1={padT}
-          x2={midX}
-          y2={padT + plotH}
-          stroke="var(--t-border-strong)"
-          strokeDasharray="3 3"
-          strokeWidth="1"
-        />
-        <line
-          x1={padL}
-          y1={midY}
-          x2={padL + plotW}
-          y2={midY}
-          stroke="var(--t-border-strong)"
-          strokeDasharray="3 3"
-          strokeWidth="1"
-        />
+          {/* True-scale 10.5px Quadrant Corner Labels */}
+          <span className="pointer-events-none absolute top-2 left-2.5 text-[10.5px] font-semibold text-t-accent/80 leading-none">
+            高效空闲 · 可加派
+          </span>
+          <span className="pointer-events-none absolute top-2 right-2.5 text-[10.5px] font-semibold text-t-ok/85 leading-none">
+            核心主力 · 保持
+          </span>
+          <span className="pointer-events-none absolute bottom-2 left-2.5 text-[10.5px] font-semibold text-t-warn/85 leading-none">
+            低效待观察
+          </span>
+          <span className="pointer-events-none absolute bottom-2 right-2.5 text-[10.5px] font-semibold text-t-danger/85 leading-none">
+            高负荷低效 · 暂停新增
+          </span>
 
-        {/* Restrained 10px quadrant labels */}
-        <text
-          x={padL + 10}
-          y={padT + 16}
-          fontSize="10"
-          fontWeight="600"
-          fill="var(--t-accent)"
-          opacity="0.78"
-        >
-          高效空闲 · 可加派
-        </text>
-        <text
-          x={padL + plotW - 10}
-          y={padT + 16}
-          textAnchor="end"
-          fontSize="10"
-          fontWeight="600"
-          fill="var(--t-ok)"
-          opacity="0.85"
-        >
-          核心主力 · 保持
-        </text>
-        <text
-          x={padL + 10}
-          y={padT + plotH - 9}
-          fontSize="10"
-          fontWeight="600"
-          fill="var(--t-warn)"
-          opacity="0.82"
-        >
-          低效待观察
-        </text>
-        <text
-          x={padL + plotW - 10}
-          y={padT + plotH - 9}
-          textAnchor="end"
-          fontSize="10"
-          fontWeight="600"
-          fill="var(--t-danger)"
-          opacity="0.85"
-        >
-          高负荷低效 · 暂停新增
-        </text>
+          {/* Interactive Firm Scatter Markers */}
+          {scored.map((firm) => {
+            const s = firm.scoring!;
+            const leftPct = Math.max(4, Math.min(96, s.loadScore));
+            const bottomPct = Math.max(6, Math.min(94, s.effectScore));
+            const active = hoveredFirm === firm.name;
+            const dimmed = hoveredFirm !== null && !active;
+            const color = toneColor(QUADRANT_TONE[s.quadrant]);
+            const shortName = firm.name.replace("律师事务所", "");
+            const sizeBoost = Math.sqrt(firm.amount / maxAmount) * 2.5;
+            const corePx = Math.round((active ? 10 : 8) + sizeBoost);
+            const haloPx = corePx + (active ? 12 : 8);
+            const preferLeft =
+              s.loadScore >= 82 || (s.loadScore >= 36 && s.loadScore < 50);
 
-        {/* Axis labels (10px crisp 1:1 scale) */}
-        <text
-          x={padL + plotW / 2}
-          y={h - 6}
-          textAnchor="middle"
-          fontSize="10"
-          fill="var(--t-muted)"
-        >
-          负荷分（积压60% + 份额40% · 分界 50）
-        </text>
-        <text x={padL - 7} y={padT + 5} textAnchor="end" fontSize="10" fill="var(--t-muted)">
-          100
-        </text>
-        <text x={padL - 7} y={midY + 3} textAnchor="end" fontSize="10" fill="var(--t-muted)">
-          50
-        </text>
-        <text x={padL - 7} y={padT + plotH} textAnchor="end" fontSize="10" fill="var(--t-muted)">
-          0
-        </text>
-
-        {/* Firm scatter markers with concentric halo & crosshair-safe labels */}
-        {scored.map((firm) => {
-          const s = firm.scoring!;
-          const cx = toX(s.loadScore);
-          const cy = toY(s.effectScore);
-          const active = hoveredFirm === firm.name;
-          const dimmed = hoveredFirm !== null && !active;
-          const color = toneColor(QUADRANT_TONE[s.quadrant]);
-          const shortName = firm.name.replace("律师事务所", "");
-          const sizeBoost = Math.sqrt(firm.amount / maxAmount) * 1.8;
-          const coreR = (active ? 5.2 : 4) + sizeBoost * 0.5;
-          const haloR = coreR + (active ? 6.5 : 4);
-          // Keep labels inside their respective quadrant away from the 50% crosshair
-          const preferLeft =
-            s.loadScore >= 84 || (s.loadScore >= 36 && s.loadScore < 50);
-          const labelAnchor = preferLeft ? "end" : "start";
-          const labelDx = preferLeft ? -(coreR + 5) : coreR + 5;
-          return (
-            <g
-              key={firm.name}
-              className="cursor-pointer"
-              style={{ opacity: dimmed ? 0.35 : 1, transition: "opacity 160ms ease" }}
-              onMouseEnter={() => onHoverFirm(firm.name)}
-              onMouseLeave={() => onHoverFirm(null)}
-            >
-              <circle
-                cx={cx}
-                cy={cy}
-                r={haloR}
-                fill={color}
-                fillOpacity={active ? 0.18 : 0.09}
-                style={{ transition: "r 160ms ease, fill-opacity 160ms ease" }}
-              />
-              <circle
-                cx={cx}
-                cy={cy}
-                r={coreR}
-                fill={color}
-                stroke="var(--t-surface)"
-                strokeWidth="1.6"
-              />
-              <text
-                x={cx + labelDx}
-                y={cy + 3.5}
-                textAnchor={labelAnchor}
-                fontSize="10.5"
-                fontWeight={active ? "700" : "600"}
-                fill={active ? "var(--t-text)" : "var(--t-text-2)"}
+            return (
+              <div
+                key={firm.name}
+                onMouseEnter={() => onHoverFirm(firm.name)}
+                onMouseLeave={() => onHoverFirm(null)}
+                style={{
+                  left: `${leftPct}%`,
+                  bottom: `${bottomPct}%`,
+                  opacity: dimmed ? 0.35 : 1,
+                }}
+                className="absolute -translate-x-1/2 translate-y-1/2 cursor-pointer transition-opacity duration-150"
               >
-                {shortName}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: `${haloPx}px`,
+                    height: `${haloPx}px`,
+                    backgroundColor: color,
+                    opacity: active ? 0.2 : 0.11,
+                  }}
+                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-150"
+                />
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: `${corePx}px`,
+                    height: `${corePx}px`,
+                    backgroundColor: color,
+                  }}
+                  className="relative block rounded-full ring-2 ring-t-surface transition-all duration-150"
+                />
+                <span
+                  className={`pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] leading-none transition-colors ${
+                    preferLeft ? "right-full mr-2" : "left-full ml-2"
+                  } ${active ? "font-bold text-t-text" : "font-semibold text-t-text-2"}`}
+                >
+                  {shortName}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* X-axis Caption */}
+      <div className="pl-8 mt-1.5 text-center text-[10.5px] text-t-muted">
+        负荷分（积压60% + 份额40% · 分界 50）
+      </div>
     </div>
   );
 }
@@ -426,19 +360,9 @@ function FirmEffectDecompositionSvg({
     .filter((f) => Boolean(f.scoring))
     .sort((a, b) => (b.scoring?.effectScore ?? 0) - (a.scoring?.effectScore ?? 0));
 
-  const w = 560;
-  const padL = 76;
-  const padR = 54;
-  const padT = 18;
-  const rowH = 26;
-  const barH = 11;
-  const h = padT + Math.max(1, sorted.length) * rowH + 8;
-  const plotW = w - padL - padR;
-  const toX = (val: number) => padL + (Math.max(0, Math.min(100, val)) / 100) * plotW;
-
   return (
-    <div className="w-full select-none">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 text-[10.5px] text-t-muted">
+    <div className="w-full select-none" aria-label="律所四维加权效果分拆解图">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-[10.5px] text-t-muted">
         <span className="font-mono tabular-nums">加权效果拆解（按得分排序 · 及格分界 50）</span>
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1">
@@ -459,53 +383,58 @@ function FirmEffectDecompositionSvg({
         </div>
       </div>
 
-      <svg
-        viewBox={`0 0 ${w} ${h}`}
-        className="w-full h-auto overflow-visible"
-        aria-label="律所四维加权效果分拆解图"
-      >
-        {/* Calibrated vertical scale ticks */}
-        {[0, 25, 50, 75, 100].map((tick) => {
-          const x = toX(tick);
-          const isPass = tick === 50;
-          return (
-            <g key={tick}>
-              <line
-                x1={x}
-                y1={padT - 2}
-                x2={x}
-                y2={h - 6}
-                stroke={isPass ? "var(--t-border-strong)" : "var(--t-border)"}
-                strokeWidth={isPass ? "1.1" : "0.75"}
-                strokeDasharray={isPass ? "3 3" : "2 3"}
-                opacity={isPass ? 0.95 : 0.6}
-              />
-              <text
-                x={x}
-                y={10}
-                textAnchor="middle"
-                fontSize="9.5"
-                fontWeight={isPass ? "600" : "400"}
-                fill={isPass ? "var(--t-text-2)" : "var(--t-muted)"}
-              >
-                {isPass ? "50 分界" : tick}
-              </text>
-            </g>
-          );
-        })}
+      {/* Scale Header Row (true 10px DOM pixels aligned directly over bar track) */}
+      <div className="grid grid-cols-[84px_1fr_54px] items-center gap-2.5 px-1.5 mb-1">
+        <span />
+        <div className="relative h-4 text-[10px] font-mono tabular-nums text-t-muted">
+          <span className="absolute left-0 top-0 leading-none">0</span>
+          <span className="absolute left-[25%] -translate-x-1/2 top-0 leading-none">25</span>
+          <span className="absolute left-[50%] -translate-x-1/2 top-0 leading-none font-semibold text-t-text-2 whitespace-nowrap">
+            50 分界
+          </span>
+          <span className="absolute left-[75%] -translate-x-1/2 top-0 leading-none">75</span>
+          <span className="absolute right-0 top-0 leading-none">100</span>
+        </div>
+        <span />
+      </div>
 
-        {sorted.map((firm, idx) => {
+      {/* Decomposition Rows with Shared Vertical Reference Grid */}
+      <div className="relative space-y-1">
+        {/* Continuous vertical guide lines behind bar column */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 right-0 grid grid-cols-[84px_1fr_54px] gap-2.5 px-1.5"
+        >
+          <div />
+          <div className="relative">
+            {[0, 25, 50, 75, 100].map((tick) => {
+              const isPass = tick === 50;
+              return (
+                <span
+                  key={tick}
+                  style={{ left: `${tick}%` }}
+                  className={`absolute top-0 bottom-0 border-l border-dashed ${
+                    isPass
+                      ? "border-t-border-strong/95"
+                      : "border-t-border/65"
+                  }`}
+                />
+              );
+            })}
+          </div>
+          <div />
+        </div>
+
+        {sorted.map((firm) => {
           const s = firm.scoring!;
-          const yCenter = padT + idx * rowH + rowH / 2;
-          const barY = yCenter - barH / 2;
           const active = hoveredFirm === firm.name;
           const dimmed = hoveredFirm !== null && !active;
           const shortName = firm.name.replace("律师事务所", "");
           const pass = s.effectScore >= 50;
 
-          const outputVal = s.outputScore * s.normalizedWeights.output;
-          const effVal = (s.efficiencyScore ?? 0) * s.normalizedWeights.efficiency;
-          const riskVal = s.riskScore * s.normalizedWeights.risk;
+          const outputVal = Math.max(0, s.outputScore * s.normalizedWeights.output);
+          const effVal = Math.max(0, (s.efficiencyScore ?? 0) * s.normalizedWeights.efficiency);
+          const riskVal = Math.max(0, s.riskScore * s.normalizedWeights.risk);
 
           const segments = [
             { key: "output", val: outputVal, fill: "var(--t-accent)", op: active ? 1 : 0.88 },
@@ -513,100 +442,64 @@ function FirmEffectDecompositionSvg({
             { key: "risk", val: riskVal, fill: "var(--t-text-3)", op: active ? 0.68 : 0.48 },
           ].filter((seg) => seg.val > 0.2);
 
-          let cursorVal = 0;
-          const gapPx = 1.5;
-
           return (
-            <g
+            <div
               key={firm.name}
-              className="cursor-pointer"
-              style={{ opacity: dimmed ? 0.34 : 1, transition: "opacity 160ms ease" }}
               onMouseEnter={() => onHoverFirm(firm.name)}
               onMouseLeave={() => onHoverFirm(null)}
+              style={{ opacity: dimmed ? 0.34 : 1 }}
+              className={`relative grid grid-cols-[84px_1fr_54px] items-center gap-2.5 h-7 px-1.5 rounded-md cursor-pointer transition-all duration-150 ${
+                active ? "bg-t-elevated/75" : "hover:bg-t-subtle/60"
+              }`}
             >
-              {/* Subtle row highlight backdrop */}
-              <rect
-                x={0}
-                y={yCenter - rowH / 2 + 1}
-                width={w}
-                height={rowH - 2}
-                rx="4"
-                fill="var(--t-elevated)"
-                fillOpacity={active ? 0.72 : 0}
-                style={{ transition: "fill-opacity 150ms ease" }}
-              />
+              {/* Left Firm Label (12px semibold + 10.5px order, matching table below) */}
+              <div className="flex items-baseline justify-between gap-1 min-w-0">
+                <span
+                  className={`text-xs truncate ${
+                    active ? "font-bold text-t-text" : "font-semibold text-t-text-2"
+                  }`}
+                >
+                  {shortName}
+                </span>
+                <span className="text-[10.5px] font-mono tabular-nums text-t-muted shrink-0">
+                  {s.firstChoiceOrder}志愿
+                </span>
+              </div>
 
-              {/* Left Firm Label */}
-              <text
-                x={6}
-                y={yCenter + 3.5}
-                fontSize="11"
-                fontWeight={active ? "700" : "600"}
-                fill={active ? "var(--t-text)" : "var(--t-text-2)"}
-              >
-                {shortName}
-              </text>
-              <text
-                x={padL - 8}
-                y={yCenter + 3.5}
-                textAnchor="end"
-                fontSize="9.5"
-                fill="var(--t-muted)"
-              >
-                {s.firstChoiceOrder}志愿
-              </text>
-
-              {/* Base Track (0..100) */}
-              <rect
-                x={padL}
-                y={barY}
-                width={plotW}
-                height={barH}
-                rx="3"
-                fill="var(--t-elevated)"
-                fillOpacity="0.8"
-              />
-
-              {/* Weighted Contribution Segments */}
-              {segments.map((seg, sIdx) => {
-                const segStart = toX(cursorVal) + (sIdx > 0 ? gapPx : 0);
-                cursorVal += seg.val;
-                const segEnd = toX(cursorVal);
-                const segW = Math.max(2, segEnd - segStart);
-                return (
-                  <rect
+              {/* Stacked Contribution Bar (0..100%) */}
+              <div className="relative h-2.5 w-full rounded-[3px] bg-t-elevated/80 overflow-hidden flex items-stretch gap-[1.5px]">
+                {segments.map((seg) => (
+                  <span
                     key={seg.key}
-                    x={segStart}
-                    y={barY}
-                    width={segW}
-                    height={barH}
-                    rx="2"
-                    fill={seg.fill}
-                    fillOpacity={seg.op}
+                    style={{
+                      width: `${Math.min(100, seg.val)}%`,
+                      backgroundColor: seg.fill,
+                      opacity: seg.op,
+                    }}
+                    className="h-full rounded-[2px] transition-opacity duration-150"
                   />
-                );
-              })}
+                ))}
+              </div>
 
-              {/* Effect Score Endpoint Readout */}
-              <text
-                x={padL + plotW + 10}
-                y={yCenter + 4}
-                fontSize="12"
-                fontWeight="700"
-                fill={pass ? "var(--t-text)" : "var(--t-danger)"}
-              >
-                {s.effectScore}
-              </text>
-              <circle
-                cx={padL + plotW + 44}
-                cy={yCenter}
-                r="2.8"
-                fill={toneColor(QUADRANT_TONE[s.quadrant])}
-              />
-            </g>
+              {/* Effect Score Endpoint Readout (12px mono bold + status dot) */}
+              <div className="flex items-center justify-end gap-1.5">
+                <span
+                  className={`text-xs font-mono tabular-nums font-bold ${
+                    pass ? "text-t-text" : "text-t-danger"
+                  }`}
+                >
+                  {s.effectScore}
+                </span>
+                <span
+                  aria-hidden="true"
+                  style={{ backgroundColor: toneColor(QUADRANT_TONE[s.quadrant]) }}
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                />
+              </div>
+            </div>
           );
         })}
-      </svg>
+      </div>
     </div>
   );
 }

@@ -23,8 +23,22 @@ import {
   validateSupplementFeedback007,
 } from '../mock/litigationRules';
 import { CustomSelect } from './CustomSelect';
+import {
+  LitigationFinanceClosureTabs,
+  type P2GateTabId,
+} from './LitigationFinanceClosureTabs';
 
-type GateTabId = '005' | '007' | '009' | '010' | '011' | '013';
+type GateTabId =
+  | '005'
+  | '007'
+  | '009'
+  | '010'
+  | '011'
+  | '012'
+  | '013'
+  | '014'
+  | '020'
+  | '024';
 
 interface LitigationNodeGatePanelProps {
   workflow: WorkflowItem;
@@ -49,26 +63,75 @@ const TAB_LABELS: Record<GateTabId, string> = {
   '009': '009 用印 SLA',
   '010': '010 立案门禁',
   '011': '011 法院审核',
+  '012': '012 缴费校验',
   '013': '013 传票附件',
+  '014': '014 判决分流',
+  '020': '017-020 回款拆账',
+  '024': '023-025 结案调账',
 };
 
-function detectStepGate(step: WorkflowStep): GateTabId | null {
+function detectStepGates(step: WorkflowStep): GateTabId[] {
   const tag = step.stageTag || '';
   const title = step.title || '';
-  if (tag.startsWith('005') || title.includes('确认案件需求')) return '005';
+  const tabs: GateTabId[] = [];
+  if (tag.startsWith('005') || title.includes('确认案件需求')) tabs.push('005');
   if (
     tag.startsWith('007') ||
     tag.startsWith('008') ||
     title.includes('补充资料') ||
     title.includes('补充对应资料')
   ) {
-    return '007';
+    tabs.push('007');
   }
-  if (tag.startsWith('009') || tag.startsWith('028') || title.includes('用印')) return '009';
-  if (tag.startsWith('010') || tag.startsWith('029') || title.includes('发起立案申请')) return '010';
-  if (tag.startsWith('011') || title.includes('审核案件申请')) return '011';
-  if (tag.startsWith('013') || title.includes('传票')) return '013';
-  return null;
+  if (tag.startsWith('009') || tag.startsWith('028') || title.includes('用印')) tabs.push('009');
+  if (tag.startsWith('010') || tag.startsWith('029') || title.includes('发起立案申请')) {
+    tabs.push('010');
+  }
+  if (tag.startsWith('011') || title.includes('审核案件申请')) tabs.push('011');
+  if (
+    tag.startsWith('012') ||
+    tag.startsWith('030') ||
+    title.includes('缴费') ||
+    title.includes('垫缴')
+  ) {
+    tabs.push('012');
+  }
+  if (tag.startsWith('013') || title.includes('传票')) tabs.push('013');
+  if (
+    tag.startsWith('014') ||
+    title.includes('审理判决') ||
+    title.includes('判决') ||
+    title.includes('调解') ||
+    title.includes('开庭')
+  ) {
+    tabs.push('014');
+  }
+  if (
+    tag.startsWith('015') ||
+    tag.startsWith('016') ||
+    tag.startsWith('017') ||
+    tag.startsWith('018') ||
+    tag.startsWith('019') ||
+    tag.startsWith('020') ||
+    tag.startsWith('032') ||
+    title.includes('回款') ||
+    title.includes('领款') ||
+    title.includes('核销')
+  ) {
+    tabs.push('020');
+  }
+  if (
+    tag.startsWith('023') ||
+    tag.startsWith('024') ||
+    tag.startsWith('025') ||
+    title.includes('终本') ||
+    title.includes('结案') ||
+    title.includes('营收') ||
+    title.includes('调账')
+  ) {
+    tabs.push('024');
+  }
+  return tabs;
 }
 
 export function LitigationNodeGatePanel({
@@ -79,15 +142,16 @@ export function LitigationNodeGatePanel({
   const availableTabs = useMemo<GateTabId[]>(() => {
     const found: GateTabId[] = [];
     for (const step of workflow.steps) {
-      const g = detectStepGate(step);
-      if (g && !found.includes(g)) found.push(g);
+      for (const g of detectStepGates(step)) {
+        if (!found.includes(g)) found.push(g);
+      }
     }
     return found;
   }, [workflow.steps]);
 
   const activeStepGate = useMemo<GateTabId | null>(() => {
     if (focusedStep) {
-      const fromFocused = detectStepGate(focusedStep);
+      const fromFocused = detectStepGates(focusedStep)[0];
       if (fromFocused) return fromFocused;
     }
     const frontier = workflow.steps.find(
@@ -99,7 +163,7 @@ export function LitigationNodeGatePanel({
         s.status === 'awaiting_approval'
     );
     if (frontier) {
-      const fromFrontier = detectStepGate(frontier);
+      const fromFrontier = detectStepGates(frontier)[0];
       if (fromFrontier) return fromFrontier;
     }
     return availableTabs[0] ?? null;
@@ -203,7 +267,7 @@ export function LitigationNodeGatePanel({
     <section
       data-testid="litigation-node-gate-panel"
       aria-label="诉讼节点规则门禁"
-      className="w-full max-w-[min(94%,620px)] @[720px]/chat:max-w-[min(88%,880px)] rounded-2xl border border-t-border-strong/75 bg-t-surface overflow-hidden animate-panel-enter"
+      className="w-full max-w-[min(96%,660px)] @[720px]/chat:max-w-[min(92%,880px)] rounded-2xl border border-t-border-strong/75 bg-t-surface overflow-hidden animate-panel-enter"
     >
       {/* Header + Segmented Gate Tabs */}
       <div className="px-4 py-2.5 bg-t-subtle/70 border-b border-t-border flex flex-wrap items-center justify-between gap-2">
@@ -297,7 +361,57 @@ export function LitigationNodeGatePanel({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 pt-1">
+            <div className="pt-3 border-t border-t-border flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void runAction({
+                      action: 'dispatch_005_event',
+                      event: 'explicit_reject',
+                      fulfillmentCity,
+                      storeCity,
+                      solePrimaryOnly,
+                    })
+                  }
+                  className="h-8 px-2.5 text-xs font-medium text-t-text-2 hover:text-t-text bg-t-subtle hover:bg-t-elevated border border-t-border rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+                >
+                  明确拒接 · R7 顺延
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void runAction({
+                      action: 'dispatch_005_event',
+                      event: 'conflict_found',
+                      fulfillmentCity,
+                      storeCity,
+                      solePrimaryOnly,
+                    })
+                  }
+                  className="h-8 px-2.5 text-xs font-medium text-t-warn bg-t-warn-soft/70 hover:bg-t-warn-soft border border-t-border rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+                >
+                  发现利益冲突 · R7 顺延
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void runAction({
+                      action: 'dispatch_005_event',
+                      event: 'timeout_no_reply',
+                      fulfillmentCity,
+                      storeCity,
+                      solePrimaryOnly,
+                    })
+                  }
+                  className="h-8 px-2.5 text-xs font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+                >
+                  超时未回 · 仅提醒专员
+                </button>
+              </div>
               <button
                 type="button"
                 disabled={busy}
@@ -309,58 +423,10 @@ export function LitigationNodeGatePanel({
                     storeCity,
                   })
                 }
-                className="h-8 px-3 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="h-9 px-4 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>确认接案（无利冲）</span>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void runAction({
-                    action: 'dispatch_005_event',
-                    event: 'explicit_reject',
-                    fulfillmentCity,
-                    storeCity,
-                    solePrimaryOnly,
-                  })
-                }
-                className="h-8 px-2.5 text-xs font-medium text-t-text-2 hover:text-t-text bg-t-subtle hover:bg-t-elevated border border-t-border rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                明确拒接 · R7 顺延
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void runAction({
-                    action: 'dispatch_005_event',
-                    event: 'conflict_found',
-                    fulfillmentCity,
-                    storeCity,
-                    solePrimaryOnly,
-                  })
-                }
-                className="h-8 px-2.5 text-xs font-medium text-t-warn bg-t-warn-soft/70 hover:bg-t-warn-soft border border-t-border rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                发现利益冲突 · R7 顺延
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void runAction({
-                    action: 'dispatch_005_event',
-                    event: 'timeout_no_reply',
-                    fulfillmentCity,
-                    storeCity,
-                    solePrimaryOnly,
-                  })
-                }
-                className="h-8 px-2.5 text-xs font-medium text-t-text-2 hover:text-t-text bg-t-surface hover:bg-t-elevated border border-t-border rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                超时未回 · 仅提醒专员
               </button>
             </div>
           </div>
@@ -416,7 +482,10 @@ export function LitigationNodeGatePanel({
               </span>
             </div>
 
-            <div className="flex items-center justify-end">
+            <div className="pt-3 border-t border-t-border flex flex-wrap items-center justify-between gap-3">
+              <span className="text-[11px] text-t-muted">
+                提交后计入补件次数并通知对应责任链补齐
+              </span>
               <button
                 type="button"
                 disabled={busy}
@@ -432,7 +501,7 @@ export function LitigationNodeGatePanel({
                     detail: supplementDetail,
                   }).then(() => setSupplementDetail(''));
                 }}
-                className="h-8 px-3 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="h-9 px-4 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
               >
                 <span>登记补件工单（补件数 +1）</span>
               </button>
@@ -579,7 +648,7 @@ export function LitigationNodeGatePanel({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="pt-3 border-t border-t-border flex flex-wrap items-center justify-between gap-3">
               <span className="text-[11px] text-t-muted inline-flex items-center gap-1">
                 <Clock className="w-3 h-3 shrink-0" />
                 <span>60 天立案 SLA 自材料寄出日起算，不含申请至盖章排队时间。</span>
@@ -598,7 +667,7 @@ export function LitigationNodeGatePanel({
                     shippedDate,
                   })
                 }
-                className="h-8 px-3 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="h-9 px-4 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
               >
                 <Stamp className="w-3.5 h-3.5" />
                 <span>登记寄出日并起算 60 天 SLA</span>
@@ -664,7 +733,10 @@ export function LitigationNodeGatePanel({
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="pt-3 border-t border-t-border flex flex-wrap items-center justify-between gap-3">
+              <span className="text-[11px] text-t-muted">
+                须 5 类文书齐全且起诉金额与无减免结算单一致
+              </span>
               <button
                 type="button"
                 disabled={busy}
@@ -676,7 +748,7 @@ export function LitigationNodeGatePanel({
                     contractSettlementAmount: Number(contractSettlementAmount),
                   })
                 }
-                className="h-8 px-3 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="h-9 px-4 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
               >
                 <ShieldAlert className="w-3.5 h-3.5" />
                 <span>执行 G03/G04 门禁校验</span>
@@ -718,56 +790,60 @@ export function LitigationNodeGatePanel({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {(
-                [
-                  {
+            <div className="pt-3 border-t border-t-border flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    {
+                      outcome: 'accepted',
+                      label: '补交正式受理通知书',
+                    },
+                    {
+                      outcome: 'rejected_material',
+                      label: '资料不符(100) · 原案重提',
+                    },
+                    {
+                      outcome: 'rejected_jurisdiction',
+                      label: '管辖不符(095) · 原案关闭新建',
+                    },
+                  ] as Array<{ outcome: CourtReviewOutcome; label: string }>
+                ).map((item) => (
+                  <button
+                    key={item.outcome}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void runAction({
+                        action: 'court_review_011',
+                        outcome: item.outcome,
+                        newCourtName:
+                          item.outcome === 'rejected_jurisdiction' ? newCourtName : undefined,
+                      })
+                    }
+                    className={`h-8 px-2.5 text-xs font-medium rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors ${
+                      item.outcome === 'rejected_jurisdiction'
+                        ? 'text-t-danger bg-t-danger-soft/70 hover:bg-t-danger-soft border border-t-border'
+                        : 'text-t-text-2 hover:text-t-text bg-t-subtle hover:bg-t-elevated border border-t-border'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void runAction({
+                    action: 'court_review_011',
                     outcome: 'accepted_pending_notice',
-                    label: '网上截图 → 已建案待受理',
-                    primary: true,
-                  },
-                  {
-                    outcome: 'accepted',
-                    label: '补交正式受理通知书',
-                    primary: false,
-                  },
-                  {
-                    outcome: 'rejected_material',
-                    label: '资料不符(100) · 原案重提',
-                    primary: false,
-                  },
-                  {
-                    outcome: 'rejected_jurisdiction',
-                    label: '管辖不符(095) · 原案关闭新建',
-                    primary: false,
-                  },
-                ] as Array<{ outcome: CourtReviewOutcome; label: string; primary: boolean }>
-              ).map((item) => (
-                <button
-                  key={item.outcome}
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void runAction({
-                      action: 'court_review_011',
-                      outcome: item.outcome,
-                      screenshotName:
-                        item.outcome === 'accepted_pending_notice' ? screenshotName : undefined,
-                      newCourtName:
-                        item.outcome === 'rejected_jurisdiction' ? newCourtName : undefined,
-                    })
-                  }
-                  className={`h-8 px-2.5 text-xs rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors ${
-                    item.primary
-                      ? 'font-semibold text-white bg-t-cta hover:bg-t-cta-hover'
-                      : item.outcome === 'rejected_jurisdiction'
-                      ? 'font-medium text-t-danger bg-t-danger-soft/70 hover:bg-t-danger-soft border border-t-border'
-                      : 'font-medium text-t-text-2 hover:text-t-text bg-t-subtle hover:bg-t-elevated border border-t-border'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
+                    screenshotName,
+                  })
+                }
+                className="h-9 px-4 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+              >
+                网上截图 → 已建案待受理
+              </button>
             </div>
           </div>
         )}
@@ -778,14 +854,14 @@ export function LitigationNodeGatePanel({
               013 接收传票已定口径：传票仅以附件形式上传留存，系统不设置「手填开庭时间」字段，由律师或跟进人查阅原件。
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               <input
                 aria-label="传票附件名称"
                 type="text"
                 value={subpoenaFileName}
                 onChange={(e) => setSubpoenaFileName(e.target.value)}
                 placeholder="输入或选择法院传票附件名称"
-                className="flex-1 min-w-[200px] h-8 px-2.5 text-xs bg-t-input text-t-text border border-t-border rounded-lg focus:outline-none focus:border-t-accent"
+                className="flex-1 min-w-[200px] h-9 px-3 text-xs bg-t-input text-t-text border border-t-border rounded-lg focus:outline-none focus:border-t-accent"
               />
               <button
                 type="button"
@@ -796,7 +872,7 @@ export function LitigationNodeGatePanel({
                     attachmentName: subpoenaFileName,
                   })
                 }
-                className="h-8 px-3 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="h-9 px-4 text-xs font-semibold text-white bg-t-cta hover:bg-t-cta-hover rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>上传传票附件</span>
@@ -814,6 +890,18 @@ export function LitigationNodeGatePanel({
               </div>
             )}
           </div>
+        )}
+
+        {(currentTab === '012' ||
+          currentTab === '014' ||
+          currentTab === '020' ||
+          currentTab === '024') && (
+          <LitigationFinanceClosureTabs
+            activeTab={currentTab as P2GateTabId}
+            workflow={workflow}
+            busy={busy}
+            onRunAction={runAction}
+          />
         )}
 
         {/* Inline Rule Execution Result */}

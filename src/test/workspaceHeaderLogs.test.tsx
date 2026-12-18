@@ -138,6 +138,15 @@ describe('SuperAgentWorkspace header controls, subtle alert bar, and anchored lo
     });
     expect(onFocusStep).toHaveBeenCalledWith('step-6');
 
+    const dismissAlertBtn = container.querySelector(
+      '[data-testid="dismiss-anomaly-banner"]'
+    ) as HTMLButtonElement | null;
+    expect(dismissAlertBtn).not.toBeNull();
+    await act(async () => {
+      dismissAlertBtn?.click();
+    });
+    expect(container.querySelector('[data-testid="workspace-anomaly-banner"]')).toBeNull();
+
     // Opening Logs renders an anchored dialog with ALL 12 entries (newest first) + search box
     await act(async () => {
       buttons[1].click();

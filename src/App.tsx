@@ -91,7 +91,6 @@ const H5TaskGuide = lazy(() =>
 );
 const LegalCockpitView = lazy(() => import('./components/LegalCockpitView'));
 
-import { useVirtualWindow } from './hooks/useVirtualWindow';
 import { usePopoverPresence } from './hooks/usePopoverPresence';
 import { PALETTE_OPTIONS, usePalette, useTheme } from './hooks/useTheme';
 import { apiFetchJson } from './utils/apiClient';
@@ -302,9 +301,49 @@ export default function App() {
   const justSwitchedToAllRef = useRef(false);
   const [sidebarLoading, setSidebarLoading] = useState(false);
   const [collapsedAgentIds, setCollapsedAgentIds] = useState<Record<string, boolean>>({});
+  const sidebarScrollViewportRef = useRef<HTMLDivElement | null>(null);
+  const [pendingSidebarScrollTarget, setPendingSidebarScrollTarget] = useState<{
+    selector: string;
+    nonce: number;
+  } | null>(null);
   const [hoveredAgentId, setHoveredAgentId] = useState<string | null>(null);
   const [left3AgentHovered, setLeft3AgentHovered] = useState(false);
   const [membersTriggerHovered, setMembersTriggerHovered] = useState(false);
+
+  useEffect(() => {
+    if (!pendingSidebarScrollTarget) return;
+    const frameId = window.requestAnimationFrame(() => {
+      const viewport = sidebarScrollViewportRef.current;
+      if (!viewport) return;
+      const target = viewport.querySelector<HTMLElement>(pendingSidebarScrollTarget.selector);
+      if (!target) return;
+      const viewportRect = viewport.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      if (viewportRect.height > 0 && targetRect.height > 0) {
+        const offsetTop = targetRect.top - viewportRect.top + viewport.scrollTop;
+        const desiredTop = Math.max(0, offsetTop - 48);
+        if (typeof viewport.scrollTo === 'function') {
+          viewport.scrollTo({ top: desiredTop, behavior: 'smooth' });
+        } else {
+          viewport.scrollTop = desiredTop;
+        }
+      } else if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      }
+      setPendingSidebarScrollTarget(null);
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [
+    pendingSidebarScrollTarget,
+    draftSession?.draftId,
+    overview,
+    selectedWorkflowId,
+    leftQueueOpen,
+    activeView,
+    sidebarOnlyBlocked,
+    sidebarQuery,
+    collapsedAgentIds,
+  ]);
 
   const [rightWebTabs, setRightWebTabs] = useState<RightWebTab[]>(() => {
     if (typeof window === 'undefined') return [];
@@ -794,8 +833,9 @@ export default function App() {
           : `你好，我是${agent.name}（${agent.processType}）。已为你开启临时发起对话，本会话暂不写入正式队列。\n\n你可以直接用自然语言描述要发起的业务诉求，或上传合同、账单等附件，我将自动梳理并预填 ${fieldSummary}；核对右侧 0/${templateBlueprint.steps.length} 全链路路线与下方引导卡无误后，点击「确认发起」即可生成正式实例并启动推进。`,
       };
 
+      const nextDraftId = `draft-${agent.agentId}-${resolvedTrack}-${Date.now()}`;
       setDraftSession({
-        draftId: `draft-${agent.agentId}-${resolvedTrack}-${Date.now()}`,
+        draftId: nextDraftId,
         agentId: agent.agentId,
         agentName: agent.name,
         templateWorkflowId: agent.templateWorkflowId,
@@ -819,6 +859,16 @@ export default function App() {
               autoIntakeMeta,
             }
           : {}),
+      });
+      setSidebarOnlyBlocked(false);
+      setSidebarQuery('');
+      setLeftQueueOpen(true);
+      setCollapsedAgentIds((prev) =>
+        prev[agent.agentId] ? { ...prev, [agent.agentId]: false } : prev
+      );
+      setPendingSidebarScrollTarget({
+        selector: `[data-draft-id="${nextDraftId}"]`,
+        nonce: Date.now(),
       });
       setDraftRightPane({
         ...DEFAULT_RIGHT_PANE_STATE,
@@ -878,6 +928,16 @@ export default function App() {
       setDraftError(null);
       setDraftRightPane(DEFAULT_RIGHT_PANE_STATE);
       setSelectedWorkflowId(data.createdId);
+      setSidebarOnlyBlocked(false);
+      setSidebarQuery('');
+      setLeftQueueOpen(true);
+      setCollapsedAgentIds((prev) =>
+        prev[target.agentId] ? { ...prev, [target.agentId]: false } : prev
+      );
+      setPendingSidebarScrollTarget({
+        selector: `[data-workflow-id="${data.createdId}"]`,
+        nonce: Date.now(),
+      });
       setGuidedAnchor(null);
       switchView('workspace');
       setChatError(null);
@@ -1774,6 +1834,15 @@ export default function App() {
       list.push(wf);
     };
 
+    for (const agent of overview.agents) {
+      for (const item of overview.pinnedByAgent[agent.agentId] || []) {
+        add(item);
+      }
+    }
+    for (const item of deferredQueryItems) {
+      add(item);
+    }
+
     if (selectedDetail?.workflow) {
       const full = selectedDetail.workflow;
       const done = full.steps.filter((s) => s.status === 'completed').length;
@@ -1784,7 +1853,7 @@ export default function App() {
             s.status === 'blocked' ||
             s.status === 'awaiting_approval'
         ) || full.steps[full.steps.length - 1];
-      add({
+      const liveSummary: WorkflowSummaryItem = {
         id: full.id,
         code: full.code,
         title: full.title,
@@ -1806,33 +1875,17 @@ export default function App() {
         currentStepOwner: activeStep?.assigneeName || '归档',
         currentStepAvatar: activeStep?.assigneeAvatar,
         anomalyTitle: full.anomaly?.active ? full.anomaly.title : null,
-      });
-    }
-
-    for (const agent of overview.agents) {
-      for (const item of overview.pinnedByAgent[agent.agentId] || []) {
-        add(item);
+      };
+      const existingIdx = list.findIndex((item) => item.id === full.id);
+      if (existingIdx >= 0) {
+        list[existingIdx] = liveSummary;
+      } else {
+        list.unshift(liveSummary);
       }
     }
-    for (const item of deferredQueryItems) {
-      add(item);
-    }
+
     return list;
   }, [overview, selectedDetail, deferredQueryItems]);
-
-  // Windowed virtualization over priorityWorkflows so large datasets only mount viewport-visible cards
-  const priorityVirtual = useVirtualWindow({
-    totalCount: priorityWorkflows.length,
-    itemSize: 184,
-    overscan: 3,
-    defaultViewportSize: 720,
-    axis: 'horizontal',
-  });
-
-  const visiblePriorityWorkflows = useMemo(
-    () => priorityWorkflows.slice(priorityVirtual.startIndex, priorityVirtual.endIndex),
-    [priorityWorkflows, priorityVirtual.startIndex, priorityVirtual.endIndex]
-  );
 
   useEffect(() => {
     if (!isResizingSplit) return;
@@ -2936,6 +2989,7 @@ export default function App() {
                   {/* Instance List: Grouped by Agent in "全部", Urgency-sorted flat list in "阻塞"/Search */}
                   <OverlayScrollArea
                     className="flex-1"
+                    viewportRef={sidebarScrollViewportRef}
                     viewportClassName="px-2 pb-2.5 space-y-2"
                   >
                     {(() => {
@@ -3153,6 +3207,7 @@ export default function App() {
                               <div className="space-y-0.5">
                                 {draftSession?.agentId === agent.agentId && (
                                   <div
+                                    data-draft-id={draftSession.draftId}
                                     className={`sidebar-queue-item group/draft relative flex items-start justify-between gap-1 px-2.5 py-2 rounded-lg ${
                                       activeView === 'workspace'
                                         ? 'sidebar-queue-item-selected bg-[color-mix(in_srgb,var(--t-elevated)_94%,var(--t-accent)_6%)] dark:bg-t-elevated text-t-text'
@@ -4132,9 +4187,8 @@ export default function App() {
               </OverlayScrollArea>
             </main>
           ) : activeView === 'supervision' ? (
-            <main key="supervision" className="animate-panel-enter flex-1 flex flex-col min-h-0 bg-t-surface">
-              <OverlayScrollArea className="flex-1">
-                <Suspense fallback={null}>
+            <main key="supervision" className="animate-panel-enter flex-1 flex flex-col min-h-0 overflow-hidden bg-t-surface">
+              <Suspense fallback={null}>
                 <SupervisionCenterView
                   priorityWorkflows={priorityWorkflows}
                   groupMessages={overview.groupMessages}
@@ -4142,8 +4196,7 @@ export default function App() {
                   onDispatchCard={handleDispatchCard}
                   onOpenH5={(id) => handleSelectInstance(id, 'h5')}
                 />
-                </Suspense>
-              </OverlayScrollArea>
+              </Suspense>
             </main>
           ) : activeView === 'legal' ? (
             <main key="legal" className="animate-panel-enter flex-1 overflow-hidden bg-t-surface">
@@ -4156,43 +4209,28 @@ export default function App() {
               </Suspense>
             </main>
           ) : (
-            <main key="h5" className="animate-panel-enter flex-1 flex flex-col min-h-0 bg-t-surface">
-              <OverlayScrollArea className="flex-1" viewportClassName="p-5 space-y-4">
-                <div className="max-w-3xl mx-auto flex items-center gap-2 bg-t-subtle border border-t-border rounded-lg p-1.5">
-                  <div
-                    ref={priorityVirtual.containerRef}
-                    onScroll={priorityVirtual.onScroll}
-                    className="flex-1 min-w-[240px] overflow-x-auto"
-                  >
-                    <div
-                      className="flex items-center gap-1"
-                      style={{
-                        paddingLeft: priorityVirtual.offsetBefore,
-                        paddingRight: priorityVirtual.offsetAfter,
-                      }}
-                    >
-                      {visiblePriorityWorkflows.map((wf) => (
-                        <button
-                          key={wf.id}
-                          type="button"
-                          onClick={() => handleSelectInstance(wf.id, 'h5')}
-                          className={`w-[178px] shrink-0 px-2.5 py-1.5 text-xs rounded-md transition-colors truncate whitespace-nowrap cursor-pointer ${
-                            wf.id === selectedWorkflow.id
-                              ? 'bg-[#07C160] text-white font-semibold'
-                              : 'bg-transparent text-t-text-3 font-normal hover:bg-t-elevated'
-                          }`}
-                        >
-                          {wf.code} · {wf.agentName}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <Suspense fallback={null}>
+            <main key="h5" className="animate-panel-enter flex-1 flex flex-col min-h-0 overflow-hidden bg-t-surface">
+              <Suspense fallback={null}>
                 <H5TaskGuide
                   workflow={selectedWorkflow}
                   role={role}
+                  workflows={priorityWorkflows}
+                  groupMessages={overview.groupMessages}
+                  participants={selectedDetail?.participants}
+                  onSelectWorkflow={(id) => void handleSelectInstance(id, 'h5')}
+                  onSwitchRole={(next) => void handleSwitchRole(next, true)}
+                  onSendReminder={(workflowId, customNote) =>
+                    handleDispatchCard({
+                      workflowId,
+                      channel: 'wechat',
+                      cardType: 'supervision',
+                      customNote,
+                    })
+                  }
+                  onRefreshWorkflow={async (workflowId) => {
+                    const fresh = await fetchDetail(workflowId);
+                    if (fresh) setSelectedDetail(fresh);
+                  }}
                   onCompleteStep={handleCompleteStepH5}
                   onApproveNext={handleApproveNext}
                   onRejectStep={(workflowId, stepId, reason) =>
@@ -4204,8 +4242,7 @@ export default function App() {
                   }
                   onBackToKanban={() => switchView('workspace')}
                 />
-                </Suspense>
-              </OverlayScrollArea>
+              </Suspense>
             </main>
           )}
             </div>

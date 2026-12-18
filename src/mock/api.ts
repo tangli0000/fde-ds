@@ -46,22 +46,34 @@ import {
   type AttachmentClassifyInput,
 } from './agent';
 import {
+  allocatePaymentOldestContractFirst,
+  buildJudgmentOutcome014,
+  createGlobalExceptionRecord,
+  evaluateCaseClosure024,
   evaluateCourtReview011,
   evaluateFilingGates010,
   evaluateFirmDispatchR7,
   evaluateLitigationSla,
+  evaluatePaymentFeeGuard012,
+  executeRevenueAdjustment025,
   getSupplementGuidance008,
+  registerCourtPoolReceipt017,
+  rollbackRevenueAdjustment025,
   validateSupplementFeedback007,
   type FirmCandidateChoice,
 } from './litigationRules';
 import type {
   AgentMessage,
+  CaseClosureLabel,
   ChannelType,
   ChatActionReceipt,
   ChatAttachment,
+  CourtPoolReceipt,
   CourtReviewOutcome,
   EngineTransitionAction,
+  GlobalExceptionKind,
   GroupBrowserScope,
+  JudgmentOutcomeKind,
   KanbanStage,
   LegalDecisionAction,
   LinkedContractDebt,
@@ -395,8 +407,8 @@ async function dispatchMockRequest<T>(input: RequestInfo | URL, init: RequestIni
       contracts: listContracts('all'),
       collections: getLegalCollections(workflows),
       firms: getLegalFirms(workflows),
-      retro: getLegalRetro(),
-      ledger: getDecisionLedger(),
+      retro: getLegalRetro(workflows),
+      ledger: getDecisionLedger(workflows),
     } as T);
   }
 
@@ -1846,6 +1858,647 @@ async function dispatchMockRequest<T>(input: RequestInfo | URL, init: RequestIni
       return json({
         ok: true,
         message: `传票附件「${attachmentName}」已留存（不手填开庭时间）。`,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'payment_fee_012_guard') {
+      const feeType = body.feeType === 'attorney_fee' ? 'attorney_fee' : 'litigation_fee';
+      const systemArrears = Number(body.systemArrears);
+      if (!Number.isFinite(systemArrears)) {
+        return badRequest('请输入有效的当前系统欠款金额。');
+      }
+      const guard = evaluatePaymentFeeGuard012({ systemArrears, feeType });
+      const step012 = workflow.steps.find(
+        (s) =>
+          s.stageTag?.startsWith('012') ||
+          s.stageTag?.startsWith('030') ||
+          s.title.includes('缴费') ||
+          s.title.includes('垫缴')
+      );
+      if (step012) {
+        step012.outputSummary = guard.reason;
+      }
+      if (guard.stopPaymentAlert) {
+        workflow.anomaly = {
+          active: true,
+          severity: 'warning',
+          title: '012 缴费前校验拦截：系统欠款已回款归零',
+          detail: guard.reason,
+          detectedAt: nowStr,
+          suggestedAction: '请审批人确认是否停止缴费，并同步通知负责律师。',
+        };
+      } else if (workflow.anomaly?.title.includes('012 缴费前校验')) {
+        workflow.anomaly.active = false;
+      }
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(
+        `${nowStr} · [012 缴费前校验·${guard.separateApprovalTrack}] ${guard.reason}`
+      );
+      appendChatMessage(workflow.id, {
+        id: `a-012-${Date.now()}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `【012 缴费前校验】${guard.reason}`,
+      });
+      return json({
+        ok: guard.canProceedDirectly,
+        guard,
+        message: guard.reason,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'judgment_014_record') {
+      const kind = body.kind as JudgmentOutcomeKind;
+      if (
+        kind !== 'full_win' &&
+        kind !== 'partial_win' &&
+        kind !== 'mediation' &&
+        kind !== 'loss'
+      ) {
+        return badRequest('请选择有效的 014 审理结果（全额胜诉 / 部分胜诉 / 调解 / 败诉）。');
+      }
+      const docDate = typeof body.docDate === 'string' ? body.docDate.trim() : '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(docDate)) {
+        return badRequest('请填写有效的判决书/调解书载明日期（YYYY-MM-DD，不取系统阶段更新时间）。');
+      }
+      const repaymentDueDate =
+        typeof body.repaymentDueDate === 'string' && body.repaymentDueDate.trim()
+          ? body.repaymentDueDate.trim()
+          : undefined;
+      if (kind === 'mediation' && (!repaymentDueDate || !/^\d{4}-\d{2}-\d{2}$/.test(repaymentDueDate))) {
+        return badRequest('调解书必须填写约定还款日（YYYY-MM-DD），以独立跑「到期+3天缓冲」强执提醒链。');
+      }
+      const claimAmount = Number(body.claimAmount);
+      const supportedAmount = kind === 'loss' ? 0 : Number(body.supportedAmount);
+      if (!Number.isFinite(claimAmount) || claimAmount < 0 || !Number.isFinite(supportedAmount) || supportedAmount < 0) {
+        return badRequest('请填写有效的诉请金额与裁判支持金额。');
+      }
+      const allocation502Note =
+        typeof body.allocation502Note === 'string' ? body.allocation502Note.trim() : undefined;
+      const paidBeforeDeadline = Boolean(body.paidBeforeDeadline);
+
+      const outcome = buildJudgmentOutcome014({
+        kind,
+        docDate,
+        repaymentDueDate,
+        claimAmount,
+        supportedAmount,
+        allocation502Note,
+      });
+      workflow.judgmentOutcome = outcome;
+
+      let slaEval = null;
+      if (kind === 'mediation' && repaymentDueDate) {
+        slaEval = evaluateLitigationSla({
+          key: 'mediation_to_exec_3d',
+          startDate: repaymentDueDate,
+          referenceDate: todayIso,
+          paidBeforeDeadline,
+          systemArrears: workflow.deductedArrearsAmount,
+        });
+      } else if (kind === 'full_win' || kind === 'partial_win') {
+        slaEval = evaluateLitigationSla({
+          key: 'judgment_to_exec_20d',
+          startDate: docDate,
+          referenceDate: todayIso,
+          paidBeforeDeadline,
+          systemArrears: workflow.deductedArrearsAmount,
+        });
+      }
+
+      if (slaEval) {
+        const rest = (workflow.slaEvaluations ?? []).filter(
+          (ev) => ev.key !== 'judgment_to_exec_20d' && ev.key !== 'mediation_to_exec_3d'
+        );
+        workflow.slaEvaluations = [slaEval, ...rest];
+      }
+
+      const step014 = workflow.steps.find(
+        (s) =>
+          s.stageTag?.startsWith('014') ||
+          s.title.includes('审理判决') ||
+          s.title.includes('调解') ||
+          s.title.includes('开庭')
+      );
+      const summaryText =
+        kind === 'loss'
+          ? `014 败诉（121）· 文书日期 ${docDate}：已向财务推送 500 减免（¥${claimAmount.toLocaleString()}）与 502 分摊单据，一律人工审批、不做系统比例计算，口径按结案未结清。`
+          : kind === 'partial_win'
+          ? `014 部分胜诉 · 文书日期 ${docDate}：支持 ¥${supportedAmount.toLocaleString()}；未支持 ¥${(outcome.unsupportedClaimAmount ?? 0).toLocaleString()} 保留债权并标「裁判未支持」，严禁直接结清。${slaEval ? ` ${slaEval.note}` : ''}`
+          : kind === 'mediation'
+          ? `014 调解书（阶段同记 014）· 约定还款日 ${repaymentDueDate}：已按调解独立时间链计时（不跑 20 天判决链）。${slaEval ? ` ${slaEval.note}` : ''}`
+          : `014 全额胜诉 · 判决日期 ${docDate}：支持 ¥${supportedAmount.toLocaleString()}。${slaEval ? ` ${slaEval.note}` : ''}`;
+
+      if (step014) {
+        step014.outputSummary = summaryText;
+      }
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(`${nowStr} · [014 审理分流] ${summaryText}`);
+      const kindLabel014 =
+        kind === 'full_win'
+          ? '全额胜诉'
+          : kind === 'partial_win'
+          ? '部分胜诉'
+          : kind === 'mediation'
+          ? '调解书'
+          : '败诉（121）';
+      appendChatMessage(workflow.id, {
+        id: `u-014-${Date.now()}`,
+        role: 'user',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `我登记了 014 审理结果「${kindLabel014}」（文书日 ${docDate}，诉请 ¥${claimAmount.toLocaleString()}，支持 ¥${supportedAmount.toLocaleString()}）。`,
+      });
+      appendChatMessage(workflow.id, {
+        id: `a-014-${Date.now() + 1}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `已收到 ${actorName} 登记的 014 审理结果，Agent 已完成时间链与债权校验：\n${summaryText}`,
+        actionReceipt: {
+          action: 'NONE',
+          summary: `014 审理结果已留痕 · ${kindLabel014}`,
+          timestamp: nowStr,
+        },
+      });
+      return json({
+        ok: true,
+        outcome,
+        slaEval,
+        message: summaryText,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'court_pool_017_register') {
+      const serialNo = typeof body.serialNo === 'string' ? body.serialNo.trim() : '';
+      const amount = Number(body.amount);
+      const receivedDate = typeof body.receivedDate === 'string' ? body.receivedDate.trim() : '';
+      const source =
+        body.source === 'defendant_company' ||
+        body.source === 'court_pool' ||
+        body.source === 'court_refund_mixed'
+          ? body.source
+          : 'court_pool';
+      const caseCode =
+        typeof body.caseCode === 'string' && body.caseCode.trim()
+          ? body.caseCode.trim()
+          : workflow.code;
+
+      if (!serialNo) {
+        return badRequest('请填写银行流水号（用于 017 唯一键防重）。');
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedDate)) {
+        return badRequest('请填写有效的到账日期（YYYY-MM-DD）。');
+      }
+
+      const reg = registerCourtPoolReceipt017(workflow.courtReceipts ?? [], {
+        serialNo,
+        amount,
+        receivedDate,
+        caseCode,
+        source,
+        financeConfirmed: false,
+      });
+      if (!reg.ok || !reg.receipt) {
+        return badRequest(reg.error || '017 法院回款池登记失败。');
+      }
+
+      if (!workflow.linkedContracts || workflow.linkedContracts.length === 0) {
+        const base = Math.max(10000, workflow.deductedArrearsAmount ?? 50000);
+        const oldPart = Math.round(base * 0.6);
+        const newPart = Math.max(0, base - oldPart);
+        workflow.linkedContracts = [
+          {
+            contractCode: `${workflow.code}-HT01`,
+            signedDate: '2024-06-15',
+            salesAmount: Math.round(oldPart * 1.4),
+            preDeductionArrears: Math.round(oldPart * 1.1),
+            deductedArrears: oldPart,
+          },
+          {
+            contractCode: `${workflow.code}-HT02`,
+            signedDate: '2025-02-20',
+            salesAmount: Math.round(newPart * 1.4),
+            preDeductionArrears: Math.round(newPart * 1.1),
+            deductedArrears: newPart,
+          },
+        ];
+      }
+
+      workflow.courtReceipts = [reg.receipt, ...(workflow.courtReceipts ?? [])];
+      const previewPlan = allocatePaymentOldestContractFirst({
+        receipt: reg.receipt,
+        contracts: workflow.linkedContracts,
+      });
+      const existingPlans = (workflow.paymentAllocations ?? []).filter(
+        (p) => p.receiptUniqueKey !== previewPlan.receiptUniqueKey
+      );
+      workflow.paymentAllocations = [previewPlan, ...existingPlans];
+
+      const linesText = previewPlan.lines
+        .map(
+          (l) =>
+            `${l.contractCode}（签 ${l.signedDate}）分摊 ¥${l.allocatedAmount.toLocaleString()}，余欠 ¥${l.arrearsAfter.toLocaleString()}`
+        )
+        .join('；');
+      const suspenseText =
+        previewPlan.suspenseUnclaimedAmount > 0
+          ? `；差额 ¥${previewPlan.suspenseUnclaimedAmount.toLocaleString()} 挂「待认领」`
+          : '';
+      const msg = `017–019 回款池已锁定原始流水「${reg.receipt.uniqueKey}」（不可改、防重复认领），按老合同优先生成预拆分：${linesText}${suspenseText}。请财务确认后正式入账（020）。`;
+
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(`${nowStr} · [017 回款池登记] ${msg}`);
+      appendChatMessage(workflow.id, {
+        id: `u-017-${Date.now()}`,
+        role: 'user',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `我登记了 017 法院回款池流水「${reg.receipt.serialNo}」（金额 ¥${reg.receipt.amount.toLocaleString()}，到账日 ${reg.receipt.receivedDate}）。`,
+      });
+      appendChatMessage(workflow.id, {
+        id: `a-017-${Date.now() + 1}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `已收到 ${actorName} 登记的回款流水，Agent 已锁定唯一键并完成老合同优先预拆账：\n${msg}`,
+        actionReceipt: {
+          action: 'NONE',
+          summary: `017 流水已锁定防重 · 待 020 财务确认`,
+          timestamp: nowStr,
+        },
+      });
+      return json({
+        ok: true,
+        receipt: reg.receipt,
+        previewPlan,
+        message: msg,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'allocation_020_confirm') {
+      const receiptUniqueKey =
+        typeof body.receiptUniqueKey === 'string' ? body.receiptUniqueKey.trim() : '';
+      const receipt = (workflow.courtReceipts ?? []).find(
+        (r) => r.uniqueKey === receiptUniqueKey
+      );
+      if (!receipt) {
+        return badRequest('未找到指定的法院回款池流水，请先在 017 登记回款流水。');
+      }
+      if (receipt.financeConfirmed) {
+        return badRequest('该笔流水已完成 020 财务确认核销，不得重复入账。');
+      }
+
+      const contracts = workflow.linkedContracts ?? [];
+      receipt.financeConfirmed = true;
+      const confirmedPlan = allocatePaymentOldestContractFirst({
+        receipt,
+        contracts,
+      });
+
+      const lineMap = new Map(confirmedPlan.lines.map((l) => [l.contractCode, l]));
+      workflow.linkedContracts = contracts.map((c) => {
+        const line = lineMap.get(c.contractCode);
+        return line ? { ...c, deductedArrears: line.arrearsAfter } : c;
+      });
+      const remainingTotal = workflow.linkedContracts.reduce(
+        (sum, c) => sum + c.deductedArrears,
+        0
+      );
+      workflow.deductedArrearsAmount = Math.round(remainingTotal * 100) / 100;
+
+      const otherPlans = (workflow.paymentAllocations ?? []).filter(
+        (p) => p.receiptUniqueKey !== confirmedPlan.receiptUniqueKey
+      );
+      workflow.paymentAllocations = [confirmedPlan, ...otherPlans];
+
+      const step020 = workflow.steps.find(
+        (s) =>
+          s.stageTag?.startsWith('020') ||
+          s.stageTag?.startsWith('032') ||
+          s.title.includes('回款') ||
+          s.title.includes('领款') ||
+          s.title.includes('核销')
+      );
+      const summary = `020 领款核销已由财务确认入账（流水 ${receipt.serialNo}，金额守恒：${
+        confirmedPlan.amountConserved ? '校验通过' : '异常'
+      }）：核销后合计剩余欠款 ¥${workflow.deductedArrearsAmount.toLocaleString()}${
+        confirmedPlan.suspenseUnclaimedAmount > 0
+          ? `，超出部分 ¥${confirmedPlan.suspenseUnclaimedAmount.toLocaleString()} 挂「待认领」`
+          : ''
+      }。已同步推送本案负责律师。`;
+      if (step020) {
+        step020.outputSummary = summary;
+      }
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(`${nowStr} · [020 财务确认核销] ${summary}`);
+      appendChatMessage(workflow.id, {
+        id: `u-020-${Date.now()}`,
+        role: 'user',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `我确认 020 领款核销入账（流水 ${receipt.serialNo}，金额 ¥${receipt.amount.toLocaleString()}）。`,
+      });
+      appendChatMessage(workflow.id, {
+        id: `a-020-${Date.now() + 1}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `已收到 ${actorName} 的财务入账确认，Agent 已同步冲减欠款并通知负责律师：\n${summary}`,
+        actionReceipt: {
+          action: 'ADVANCE_STEP',
+          summary: `020 核销已正式入账 · 剩余欠款 ¥${workflow.deductedArrearsAmount.toLocaleString()}`,
+          timestamp: nowStr,
+        },
+      });
+      return json({
+        ok: true,
+        plan: confirmedPlan,
+        message: summary,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'closure_024_update') {
+      const closureLabel = body.closureLabel as CaseClosureLabel;
+      if (
+        closureLabel !== 'closed_settled' &&
+        closureLabel !== 'closed_unsettled' &&
+        closureLabel !== 'terminated_reward_pool'
+      ) {
+        return badRequest('请选择有效的 024 结案状态标签（结案结清 / 结案未结清 / 终本入悬赏池）。');
+      }
+      const triggeredByLawyerFeedback = Boolean(body.triggeredByLawyerFeedback);
+      const systemArrears = Number(body.systemArrears);
+      if (!Number.isFinite(systemArrears)) {
+        return badRequest('请输入有效的当前系统欠款余额。');
+      }
+      const judgmentAmount =
+        body.judgmentAmount !== undefined && body.judgmentAmount !== ''
+          ? Number(body.judgmentAmount)
+          : undefined;
+      const recoveredAmount =
+        body.recoveredAmount !== undefined && body.recoveredAmount !== ''
+          ? Number(body.recoveredAmount)
+          : undefined;
+
+      const closureResult = evaluateCaseClosure024({
+        closureLabel,
+        triggeredByLawyerFeedback,
+        systemArrears,
+        judgmentAmount: Number.isFinite(judgmentAmount) ? judgmentAmount : undefined,
+        recoveredAmount: Number.isFinite(recoveredAmount) ? recoveredAmount : undefined,
+      });
+
+      workflow.updatedAt = `今天 ${nowStr}`;
+      if (!closureResult.allowed) {
+        const warnText = `${closureResult.reason} ${closureResult.warning ?? ''}`.trim();
+        workflow.autoReminderLog.push(`${nowStr} · [024 结案拦截] ${warnText}`);
+        appendChatMessage(workflow.id, {
+          id: `a-024-block-${Date.now()}`,
+          role: 'agent',
+          ownerRole: getCurrentRole(),
+          timestamp: nowStr,
+          content: `【024 结案拦截】${warnText}`,
+        });
+        return json({
+          ok: false,
+          closureResult,
+          message: warnText,
+          overview: getWorkbenchOverview(),
+          detail: getWorkflowDetail(workflow.id),
+        } as T);
+      }
+
+      workflow.closureLabel = closureLabel;
+      workflow.closureTriggeredByLawyer = true;
+      workflow.deductedArrearsAmount = systemArrears;
+
+      const step024 = workflow.steps.find(
+        (s) =>
+          s.stageTag?.startsWith('024') ||
+          s.stageTag?.startsWith('023') ||
+          s.title.includes('结案') ||
+          s.title.includes('终本')
+      );
+      if (step024) {
+        step024.status = 'completed';
+        step024.completedAt = `今天 ${nowStr}`;
+        step024.outputSummary = `${closureResult.reason}${
+          closureResult.warning ? ` ${closureResult.warning}` : ''
+        }`;
+      }
+      if (closureLabel === 'terminated_reward_pool') {
+        workflow.slaRemainingText = '023 终本入 501 悬赏池 · 停止周期监控（债权余额保留）';
+      } else if (closureResult.forbidOperationalSettleFlag) {
+        workflow.slaRemainingText = '024 结案未结清 · 余额保留（严禁标记经营结清）';
+      } else {
+        workflow.slaRemainingText = '024 已直接写回结案结清';
+      }
+
+      const fullMsg = `${closureResult.reason}${
+        closureResult.warning ? ` ${closureResult.warning}` : ''
+      }`;
+      workflow.autoReminderLog.push(`${nowStr} · [024 结案写回] ${fullMsg}`);
+      const closureName =
+        closureLabel === 'terminated_reward_pool'
+          ? '023 终本入 501 悬赏池'
+          : closureLabel === 'closed_settled'
+          ? '结案结清'
+          : '结案未结清';
+      appendChatMessage(workflow.id, {
+        id: `u-024-${Date.now()}`,
+        role: 'user',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `我根据律师反馈直接写回 024 结案状态「${closureName}」（当前系统欠款 ¥${systemArrears.toLocaleString()}）。`,
+      });
+      appendChatMessage(workflow.id, {
+        id: `a-024-${Date.now() + 1}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `已收到 ${actorName} 的结案写回指令，Agent 已校验账务分支并留痕：\n${fullMsg}`,
+        actionReceipt: {
+          action: 'ADVANCE_STEP',
+          summary: `024 状态已直接写回 · ${closureName}`,
+          timestamp: nowStr,
+        },
+      });
+      return json({
+        ok: true,
+        closureResult,
+        message: fullMsg,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'revenue_025_adjust') {
+      const mode = body.mode === 'rollback' ? 'rollback' : 'execute';
+      if (mode === 'rollback') {
+        const recordId = typeof body.recordId === 'string' ? body.recordId.trim() : '';
+        const list = workflow.revenueAdjustments ?? [];
+        const target = list.find((r) => r.id === recordId);
+        if (!target) {
+          return badRequest('未找到可回滚的 025 调账记录。');
+        }
+        if (target.rolledBack) {
+          return badRequest('该条 025 调账记录已回滚，无需重复操作。');
+        }
+        const rolled = rollbackRevenueAdjustment025(target, `今天 ${nowStr}`);
+        workflow.revenueAdjustments = list.map((r) => (r.id === recordId ? rolled : r));
+        workflow.deductedArrearsAmount = target.originalArrears;
+        workflow.updatedAt = `今天 ${nowStr}`;
+        const rollbackMsg = `025 调账已按案回滚（单号 ${rolled.id}）：系统欠款已恢复为原值 ¥${target.originalArrears.toLocaleString()}，转违约金 ¥${target.transferredPenalty.toLocaleString()} 已冲回。`;
+        workflow.autoReminderLog.push(`${nowStr} · [025 调账回滚] ${rollbackMsg}`);
+        appendChatMessage(workflow.id, {
+          id: `a-025-rb-${Date.now()}`,
+          role: 'agent',
+          ownerRole: getCurrentRole(),
+          timestamp: nowStr,
+          content: `【025 营收调账回滚】${rollbackMsg}`,
+        });
+        return json({
+          ok: true,
+          record: rolled,
+          message: rollbackMsg,
+          overview: getWorkbenchOverview(),
+          detail: getWorkflowDetail(workflow.id),
+        } as T);
+      }
+
+      const systemArrears = Number(
+        body.systemArrears !== undefined ? body.systemArrears : workflow.deductedArrearsAmount ?? 0
+      );
+      if (!Number.isFinite(systemArrears)) {
+        return badRequest('请输入有效的系统欠款数值。');
+      }
+      const res = executeRevenueAdjustment025({
+        caseCode: workflow.code,
+        systemArrears,
+        nowIso: `今天 ${nowStr}`,
+      });
+      workflow.updatedAt = `今天 ${nowStr}`;
+      if (!res.executed || !res.record) {
+        workflow.autoReminderLog.push(`${nowStr} · [025 未触发] ${res.reason}`);
+        return json({
+          ok: false,
+          message: res.reason,
+          overview: getWorkbenchOverview(),
+          detail: getWorkflowDetail(workflow.id),
+        } as T);
+      }
+
+      workflow.revenueAdjustments = [res.record, ...(workflow.revenueAdjustments ?? [])];
+      workflow.deductedArrearsAmount = 0;
+      const step025 = workflow.steps.find(
+        (s) => s.stageTag?.startsWith('025') || s.title.includes('营收') || s.title.includes('调账')
+      );
+      if (step025) {
+        step025.outputSummary = res.reason;
+      }
+      workflow.autoReminderLog.push(
+        `${nowStr} · [025 自动调账·${res.record.agentVersion}] ${res.reason}`
+      );
+      appendChatMessage(workflow.id, {
+        id: `a-025-${Date.now()}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `【025 Agent 后台直接调账】${res.reason}\n留痕凭证：${res.record.id}（支持按案回滚；193 员工薪资沿用现行制度不改）。`,
+      });
+      return json({
+        ok: true,
+        record: res.record,
+        message: res.reason,
+        overview: getWorkbenchOverview(),
+        detail: getWorkflowDetail(workflow.id),
+      } as T);
+    }
+
+    if (action === 'global_exception_trigger') {
+      const kind = body.kind as GlobalExceptionKind;
+      if (
+        kind !== 'withdraw_suit' &&
+        kind !== 'ad_hoc_repayment' &&
+        kind !== 'expense_or_refund_111' &&
+        kind !== 'multi_scene_seal_009'
+      ) {
+        return badRequest('不支持的全局例外类型。');
+      }
+      const detail = typeof body.detail === 'string' ? body.detail.trim() : '';
+      if (!detail) {
+        return badRequest('请填写本次全局例外的具体说明与凭证依据。');
+      }
+      const record = createGlobalExceptionRecord({
+        kind,
+        actorName,
+        at: `今天 ${nowStr}`,
+        triggeredAtStepId:
+          typeof body.triggeredAtStepId === 'string' ? body.triggeredAtStepId : undefined,
+        detail,
+        hearingStarted: Boolean(body.hearingStarted),
+        isExcessFeeRefund: Boolean(body.isExcessFeeRefund),
+      });
+      workflow.globalExceptions = [record, ...(workflow.globalExceptions ?? [])];
+      if (kind === 'withdraw_suit') {
+        workflow.anomaly = {
+          active: true,
+          severity: 'warning',
+          title: record.lawyerConsentRequired
+            ? `${actorName} 已提交撤诉（已开庭·须律师同意且涉律师费）`
+            : `${actorName} 已提交撤诉申请（未开庭·待完结留痕）`,
+          detail: record.detail,
+          detectedAt: nowStr,
+          suggestedAction: record.lawyerConsentRequired
+            ? '请先取得代理律师书面确认并核对律师费口径后再办撤诉手续（T04 待确认）。'
+            : '请确认撤诉手续归档；现行系统撤诉后案件将变「完结」不可再跟进。',
+        };
+      }
+      workflow.updatedAt = `今天 ${nowStr}`;
+      workflow.autoReminderLog.push(
+        `${nowStr} · [${record.summary} · 提交人：${actorName}] ${detail}`
+      );
+      const userFlags = [
+        record.lawyerConsentRequired ? '已开庭（须律师同意）' : '',
+        record.refundNotRepayment ? '多余诉讼费退回（记为退费）' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      appendChatMessage(workflow.id, {
+        id: `u-ex-${Date.now()}`,
+        role: 'user',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `我提交了「${record.summary}」${userFlags ? `（${userFlags}）` : ''}：${detail}`,
+      });
+      appendChatMessage(workflow.id, {
+        id: `a-ex-${Date.now() + 1}`,
+        role: 'agent',
+        ownerRole: getCurrentRole(),
+        timestamp: nowStr,
+        content: `已收到 ${actorName} 本人发起的「${record.summary}」，Agent 已完成规则校验并留痕：\n${record.detail}`,
+        actionReceipt: {
+          action: kind === 'withdraw_suit' ? 'FLAG_ANOMALY' : 'NONE',
+          summary: `已受理 ${actorName} 提交的「${record.summary}」并留痕`,
+          timestamp: nowStr,
+        },
+      });
+      return json({
+        ok: true,
+        record,
+        message: `已受理你提交的「${record.summary}」，Agent 已完成规则校验并留痕。`,
         overview: getWorkbenchOverview(),
         detail: getWorkflowDetail(workflow.id),
       } as T);

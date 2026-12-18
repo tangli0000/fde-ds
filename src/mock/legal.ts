@@ -952,8 +952,34 @@ export function getLegalCases(workflows: WorkflowItem[] = []): LegalCaseRow[] {
     const workflow = seed.workflowId ? byId.get(seed.workflowId) : undefined;
     const activeStep = workflow?.steps.find((step) => step.status !== 'completed');
     const related = ledger.get(seed.debtor) ?? { count: 1, amount: seed.claimAmount };
+    const confirmedPoolAmount = (workflow?.courtReceipts ?? [])
+      .filter((r) => r.financeConfirmed)
+      .reduce((sum, r) => sum + r.amount, 0);
+    const liveStage: LitigationStage =
+      workflow?.closureLabel === 'terminated_reward_pool'
+        ? 'terminated'
+        : workflow?.closureLabel === 'closed_settled' ||
+          workflow?.closureLabel === 'closed_unsettled'
+        ? 'closed'
+        : seed.stage;
+    const tagParts: string[] = [];
+    if (seed.postJudgmentTag) tagParts.push(seed.postJudgmentTag);
+    if (workflow?.judgmentOutcome?.unsupportedTag) {
+      tagParts.push(`部分胜诉保留「${workflow.judgmentOutcome.unsupportedTag}」`);
+    }
+    if (workflow?.globalExceptions && workflow.globalExceptions.length > 0) {
+      const latestEx = workflow.globalExceptions[0];
+      tagParts.push(`${latestEx.actorName}提交：${latestEx.summary}`);
+    }
     return {
       ...seed,
+      stage: liveStage,
+      recoveredAmount: seed.recoveredAmount + confirmedPoolAmount,
+      enforcement:
+        workflow?.closureLabel === 'terminated_reward_pool'
+          ? '终本转 501 悬赏池（不做周期监控·保留债权余额）'
+          : seed.enforcement,
+      postJudgmentTag: tagParts.length > 0 ? tagParts.join(' · ') : undefined,
       currentStep: activeStep?.title ?? seed.currentStep,
       priority: workflow?.priority ?? seed.priority,
       riskLevel: workflow?.anomaly?.active ? '高' : seed.riskLevel,
@@ -1018,6 +1044,23 @@ export function getLegalCollections(workflows: WorkflowItem[] = []): LegalCollec
         nextPlanAmount: 0,
       };
       const live = row.workflowId ? byId.get(row.workflowId) : undefined;
+      const confirmedPlans = (live?.paymentAllocations ?? []).filter((p) => p.financeConfirmed);
+      const unclaimedTotal = confirmedPlans.reduce((sum, p) => sum + p.suspenseUnclaimedAmount, 0);
+      const active025 = (live?.revenueAdjustments ?? []).find((r) => !r.rolledBack);
+      const measureParts = [plan.measure];
+      if (confirmedPlans.length > 0) {
+        measureParts.push(
+          unclaimedTotal > 0
+            ? `020 老合同优先已入账（待认领 ¥${unclaimedTotal.toLocaleString()}）`
+            : '020 老合同优先已入账'
+        );
+      }
+      if (active025) {
+        measureParts.push(`025 负欠款已自动转违约金 ¥${active025.transferredPenalty.toLocaleString()}`);
+      }
+      if (live?.anomaly?.active) {
+        measureParts.push('待处置预警');
+      }
       return {
         workflowId: row.workflowId,
         code: row.code,
@@ -1027,7 +1070,7 @@ export function getLegalCollections(workflows: WorkflowItem[] = []): LegalCollec
         lastPaymentAt: plan.lastPaymentAt,
         nextPlanAt: plan.nextPlanAt,
         nextPlanAmount: plan.nextPlanAmount,
-        measure: live?.anomaly?.active ? `${plan.measure} · 待处置预警` : plan.measure,
+        measure: measureParts.join(' · '),
         stage: row.stage,
       };
     })
@@ -1140,6 +1183,38 @@ export function getLegalRisks(workflows: WorkflowItem[] = []): LegalRiskItem[] {
     });
   }
 
+  for (const wf of workflows) {
+    const postHearingWithdraw = (wf.globalExceptions ?? []).find(
+      (ex) => ex.kind === 'withdraw_suit' && ex.lawyerConsentRequired
+    );
+    if (postHearingWithdraw) {
+      risks.push({
+        id: `rk-ex-withdraw-${wf.id}`,
+        type: 'counsel',
+        level: '高',
+        subject: wf.title,
+        detail: `${postHearingWithdraw.actorName} 提交已开庭撤诉，须取得代理律师同意且涉律师费`,
+        owner: postHearingWithdraw.actorName,
+        days: 0,
+        action: '核实律师书面同意与律师费结算口径（T04）',
+        workflowId: wf.id,
+      });
+    }
+    if (wf.anomaly?.active && wf.anomaly.title.includes('012 缴费前校验')) {
+      risks.push({
+        id: `rk-fee012-${wf.id}`,
+        type: 'cost',
+        level: '高',
+        subject: wf.title,
+        detail: wf.anomaly.detail || '012 缴费前校验拦截：系统欠款已归零，已停缴提醒审批人与律师',
+        owner: '诉讼专员',
+        days: 0,
+        action: '请审批人决定是否停止缴费并同步负责律师',
+        workflowId: wf.id,
+      });
+    }
+  }
+
   return risks.sort((a, b) => RISK_WEIGHT[a.level] - RISK_WEIGHT[b.level] || a.days - b.days);
 }
 
@@ -1182,9 +1257,23 @@ export const LEGAL_CALIBER_RULES: LegalCaliberRule[] = [
   {
     id: 'cal-revenue',
     scope: '016 / 025 业财',
-    rule: '欠款为负全额转违约金 · 退费与回款不拆账',
+    rule: '欠款为负（<0）转违约金 · 多余诉讼费记退费',
     status: '已定',
-    detail: '025 监测到系统欠款 ≤0 时由 Agent 自动调账（无人工前置审批）；016 多余诉讼费退回与执行回款按现状不拆账。',
+    detail: '025 仅在监测到系统欠款 <0 时由 Agent 后台直接调账（免事前审批、支持按案回滚）；多余诉讼费退回记「退费」，不是合同回款。',
+  },
+  {
+    id: 'cal-024',
+    scope: '024 结案红线',
+    rule: '律师先说系统再动 · 直接写回',
+    status: '已定',
+    detail: '严禁因系统欠款归零自动结案；结案状态直接写回（不走阶段更新申请单），状态标签与账务分支严格解耦。',
+  },
+  {
+    id: 'cal-wechat',
+    scope: '微信群边界',
+    rule: '群只做提醒不存资料 · 口头不算事实',
+    status: '已定',
+    detail: '微信群仅作提醒与轻量跳转，不存正式资料，群内口头确认不算事实；正式凭证与操作须回擎天智流/法务系统留痕。',
   },
   {
     id: 'cal-500',
@@ -1199,6 +1288,13 @@ export const LEGAL_CALIBER_RULES: LegalCaliberRule[] = [
     rule: '门店轨诉讼费垫付归属待厘清',
     status: '待确认',
     detail: '法务主轨（012）由律所垫付；门店快轨（030）无律所，暂按门店/业务经理垫付记录。',
+  },
+  {
+    id: 'cal-t04',
+    scope: '全局例外 / T04',
+    rule: '撤诉由人发起 · 回款撤诉合并结清待确认',
+    status: '待确认',
+    detail: '撤诉/随时回款/退费/用印均由人随时发起、Agent 校验留痕；已开庭撤诉须律师同意；T04 合并结清口径待确认。',
   },
 ];
 
@@ -1831,7 +1927,7 @@ export function updateClauseFixStatus(
   return { ...target, status };
 }
 
-export function getLegalRetro(): LegalRetroPayload {
+export function getLegalRetro(workflows: WorkflowItem[] = []): LegalRetroPayload {
   const cases = [...RETRO_SEEDS].sort((a, b) => (a.closedAt < b.closedAt ? 1 : -1));
   const claimTotal = cases.reduce((sum, row) => sum + row.claim, 0);
   const recoveredTotal = cases.reduce((sum, row) => sum + row.recovered, 0);
@@ -1844,6 +1940,13 @@ export function getLegalRetro(): LegalRetroPayload {
   for (const row of cases) {
     if (!row.failReason) continue;
     failMap.set(row.failReason, (failMap.get(row.failReason) ?? 0) + 1);
+  }
+  const liveSupplementTotal = workflows.reduce(
+    (sum, wf) => sum + (wf.supplementCount ?? wf.supplementItems?.length ?? 0),
+    0
+  );
+  if (liveSupplementTotal > 0) {
+    failMap.set('007-008 立案前补件往返（计入复盘）', liveSupplementTotal);
   }
   const overrides = legalState.clauseFixes ?? {};
   return {
@@ -1877,7 +1980,7 @@ const LEDGER_ACTION: Record<LegalDecisionAction, string> = {
   write_off: '核销',
 };
 
-export function getDecisionLedger(): LegalLedgerRow[] {
+export function getDecisionLedger(workflows: WorkflowItem[] = []): LegalLedgerRow[] {
   const rows: LegalLedgerRow[] = [];
   for (const contract of contractsStore) {
     if (!contract.decision) continue;
@@ -1904,6 +2007,32 @@ export function getDecisionLedger(): LegalLedgerRow[] {
       note: entry.note ?? '',
       caseCode: seed?.refCode ?? '',
     });
+  }
+  for (const wf of workflows) {
+    for (const ex of wf.globalExceptions ?? []) {
+      rows.push({
+        at: ex.at,
+        kind: '全局例外',
+        target: wf.title,
+        action: ex.summary,
+        by: `${ex.actorName}（本人发起）`,
+        amount: wf.deductedArrearsAmount ?? 0,
+        note: ex.detail,
+        caseCode: wf.code,
+      });
+    }
+    for (const rev of wf.revenueAdjustments ?? []) {
+      rows.push({
+        at: rev.rolledBack && rev.rolledBackAt ? rev.rolledBackAt : rev.adjustedAt,
+        kind: '025 营收调账',
+        target: wf.title,
+        action: rev.rolledBack ? '按案回滚' : 'Agent 自动转违约金',
+        by: rev.agentVersion,
+        amount: rev.transferredPenalty,
+        note: `原欠款 ¥${rev.originalArrears.toLocaleString()} → 调平 ¥${rev.adjustedArrears}`,
+        caseCode: rev.caseCode,
+      });
+    }
   }
   return rows.sort((a, b) => (a.at < b.at ? 1 : -1));
 }

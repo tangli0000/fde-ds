@@ -722,6 +722,56 @@ export type LitigationNodeActionPayload =
       action: 'subpoena_013_upload';
       attachmentName: string;
       sizeLabel?: string;
+    }
+  | {
+      action: 'payment_fee_012_guard';
+      feeType: 'litigation_fee' | 'attorney_fee';
+      systemArrears: number;
+    }
+  | {
+      action: 'judgment_014_record';
+      kind: JudgmentOutcomeKind;
+      docDate: string;
+      repaymentDueDate?: string;
+      claimAmount: number;
+      supportedAmount: number;
+      paidBeforeDeadline?: boolean;
+      allocation502Note?: string;
+    }
+  | {
+      action: 'court_pool_017_register';
+      serialNo: string;
+      amount: number;
+      receivedDate: string;
+      source: CourtPoolReceipt['source'];
+      caseCode?: string;
+    }
+  | {
+      action: 'allocation_020_confirm';
+      receiptUniqueKey: string;
+    }
+  | {
+      action: 'closure_024_update';
+      closureLabel: CaseClosureLabel;
+      triggeredByLawyerFeedback: boolean;
+      systemArrears: number;
+      judgmentAmount?: number;
+      recoveredAmount?: number;
+      lawyerNote?: string;
+    }
+  | {
+      action: 'revenue_025_adjust';
+      mode: 'execute' | 'rollback';
+      systemArrears?: number;
+      recordId?: string;
+    }
+  | {
+      action: 'global_exception_trigger';
+      kind: GlobalExceptionKind;
+      detail: string;
+      triggeredAtStepId?: string;
+      hearingStarted?: boolean;
+      isExcessFeeRefund?: boolean;
     };
 
 export type AttachmentGroupCategory = '合同' | '发票' | '证明' | '其他';
